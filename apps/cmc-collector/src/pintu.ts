@@ -1,3 +1,4 @@
+import { allocateSyntheticCmcId } from "./coin-resolution";
 import {
     PINTU_CURRENCIES_URL,
     PINTU_MARKETS_URL,
@@ -189,47 +190,15 @@ export type PintuReport = {
 };
 
 /**
- * Reserved CMC-id range for coins that only exist on Pintu. Starting at 1999
- * would collide with real CMC ids (2010 is ADA, 2011 is XTZ), so the range is
- * the 1,999,000–2,998,999 block instead: clearly synthetic, far above every
- * real id, and still inside a 32-bit Postgres integer.
+ * The reserved-range allocator lives in `coin-resolution.ts` so every non-CMC
+ * venue (Pintu, Mobee, Pluang) shares one stable hash and one range. These
+ * aliases keep the Pintu names the scan/tests/docs already use.
  */
-export const PINTU_SYNTHETIC_CMC_ID_START = 1_999_000;
-export const PINTU_SYNTHETIC_CMC_ID_RANGE = 1_000_000;
-
-/** FNV-1a, used only to make synthetic ids stable across runs. */
-function fnv1a32(value: string): number {
-    let hash = 0x811c9dc5;
-
-    for (const character of value) {
-        hash ^= character.codePointAt(0) ?? 0;
-        hash = Math.imul(hash, 0x01000193);
-    }
-
-    return hash >>> 0;
-}
-
-/**
- * Pick a stable synthetic id for `symbol`, skipping ids already used in lister.
- * The same symbol yields the same id on every run unless it collides with a
- * real coin, so repeat scans do not create duplicate cryptocurrency rows.
- */
-export function allocatePintuSyntheticCmcId(
-    symbol: string,
-    used: ReadonlySet<number>,
-): number {
-    const key = symbol.trim().toUpperCase();
-
-    for (let probe = 0; probe < PINTU_SYNTHETIC_CMC_ID_RANGE; probe += 1) {
-        const id =
-            PINTU_SYNTHETIC_CMC_ID_START +
-            ((fnv1a32(key) + probe) % PINTU_SYNTHETIC_CMC_ID_RANGE);
-
-        if (!used.has(id)) return id;
-    }
-
-    throw new Error(`no free synthetic CMC id left for ${key}`);
-}
+export {
+    allocateSyntheticCmcId as allocatePintuSyntheticCmcId,
+    SYNTHETIC_CMC_ID_RANGE as PINTU_SYNTHETIC_CMC_ID_RANGE,
+    SYNTHETIC_CMC_ID_START as PINTU_SYNTHETIC_CMC_ID_START,
+} from "./coin-resolution";
 
 async function fetchPintuJson<T>(url: string, label: string): Promise<T> {
     const response = await fetch(url, {
@@ -513,7 +482,7 @@ export function resolvePintuCoins(
                 conflicts.push({ symbol, candidates });
                 continue;
             } else {
-                cmcId = allocatePintuSyntheticCmcId(symbol, used);
+                cmcId = allocateSyntheticCmcId(symbol, used);
                 used.add(cmcId);
                 source = "synthetic";
             }

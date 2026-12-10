@@ -57,12 +57,13 @@ export type MarketSnapshot = {
     depositEnabled?: boolean;
 };
 
-/** Where a snapshot's rows came from. Indodax, Pintu and Mobee use their own APIs. */
+/** Where a snapshot's rows came from. Indodax, Pintu, Mobee and Pluang use their own APIs. */
 export type SnapshotSource =
     | "coinmarketcap-public"
     | "indodax-public"
     | "pintu-public"
     | "mobee-public"
+    | "pluang-public"
     | "coinmarketcap-public+indodax-public";
 
 /** The full local snapshot written by `--scrape` and read by `--import`. */

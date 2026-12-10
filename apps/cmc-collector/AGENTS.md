@@ -1,8 +1,8 @@
 # apps/cmc-collector
 
 CLI that scrapes CoinMarketCap's **keyless** public `data-api` (plus Indodax's
-`api/pairs`, Pintu's Pro web APIs and Mobee's web APIs) and imports a snapshot into the lister
-database. No API key needed.
+`api/pairs`, Pintu's Pro web APIs, Mobee's and Pluang's web APIs) and imports a
+snapshot into the lister database. No API key needed.
 
 ## Run
 
@@ -14,6 +14,7 @@ bun run indodax  # --indodax: live Indodax-only reconcile (no CMC pair scrape)
 bun run indodax:symbols  # regenerate the sender's Indodax websocket pair table
 bun run pintu    # --pintu: live Pintu Pro reconcile (symbol-matched, no CMC ids)
 bun run mobee    # --mobee: live Mobee reconcile (IDR pairs, CMC-slug matched)
+bun run pluang   # --pluang: live Pluang reconcile (IDR pairs, CMC-slug matched)
 bun run typecheck
 bun test
 
@@ -21,8 +22,8 @@ bun test
 bun run src/index.ts --help
 ```
 
-Import options: `--prune` (Pintu/Mobee only: delist absent markets), `--dry-run`,
-`--no-unmapped-chain`, `--data-dir <path>`.
+Import options: `--prune` (Pintu/Mobee/Pluang only: delist absent markets),
+`--dry-run`, `--no-unmapped-chain`, `--data-dir <path>`.
 
 - Snapshots land in `apps/cmc-collector/data/` (gitignored).
 - Import requires the lister DB (`DATABASE_URL`) and a reachable lister service;
@@ -45,9 +46,21 @@ Import options: `--prune` (Pintu/Mobee only: delist absent markets), `--dry-run`
   snapshot; a venue whose scrape came back empty is skipped entirely. Pintu
   and Mobee opt out unless `--prune`.
 - Scrape targets are configured in `src/config.ts` `EXCHANGE_TARGETS` — edit
-  there, not inline. Each target has a `source`: `cmc` or `indodax`. Pintu is
-  deliberately not in that list because it has no CMC ids; `--pintu` resolves
-  its tickers against lister first.
+  there, not inline. Each target has a `source`: `cmc` or `indodax`. Pintu,
+  Mobee and Pluang are deliberately not in that list because they have no CMC
+  ids; their `--<venue>` commands resolve tickers against lister first.
+- LBank (`slug: "lbank"`, CMC exchange id 333, 861 USDT pairs) is a plain `cmc`
+  target. CMC's `baseSymbol` is `BTC`, not LBank's own `BTC_USDT`, so the
+  sender worker derives the websocket pair from `market.exchangeSymbol`. 16 of
+  CMC's pairs are absent from LBank's own pair list, so the orderbook socket
+  rejects them; nothing to fix in the scrape.
+- Tokocrypto (CMC id 710) is a plain IDR target, not a dedicated scan: CMC's
+  per-pair `baseSymbol` is the same ticker the exchange streams with (`BTC`,
+  `TKO`, …), unlike Indodax. CMC's list lags the venue by a couple of pairs —
+  `ZIL/IDR` and `USDC/IDR` were live on Tokocrypto but missing from CMC in
+  2025-12 — and, as for every CMC target, the scrape is the source of truth: a
+  market added by hand for a ticker CMC does not list would be delisted by the
+  next import.
 - HTX and BitMart are no longer scrape targets. Their existing lister rows are
   left alone (the generic import only touches exchanges present in a snapshot).
 
@@ -113,8 +126,9 @@ Because there are no CMC ids, each Pintu ticker is resolved against lister:
    `MEME`→Memecoin, `PUMP`→Pump.fun);
 2. exactly one lister coin with that ticker is reused;
 3. otherwise a stable synthetic id is allocated from the reserved
-   `1,999,000–2,998,999` range. Starting at 1999 would collide with real CMC ids
-   (2010 is ADA), which is why the range is high.
+   `1,999,000–2,998,999` range (`src/coin-resolution.ts`). Starting at 1999
+   would collide with real CMC ids (2010 is ADA), which is why the range is
+   high.
 
 A ticker with several lister candidates is a conflict: it is printed, written
 to `data/pintu-symbols.json`, and skipped — never guessed. Review that file
@@ -166,7 +180,45 @@ ticker, which is what the sender worker subscribes with. Tokenized stocks
 `slug: mobee`, placeholder `cmcId` 42070, `registeredOnCmc: false`. Like Pintu,
 missing markets are only delisted with `--prune`; `--dry-run` prints the diff.
 
+## Pluang special case
+
+Pluang (`trade.pluang.com`) is not on CMC and has no documented public API.
+The `--pluang` / `bun run pluang` scan reads the keyless endpoint behind the
+trade page (found in its Next.js bundle):
+
+- `api-pluang.pluang.com/api/v4/asset/cryptocurrency/web/cryptoCurrencyInfo` —
+  the whole IDR universe in **one** request. Needs `origin`/`referer`
+  (`https://trade.pluang.com`) and `x-platform: desktop-web` headers; without
+  them the CDN answers `Access Denied`. Each row has Pluang's own ticker
+  (`symbol`), display name, icon, `enableProMode`, and
+  `exchangeSymbols.coinmarket`, which is a **CMC slug** (~99% of rows carry
+  one). `currencyCode` is always `IDR`; `shortName` is `<TICKER>-IDR`.
+- `.../trading-info?cryptocurrency=<TICKER>` — per coin, and only the sender
+  worker uses it (the orderbook channel + price step, see `apps/sender`).
+
+Resolution is the shared non-CMC ladder (`src/coin-resolution.ts`, also used by
+Mobee): CMC slug → `PLUANG_SYMBOL_ALIASES` → exactly one lister ticker →
+synthetic id in the reserved range. Conflicts are reported in
+`data/pluang-symbols.json` and skipped. The two seeded aliases are coins Pluang
+publishes **without** a slug: `PEPE`→Pepe (24478, else one of 14 same-ticker
+coins) and `VELO`→Velo (7127, not Velodrome). Stale slugs (`polkadot-new`,
+`toncoin`, `defituna`) miss the active coin map and fall through to the ticker
+step; Pluang names are not used, they are too loose.
+
+**Only `enableProMode: true` coins have a live order book** (346 of 641 at scan
+time; verified frame by frame: 346/346 pro channels stream, 295/295 non-pro
+channels are silent). Subscribing to a non-pro coin's channel yields no frames
+at all — USDT included, even though `trading-info` returns a channel for it and
+the trade page is the USDT-IDR one (its Order Book tab literally renders "Order
+Book tidak tersedia untuk USDT"). The scan imports
+those markets anyway (they are real markets for the transfer matrix); the
+sender worker skips them. `market.exchangeSymbol` is Pluang's own ticker, and
+the exchange row is `slug: pluang`, placeholder `cmcId` 42071 (unused; next to
+Pintu's 42069 and Mobee's 42070), `registeredOnCmc: false`. Like Pintu and
+Mobee, missing markets are only delisted with `--prune`.
+
 Files: `index.ts` (CLI/arg parsing), `scrape.ts`, `import.ts`, `storage.ts`,
-`cmc.ts`, `indodax.ts`, `indodax-symbols.ts`, `pintu.ts`, `pintu-scan.ts`,
-`mobee.ts`, `mobee-scan.ts`,
+`cmc.ts`, `coin-resolution.ts` (shared non-CMC resolver + synthetic ids),
+`indodax.ts`, `indodax-symbols.ts`, `pintu.ts`, `pintu-scan.ts`,
+`mobee.ts`, `mobee-scan.ts`, `pluang.ts`, `pluang-scan.ts`,
 `metadata.ts`, `market-pairs.ts`, `config.ts`, `types.ts`.
