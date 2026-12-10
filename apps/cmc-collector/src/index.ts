@@ -12,7 +12,8 @@ type Mode =
     | "indodax"
     | "indodax-symbols"
     | "pintu"
-    | "mobee";
+    | "mobee"
+    | "pluang";
 
 type CliOptions = {
     mode: Mode;
@@ -32,11 +33,13 @@ function parseArgs(argv: string[]): CliOptions {
     const wantsSymbols = argv.includes("--indodax-symbols");
     const wantsPintu = argv.includes("--pintu");
     const wantsMobee = argv.includes("--mobee");
+    const wantsPluang = argv.includes("--pluang");
     const wantsScrape = argv.includes("--scrape") || wantsAll;
     const wantsImport = argv.includes("--import") || wantsAll;
 
     let mode: Mode = "scrape";
-    if (wantsMobee) mode = "mobee";
+    if (wantsPluang) mode = "pluang";
+    else if (wantsMobee) mode = "mobee";
     else if (wantsPintu) mode = "pintu";
     else if (wantsSymbols) mode = "indodax-symbols";
     else if (wantsIndodax) mode = "indodax";
@@ -66,6 +69,7 @@ function parseArgs(argv: string[]): CliOptions {
         "--indodax-symbols",
         "--pintu",
         "--mobee",
+        "--pluang",
         "--prune",
         "--dry-run",
         "--no-unmapped-chain",
@@ -98,7 +102,7 @@ function parseArgs(argv: string[]): CliOptions {
 }
 
 function printHelp(): void {
-    console.log(`cmc-collector — scrape CoinMarketCap + Indodax + Pintu + Mobee into lister
+    console.log(`cmc-collector — scrape CoinMarketCap + Indodax + Pintu + Mobee + Pluang into lister
 
 Usage:
   bun run src/index.ts [options]
@@ -130,6 +134,14 @@ Modes (default: --scrape):
                      Pintu. The resolution audit is written to
                      data/mobee-symbols.json. Missing markets are left
                      untouched unless --prune.
+  --pluang           Scan Pluang live (IDR pairs only). Pluang is not on CMC,
+                     but every catalogue row carries a CMC slug, which resolves
+                     to a real CMC id; coins without one are matched by ticker
+                     like Pintu. Only coins Pluang gives a live order book
+                     (enableProMode) can be streamed; the rest are still
+                     imported as markets. The resolution audit is written to
+                     data/pluang-symbols.json. Missing markets are left
+                     untouched unless --prune.
 
 Import behaviour (--import, --all, --indodax):
   New listings are created and linked to the UNMPD placeholder chain.
@@ -138,12 +150,12 @@ Import behaviour (--import, --all, --indodax):
   missing from the scrape are delisted (deleted, with their chain links).
 
 Import options:
-  --prune            With --pintu / --mobee: delist that venue's markets absent
-                     from the live list (and coins left with no market).
-                     Without it they are left untouched. The other imports
-                     always delist.
+  --prune            With --pintu / --mobee / --pluang: delist that venue's
+                     markets absent from the live list (and coins left with no
+                     market). Without it they are left untouched. The other
+                     imports always delist.
   --dry-run          Print the diff without writing (also works with --indodax,
-                     --pintu and --mobee).
+                     --pintu, --mobee and --pluang).
   --out <path>       With --indodax-symbols: write somewhere other than the
                      sender worker file.
   --no-unmapped-chain
@@ -155,10 +167,11 @@ General:
 
 Environment:
   DATABASE_URL       lister database (required for --import/--indodax/--pintu/
-                     --mobee).
+                     --mobee/--pluang).
 
 All scraping is keyless: CMC's public data-api for the CMC venues, Indodax's
-public pair list, Pintu's Pro web APIs and Mobee's web APIs.`);
+public pair list, Pintu's Pro web APIs, Mobee's web APIs and Pluang's web
+APIs.`);
 }
 
 async function runScrape(dataDir: string): Promise<void> {
@@ -233,6 +246,24 @@ async function runPintuReconcile(options: {
 
     console.log(`pintu report: ${reportPath}`);
     printSummary(summary, "pintu scan");
+}
+
+/**
+ * Pluang-only live scan. Resolves Pluang's IDR markets (CMC slug first, ticker
+ * fallback) and reports the resolution before importing.
+ */
+async function runPluangReconcile(options: {
+    dryRun: boolean;
+    prune: boolean;
+    unmappedChain: boolean;
+    dataDir: string;
+}): Promise<void> {
+    const { runPluangScan } = await import("./pluang-scan");
+
+    const { summary, reportPath } = await runPluangScan(options);
+
+    console.log(`pluang report: ${reportPath}`);
+    printSummary(summary, "pluang scan");
 }
 
 /**
@@ -334,6 +365,15 @@ async function main(): Promise<void> {
         await runIndodaxSymbols({
             dryRun: options.dryRun,
             outPath: options.outPath,
+        });
+    }
+
+    if (options.mode === "pluang") {
+        await runPluangReconcile({
+            dryRun: options.dryRun,
+            prune: options.prune,
+            unmappedChain: options.unmappedChain,
+            dataDir: options.dataDir,
         });
     }
 

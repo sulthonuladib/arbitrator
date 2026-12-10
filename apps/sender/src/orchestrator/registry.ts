@@ -82,6 +82,31 @@ export const workerAdapters: Record<string, WorkerAdapter> = {
         maxSubscriptionsPerConnection: 250,
         supportsDynamicSubscribe: true,
     },
+    // LBank (global, USDT). Its lister slug is the CMC exchange slug.
+    lbank: {
+        slug: "lbank",
+        modulePath: "src/workers/orderbooks/lbank.ts",
+        workerFile: resolveWorkerFile("lbank"),
+        baseCurrency: "usdt",
+        // V3 public socket, 10 pairs per subscribe frame; 100 subscriptions on
+        // one connection all streamed in a live test with no cap hit at 300.
+        maxSubscriptionsPerConnection: 100,
+        supportsDynamicSubscribe: true,
+    },
+    // Tokocrypto is a CMC target (`tokocrypto`, CMC exchange id 710): one IDR
+    // book per CMC market pair. Its books are split across two Binance-style
+    // hosts (partial snapshots on the legacy one, diffs + a REST seed on the
+    // new one), so the worker holds one socket per host.
+    tokocrypto: {
+        slug: "tokocrypto",
+        modulePath: "src/workers/orderbooks/tokocrypto.ts",
+        workerFile: resolveWorkerFile("tokocrypto"),
+        baseCurrency: "idr",
+        // Tokocrypto lists ~40 IDR markets (two sockets each, 1024 streams per
+        // socket), so one worker holds the whole venue.
+        maxSubscriptionsPerConnection: 100,
+        supportsDynamicSubscribe: true,
+    },
     kucoin: {
         slug: "kucoin",
         modulePath: "src/workers/orderbooks/kucoin.ts",
@@ -90,6 +115,18 @@ export const workerAdapters: Record<string, WorkerAdapter> = {
         // KuCoin caps both topics per request and, comfortably above that, the
         // spot topic count per connection (400). One worker per 100 symbols
         // keeps each connection's paced subscribe backlog small.
+        maxSubscriptionsPerConnection: 100,
+        supportsDynamicSubscribe: true,
+    },
+    // Pluang is not on CMC; `pluang` is the slug cmc-collector's `--pluang`
+    // scan creates. Signed socket.io carrying full 10-level books.
+    pluang: {
+        slug: "pluang",
+        modulePath: "src/workers/orderbooks/pluang.ts",
+        workerFile: resolveWorkerFile("pluang"),
+        baseCurrency: "idr",
+        // A connection holds 4 orderbook topics, so the worker opens one socket
+        // per 4 books; 100 symbols per thread keeps that at ~25 sockets.
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },

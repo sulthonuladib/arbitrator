@@ -17,10 +17,16 @@
         "src/workers/orderbooks/indodax.ts",
         "src/workers/orderbooks/indodax-symbols.ts",
         "src/workers/orderbooks/kucoin.ts",
+        "src/workers/orderbooks/lbank.ts",
+        "src/workers/lbank.ts",
         "src/workers/orderbooks/pintu.ts",
         "src/workers/reku.ts",
         "src/workers/orderbooks/reku.ts",
         "src/workers/mobee.ts",
-        "src/workers/orderbooks/mobee.ts"
+        "src/workers/orderbooks/mobee.ts",
+        "src/workers/pluang.ts",
+        "src/workers/orderbooks/pluang.ts",
+        "src/workers/tokocrypto.ts",
+        "src/workers/orderbooks/tokocrypto.ts"
     ]
 }

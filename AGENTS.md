@@ -28,8 +28,9 @@ there.** This root file covers only cross-cutting facts.
   `bunx tsc -p apps/sender/tsconfig.app.json --noEmit`.
 - Tests: `bun test apps/sender/src/orchestrator` (orchestrator pool + reconcile)
   and `bun test` in `apps/chain-metadata-collector` (pure chain normalization)
-  and `apps/cmc-collector` (Indodax + Pintu normalization, symbol resolution
-  and symbol generation). Plain `bun test` from the repo root runs every suite;
+  and `apps/cmc-collector` (Indodax + Pintu normalization, non-CMC coin
+  resolution and symbol generation). Plain `bun test` from the repo root runs
+  every suite;
   that only works because root `tsconfig.json` pins
   `jsxImportSource: "@kitajs/html"` — without it the ui `.tsx` tests load with
   the React pragma and die on `Cannot find module 'react/jsx-runtime'`, which
@@ -48,15 +49,18 @@ done.
 - `apps/lister` — source of truth. Elysia v2 API `:3001` (OpenAPI at
   `/openapi`), Postgres/drizzle.
 - `apps/sender` — orchestrator + worker pool. Elysia v2 `:3002` (OpenAPI at
-  `/openapi`).
+  `/openapi`). Orderbook workers per venue: binance, bitget, bybit, gate,
+  indodax, kucoin, lbank, mexc, mobee, okx, pintu, pluang, reku, tokocrypto.
 - `apps/receiver` — RabbitMQ orderbook consumer (cluster per CPU).
 - `apps/ui` — server-rendered htmx app `:3000` (Elysia v2).
 - `apps/cmc-collector` — CMC scrape/import CLI, plus an Indodax-only live scan
   (`bun run indodax`) for listings, trade and chain maintenance state, a Pintu
   Pro scan (`bun run pintu`) that resolves CMC-less tickers against lister, a
-  Mobee scan (`bun run mobee`, IDR pairs resolved by CMC slug), and
-  the generator for the sender's Indodax websocket pair table
-  (`bun run indodax:symbols`).
+  Mobee scan (`bun run mobee`, IDR pairs resolved by CMC slug), a Pluang scan
+  (`bun run pluang`, IDR pairs resolved by the CMC slug its catalogue carries),
+  and the generator for the sender's Indodax websocket pair table
+  (`bun run indodax:symbols`). Tokocrypto is a plain CMC IDR target (its CMC
+  `baseSymbol` is the exchange ticker), not a dedicated scan.
 - `apps/chain-metadata-collector` — per-exchange coin/chain crawl → lister chains
   and chain links.
 - `apps/old-lister-migrator` — one-off migration scripts.

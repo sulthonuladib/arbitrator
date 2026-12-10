@@ -14,6 +14,8 @@
  *   from the keyless web APIs behind `pintu.co.id/pro` (see `src/pintu.ts`).
  * - Mobee: not registered on CMC; its pair list and coin metadata come from the
  *   keyless APIs behind `mobee.com/app/spot-trade` (see `src/mobee.ts`).
+ * - Pluang: not registered on CMC; its IDR crypto catalogue comes from the
+ *   keyless API behind `trade.pluang.com` (see `src/pluang.ts`).
  *
  * The quote currency is the filter applied to an exchange's market pairs: for
  * Indonesian venues we keep pairs quoted in IDR, for the global venues we keep
@@ -88,6 +90,23 @@ export const MOBEE_LOGO_URL = "https://mobee.com/favicon.png";
  */
 export const MOBEE_EXCHANGE_CMC_ID = 42070;
 
+/**
+ * Pluang's keyless crypto catalogue: every IDR market with its own ticker, an
+ * icon and `exchangeSymbols.coinmarket` (a CMC slug), in one request. Requires
+ * the web terminal's `origin`/`referer` headers, nothing else.
+ */
+export const PLUANG_CRYPTO_INFO_URL =
+    "https://api-pluang.pluang.com/api/v4/asset/cryptocurrency/web/cryptoCurrencyInfo";
+
+/** Pluang's favicon (the only logo the site serves keylessly). */
+export const PLUANG_LOGO_URL = "https://pluang.com/favicon.ico";
+
+/**
+ * Synthetic lister `exchange.cmcId` for Pluang. It is not registered on CMC;
+ * the id follows Pintu (42069) and Mobee (42070) and was unused.
+ */
+export const PLUANG_EXCHANGE_CMC_ID = 42071;
+
 export const QuoteCurrency = {
     USDT: 825,
     IDR: 2794,
@@ -98,7 +117,7 @@ export type QuoteCurrency = (typeof QuoteCurrency)[keyof typeof QuoteCurrency];
 export type ExchangeBaseCurrency = "usdt" | "idr";
 
 /** Where a target's market pairs come from. */
-export type ExchangeSource = "cmc" | "indodax" | "pintu" | "mobee";
+export type ExchangeSource = "cmc" | "indodax" | "pintu" | "mobee" | "pluang";
 
 export type CmcExchangeTarget = {
     source: "cmc";
@@ -153,6 +172,21 @@ export type MobeeExchangeTarget = {
     baseCurrency: "idr";
 };
 
+/**
+ * Pluang is not on CMC. Its catalogue carries a CMC slug per coin, so the
+ * dedicated `--pluang` scan resolves most coins to real CMC ids and only falls
+ * back to ticker matching and synthetic ids for the rest.
+ */
+export type PluangExchangeTarget = {
+    source: "pluang";
+    slug: "pluang";
+    name: string;
+    /** Placeholder lister `exchange.cmcId`; Pluang has no CMC identity. */
+    exchangeCmcId: number;
+    logo: string;
+    baseCurrency: "idr";
+};
+
 export type ExchangeTarget = CmcExchangeTarget | IndodaxExchangeTarget;
 
 /** The single non-CMC target, reused by the dedicated `--indodax` scan. */
@@ -184,11 +218,30 @@ export const MOBEE_TARGET: MobeeExchangeTarget = {
     baseCurrency: "idr",
 };
 
+/** Pluang, reused by the dedicated `--pluang` scan. */
+export const PLUANG_TARGET: PluangExchangeTarget = {
+    source: "pluang",
+    slug: "pluang",
+    name: "Pluang",
+    exchangeCmcId: PLUANG_EXCHANGE_CMC_ID,
+    logo: PLUANG_LOGO_URL,
+    baseCurrency: "idr",
+};
+
 export const EXCHANGE_TARGETS: ExchangeTarget[] = [
     INDODAX_TARGET,
     {
         source: "cmc",
         slug: "rekeningku-com",
+        quoteCurrencyId: QuoteCurrency.IDR,
+        baseCurrency: "idr",
+    },
+    {
+        // Tokocrypto (CMC id 710) carries IDR pairs under the same tickers the
+        // exchange streams with. CMC's list lags the venue by a couple of
+        // pairs (ZIL, USDC as of 2025-12).
+        source: "cmc",
+        slug: "tokocrypto",
         quoteCurrencyId: QuoteCurrency.IDR,
         baseCurrency: "idr",
     },
@@ -214,6 +267,12 @@ export const EXCHANGE_TARGETS: ExchangeTarget[] = [
     {
         source: "cmc",
         slug: "mexc",
+        quoteCurrencyId: QuoteCurrency.USDT,
+        baseCurrency: "usdt",
+    },
+    {
+        source: "cmc",
+        slug: "lbank",
         quoteCurrencyId: QuoteCurrency.USDT,
         baseCurrency: "usdt",
     },

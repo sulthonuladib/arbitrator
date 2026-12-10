@@ -1,12 +1,18 @@
 import { coinLogoUrl } from "./cmc";
 import {
+    type Resolution,
+    type ResolutionConflict,
+    type ResolutionSource,
+    type ResolvedCoin,
+    resolveCoins,
+} from "./coin-resolution";
+import {
     MOBEE_COIN_STATS_URL,
     MOBEE_MARKET_SUMMARY_URL,
     MOBEE_TARGET,
     QuoteCurrency,
 } from "./config";
 import type { CoinMapEntry } from "./metadata";
-import { allocatePintuSyntheticCmcId } from "./pintu";
 import type {
     CryptocurrencySnapshot,
     ExchangeSnapshot,
@@ -88,24 +94,17 @@ export type MobeeDbCoin = {
     slug: string;
 };
 
-export type MobeeResolutionSource = "cmc" | "db" | "alias" | "synthetic";
+export type MobeeResolutionSource = ResolutionSource;
 
-export type MobeeResolvedCoin = {
-    coin: MobeeCoin;
-    cmcId: number;
-    source: MobeeResolutionSource;
-    /** The lister row when the id is already known. */
-    dbCoin?: MobeeDbCoin;
-    /** The CMC coin map entry when resolved by slug. */
-    cmc?: CoinMapEntry;
-};
+export type MobeeResolvedCoin = ResolvedCoin<
+    MobeeCoin,
+    MobeeDbCoin,
+    CoinMapEntry
+>;
 
-export type MobeeConflict = { symbol: string; candidates: MobeeDbCoin[] };
+export type MobeeConflict = ResolutionConflict<MobeeDbCoin>;
 
-export type MobeeResolution = {
-    resolved: MobeeResolvedCoin[];
-    conflicts: MobeeConflict[];
-};
+export type MobeeResolution = Resolution<MobeeCoin, MobeeDbCoin, CoinMapEntry>;
 
 export type MobeeReport = {
     scannedAt: string;
@@ -248,17 +247,8 @@ export function normalizeMobeeCoins(
 }
 
 /**
- * Resolve Mobee coins to CMC ids.
- *
- * 1. a CMC slug found in the active coin map (the common case);
- * 2. an explicit `MOBEE_SYMBOL_ALIASES` entry;
- * 3. exactly one lister coin with the same ticker, unless the ticker is in
- *    `MOBEE_DISTINCT_SYMBOLS`;
- * 4. a stable synthetic id in Pintu's reserved range (same allocator, so a
- *    ticker Pintu already created resolves to that lister coin in step 3).
- *
- * A ticker with several lister candidates, or a second coin landing on an id
- * already taken, is a conflict: reported and skipped, never guessed.
+ * Resolve Mobee coins to CMC ids through the shared non-CMC ladder: CMC slug,
+ * manual alias, unique lister ticker, synthetic id (`coin-resolution.ts`).
  */
 export function resolveMobeeCoins(
     coins: readonly MobeeCoin[],
@@ -267,81 +257,13 @@ export function resolveMobeeCoins(
     aliases: ReadonlyMap<string, number> = MOBEE_SYMBOL_ALIASES,
     distinct: ReadonlySet<string> = MOBEE_DISTINCT_SYMBOLS,
 ): MobeeResolution {
-    const bySymbol = new Map<string, MobeeDbCoin[]>();
-    for (const coin of dbCoins) {
-        const symbol = upper(coin.symbol);
-        if (!symbol) continue;
-        const bucket = bySymbol.get(symbol) ?? [];
-        bucket.push(coin);
-        bySymbol.set(symbol, bucket);
-    }
-    const byCmcId = new Map(dbCoins.map((coin) => [coin.cmcId, coin]));
-    const used = new Set(dbCoins.map((coin) => coin.cmcId));
-    for (const coin of coinMapBySlug.values()) used.add(coin.id);
-    const normalizedAliases = new Map(
-        [...aliases].map(([symbol, cmcId]) => [upper(symbol), cmcId]),
-    );
-
-    const seen = new Set<number>();
-    const resolved: MobeeResolvedCoin[] = [];
-    const conflicts: MobeeConflict[] = [];
-
-    // CMC-slug coins first, so a ticker fallback can never take their id.
-    const ordered = [...coins].sort(
-        (a, b) =>
-            Number(!a.cmcSlug) - Number(!b.cmcSlug) ||
-            a.symbol.localeCompare(b.symbol),
-    );
-
-    for (const coin of ordered) {
-        const symbol = upper(coin.symbol);
-        const cmc = coin.cmcSlug ? coinMapBySlug.get(coin.cmcSlug) : undefined;
-        const alias = normalizedAliases.get(symbol);
-        // A known-different coin never borrows the lister coin's identity.
-        const candidates = distinct.has(symbol)
-            ? []
-            : (bySymbol.get(symbol) ?? []);
-
-        let cmcId: number;
-        let source: MobeeResolutionSource;
-
-        if (cmc) {
-            cmcId = cmc.id;
-            source = "cmc";
-        } else if (alias !== undefined) {
-            cmcId = alias;
-            source = "alias";
-        } else if (candidates.length === 1) {
-            cmcId = candidates[0]!.cmcId;
-            source = "db";
-        } else if (candidates.length > 1) {
-            conflicts.push({ symbol, candidates });
-            continue;
-        } else {
-            cmcId = allocatePintuSyntheticCmcId(symbol, used);
-            used.add(cmcId);
-            source = "synthetic";
-        }
-
-        if (seen.has(cmcId)) {
-            const existing = byCmcId.get(cmcId);
-            conflicts.push({ symbol, candidates: existing ? [existing] : [] });
-            continue;
-        }
-        seen.add(cmcId);
-
-        const dbCoin = byCmcId.get(cmcId);
-        resolved.push({
-            coin: { ...coin, symbol },
-            cmcId,
-            source,
-            ...(dbCoin ? { dbCoin } : {}),
-            ...(cmc ? { cmc } : {}),
-        });
-    }
-
-    resolved.sort((a, b) => a.coin.symbol.localeCompare(b.coin.symbol));
-    return { resolved, conflicts };
+    return resolveCoins({
+        coins,
+        coinMapBySlug,
+        dbCoins,
+        aliases,
+        distinct,
+    });
 }
 
 /** Build the lister snapshot for the resolved Mobee markets. */

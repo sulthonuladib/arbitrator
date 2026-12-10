@@ -10,6 +10,7 @@
         "indodax:symbols": "bun run src/index.ts --indodax-symbols",
         "pintu": "bun run src/index.ts --pintu",
         "mobee": "bun run src/index.ts --mobee",
+        "pluang": "bun run src/index.ts --pluang",
         "test": "bun test",
         "typecheck": "bun --check"
     },
