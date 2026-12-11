@@ -49,5 +49,16 @@ src/main-concurrent.ts supervisor for the concurrent path
 - `src/concurrent.ts` / `main-concurrent.ts` are an alternative batched
   implementation (flush interval, in-flight cap) not used by the default
   `src/main.ts`. Don't assume changes there affect production.
-- Binance quotes a few tickers per 1000/1e6 units; those get a `divider` by
-  `cmcId` (see `src/index.ts`).
+- Some tickers quote a batch instead of one token (`1000SATS`, `1000CHEEMS`,
+  `1000CAT`, `1MBABYDOGE` on both Binance and Pluang). `src/multiplier.ts`
+  reads the batch size off the ticker (a prefix only counts when the rest is
+  the coin's CMC symbol, so `1INCH` / `10SET` / a coin literally named
+  `1000SATS` stay per-token) and the receiver divides the price by it in
+  `convertPrice`, for IDR-quoted venues too — Pluang quotes `1MBABYDOGE` in
+  exactly that unit. Without it two venues look a thousandfold apart. The
+  multiplier table is rebuilt with the exchange list (lister markets + coins),
+  so a newly imported market is normalized without a restart.
+- USDT books carry base quantity, IDR books carry IDR notional (`indodax`
+  `idr_volume`, pluang `price × quantity`); both are used as the IDR notional
+  the volume search accumulates, which is why normalizing a batched price also
+  scales its quantity (notional must not move).

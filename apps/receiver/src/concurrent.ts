@@ -31,6 +31,13 @@ const STATS_MS = 1000;
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
 // binance quotes some tickers per 1M / per 1000 units.
+//
+// WARNING: this batched path is stale on two counts — it predates IDR-quoted
+// exchanges (it multiplies every book by the USDT/IDR rate, Indodax included)
+// and it still carries the old, inverted `divider / idrRate` formula. `src/main.ts`
+// spawns `src/index.ts`, which resolves multipliers from lister market tickers
+// (`./multiplier.ts`); treat that as the reference and rewrite this from it
+// before switching `RECEIVER_WORKER` to `src/index-concurrent.ts`.
 const DIVIDERS: Record<string, Record<number, number>> = {
     binance: {
         10407: 1_000_000, // 1mbabydoge
