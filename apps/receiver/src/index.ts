@@ -9,11 +9,20 @@ import { type Delivery, subscribe } from "@arbitrator/messaging";
 import { lister } from "@arbitrator/sdk";
 import { redis } from "bun";
 
+import { multiplierFor } from "./multiplier";
+
 const logger = createLogger("arbitrator/receiver");
 
 const exchangeSlugIdMap = new Map<string, number>();
 /** Exchanges that already quote prices in IDR (e.g. Indodax). */
 const idrExchangeSlugs = new Set<string>();
+/**
+ * `${exchangeId}:${cmcId}` -> how many tokens one unit of that market's ticker
+ * is priced in (`1000SATS` → 1000, `1MBABYDOGE` → 1e6, everything else → 1).
+ */
+const multiplierByMarket = new Map<string, number>();
+const marketKey = (exchangeId: number, cmcId: number) =>
+    `${exchangeId}:${cmcId}`;
 /**
  * How often lister's exchange list is re-read. An exchange added while the
  * receiver runs (a `--pintu`/`--mobee` import) gets its queue consumed within
@@ -22,6 +31,12 @@ const idrExchangeSlugs = new Set<string>();
 const EXCHANGE_REFRESH_MS = 60_000;
 
 type ExchangeRow = { id: number; slug: string; baseCurrency: string };
+type MarketRow = {
+    exchangeId: number;
+    cryptocurrencyId: number;
+    exchangeSymbol: string;
+};
+type CoinRow = { id: number; cmcId: number; symbol: string };
 
 /** Read every exchange from lister; `undefined` when lister is unreachable. */
 async function loadExchanges(): Promise<ExchangeRow[] | undefined> {
@@ -44,11 +59,68 @@ function applyExchanges(exchanges: ExchangeRow[]): void {
     }
 }
 
+/**
+ * Rebuild the per-market ticker multipliers from lister.
+ *
+ * Market rows carry the exchange ticker but not the coin, so the coin list is
+ * what distinguishes `1000SATS` (batches of SATS) from a coin that is itself
+ * called `1000SATS` (`multiplierFor`). `undefined` means lister is unreachable
+ * or the trial read failed; the caller keeps the current table.
+ */
+async function loadMultipliers(): Promise<Map<string, number> | undefined> {
+    try {
+        const [markets, coins] = await Promise.all([
+            lister.market.get({ query: {} }),
+            lister.cryptocurrency.get({ query: { limit: -1 } }),
+        ]);
+        if (markets.error || coins.error) return undefined;
+
+        const coinById = new Map<number, CoinRow>();
+        for (const coin of coins.data.data) coinById.set(coin.id, coin);
+
+        const multipliers = new Map<string, number>();
+        for (const market of markets.data as MarketRow[]) {
+            const coin = coinById.get(market.cryptocurrencyId);
+            if (coin === undefined) continue;
+
+            const multiplier = multiplierFor(
+                market.exchangeSymbol,
+                coin.symbol,
+            );
+            if (multiplier === 1) continue;
+            multipliers.set(
+                marketKey(market.exchangeId, coin.cmcId),
+                multiplier,
+            );
+        }
+
+        return multipliers;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Replace the ticker-multiplier table with a freshly loaded one. */
+function applyMultipliers(multipliers: Map<string, number>): void {
+    multiplierByMarket.clear();
+    for (const [key, value] of multipliers) multiplierByMarket.set(key, value);
+}
+
 const initialExchanges = await loadExchanges();
 if (!initialExchanges) {
     process.exit(1);
 }
 applyExchanges(initialExchanges);
+
+const initialMultipliers = await loadMultipliers();
+if (initialMultipliers) {
+    applyMultipliers(initialMultipliers);
+    logger.info(`loaded ${multiplierByMarket.size} batched-quote markets`);
+} else {
+    logger.warn(
+        "failed to load market multipliers; quoting every ticker as-is",
+    );
+}
 /** Symbol whose last price is the USDT/IDR conversion rate. */
 const IDR_SYMBOL = "usdt";
 const IDR_FALLBACK = 17869;
@@ -93,35 +165,45 @@ export type SearchedOrderbook = {
     sellVolume: number;
 };
 
+/**
+ * Convert one snapshot to per-token IDR prices.
+ *
+ * `multiplier` is how many tokens the market's ticker is priced in (see
+ * `./multiplier`): `1000CAT` quotes `price` for 1000 CAT, so the price is
+ * divided by 1000 to get the per-token price every other venue is quoted in.
+ */
 export async function convertPrice(
     orderbook: NormalizedOrderbookEvent,
-    // for a case like currencies like 1mbabydoge, 1000sats etc.
-    divider?: number,
+    multiplier = 1,
 ): Promise<NormalizedOrderbookEvent> {
-    // IDR-quoted exchanges (e.g. Indodax) already publish prices in IDR, so there
-    // is nothing to convert: leave the book untouched for search/storage.
+    // IDR-quoted exchanges (e.g. Indodax) already publish prices in IDR and
+    // volumes as IDR notional, so there is nothing to convert: only the batched
+    // ticker needs normalizing. The notional is multiplier-independent (it is
+    // `price × quantity` in whatever unit the venue quotes), so it is kept.
     if (idrExchangeSlugs.has(orderbook.exchange)) {
+        if (multiplier === 1) return orderbook;
+
+        for (const side of [orderbook.asks, orderbook.bids]) {
+            for (let i = 0, len = side.length; i < len; i++) {
+                side[i]![0] /= multiplier;
+            }
+        }
         return orderbook;
     }
 
     const idrPrice = await getIdrPrice();
 
-    const asks = orderbook.asks;
-    for (let i = 0, len = asks.length; i < len; i++) {
-        if (divider) {
-            asks[i]![0] *= divider / idrPrice;
-            continue;
+    // USDT-quoted books publish `[price per `multiplier` tokens, quantity in
+    // `multiplier` tokens]`. Dividing the price is what makes it per-token; the
+    // quantity is scaled by the same factor so `price × quantity` — the IDR
+    // notional the volume search accumulates — is unchanged by the
+    // normalization.
+    for (const side of [orderbook.asks, orderbook.bids]) {
+        for (let i = 0, len = side.length; i < len; i++) {
+            const level = side[i]!;
+            level[0] = (level[0] / multiplier) * idrPrice;
+            level[1] *= multiplier;
         }
-        asks[i]![0] *= idrPrice;
-    }
-
-    const bids = orderbook.bids;
-    for (let i = 0, len = bids.length; i < len; i++) {
-        if (divider) {
-            bids[i]![0] *= divider / idrPrice;
-            continue;
-        }
-        bids[i]![0] *= idrPrice;
     }
 
     return orderbook;
@@ -179,11 +261,10 @@ export function searchOrderbook(
 
 async function processOrderbook(
     orderbook: NormalizedOrderbookEvent,
-    // for a case like currencies like 1mbabydoge, 1000sats etc.
     exchangeId: number,
-    divider?: number,
+    multiplier = 1,
 ) {
-    const converted = await convertPrice(orderbook, divider);
+    const converted = await convertPrice(orderbook, multiplier);
     const searched = searchOrderbook(converted);
 
     await Promise.all([
@@ -219,20 +300,13 @@ async function handle(delivery: Delivery): Promise<void> {
         return;
     }
 
-    // binance has some special multipleid volumes, so we need to divide it.
-    let divider: number | undefined;
-    if (orderbook.exchange === "binance") {
-        // 1mbabydoge 1 million of babydoge
-        if (orderbook.cmcId === 10407) divider = 1_000_000;
-        // 1000sats 1000 of sats
-        else if (orderbook.cmcId === 28194) divider = 1000;
-        // 1000cheems 100 of cheems
-        else if (orderbook.cmcId === 33280) divider = 1000;
-        // 1000cat 1000 of cat
-        else if (orderbook.cmcId === 32724) divider = 1000;
-    }
+    // Tickers that quote a batch instead of one token (`1000SATS`,
+    // `1MBABYDOGE`, on Binance and Pluang alike) are divided by their batch
+    // size so every venue is compared per token. The rest are quoted as-is.
+    const multiplier =
+        multiplierByMarket.get(marketKey(exchangeId, orderbook.cmcId)) ?? 1;
 
-    await processOrderbook(orderbook, exchangeId, divider);
+    await processOrderbook(orderbook, exchangeId, multiplier);
     delivery.ack();
 }
 
@@ -277,4 +351,13 @@ setInterval(async () => {
     }
     applyExchanges(exchanges);
     for (const exchange of exchanges) consume(exchange.slug);
+
+    // A market assigned while the receiver runs (`--pintu`, `--mobee`) may
+    // carry a batched ticker, so the multiplier table is refreshed alongside.
+    const multipliers = await loadMultipliers();
+    if (!multipliers) {
+        logger.warn("multiplier refresh failed; keeping the current table");
+        return;
+    }
+    applyMultipliers(multipliers);
 }, EXCHANGE_REFRESH_MS);
