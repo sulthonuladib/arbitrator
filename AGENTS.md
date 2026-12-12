@@ -63,8 +63,7 @@ done.
   `baseSymbol` is the exchange ticker), not a dedicated scan.
 - `apps/chain-metadata-collector` — per-exchange coin/chain crawl → lister chains
   and chain links.
-- `apps/old-lister-migrator` — one-off migration scripts.
-- `apps/{ticker,galactus,potential,gate-proxy}` — empty scaffolds.
+- `apps/{ticker,gate-proxy}` — empty scaffolds.
 - `packages/contracts` — shared zod schemas + RabbitMQ topology.
 - `packages/messaging` — shared RabbitMQ publish/subscribe.
 - `packages/logger` — winston factory.

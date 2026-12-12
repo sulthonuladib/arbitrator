@@ -7,7 +7,7 @@ const packagesDir = path.join(__dirname, "..", "packages");
 const apps = fs.readdirSync(appsDir);
 const packages = fs.readdirSync(packagesDir);
 
-const unused_apps = ["galactus", "gate-proxy", "potential", "ticker"];
+const unused_apps = ["gate-proxy", "ticker"];
 for (const app of apps) {
     if (unused_apps.includes(app)) {
         continue;

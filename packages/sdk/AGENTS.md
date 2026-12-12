@@ -21,8 +21,7 @@ if (error) throw new Error(String(error.value));
 - `error` is Elysia's validation-aware union (`{ status, value }`); the status
   may be a real route status (404/409/500) or `422` for a schema failure, and
   only some branches carry `value.message`.
-- Used by ui, sender, receiver, cmc-collector, chain-metadata-collector,
-  old-lister-migrator.
+- Used by ui, sender, receiver, cmc-collector, chain-metadata-collector.
 - `elysia` is a devDependency so the treaty type resolves the same copy lister
   uses; bump both through the `elysia` catalog in the root `package.json`.
 - No tests. `test` script is a failing placeholder.

@@ -265,8 +265,8 @@ services:
     #   docker compose -f deploy.compose.yaml run --rm \
     #       --workdir /app/apps/cmc-collector tools bun run indodax
     #
-    # Swap `--workdir` for apps/chain-metadata-collector or
-    # apps/old-lister-migrator, or pass `bun run src/<file>.ts` for ad-hoc work.
+    # Swap `--workdir` for apps/chain-metadata-collector, or pass
+    # `bun run src/<file>.ts` for ad-hoc work.
     tools:
         profiles: ["tools"]
         build:

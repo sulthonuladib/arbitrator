@@ -2,7 +2,7 @@
 
 Source of truth for arbitration data. Elysia API on `:3001` (OpenAPI at
 `/openapi`, spec at `/openapi/json`), Postgres via drizzle (`drizzle-orm/bun-sql`).
-The UI, sender, receiver, cmc-collector and the migrator all read from it.
+The UI, sender, receiver and cmc-collector all read from it.
 
 ## Run
 

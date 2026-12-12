@@ -61,7 +61,7 @@ Consumers reference `catalog:elysia`, never a literal version. The old
 ## `apps/lister` — authoritative REST route map (port 3001)
 
 oRPC procedures are replaced by these routes. Every consumer rewrite
-(`sdk`, `ui`, `receiver`, `cmc-collector`, `old-lister-migrator`,
+(`sdk`, `ui`, `receiver`, `cmc-collector`,
 `chain-metadata-collector`) must use exactly this shape.
 
 | route                            | method | input                                                         | old procedure                                                       |
@@ -208,7 +208,7 @@ Already Elysia 1.4. Upgrade only:
 
 ## Consumers to update (no Elysia, only the SDK shape)
 
-`apps/receiver`, `apps/cmc-collector`, `apps/old-lister-migrator`,
+`apps/receiver`, `apps/cmc-collector`,
 `apps/chain-metadata-collector`: replace tuple destructuring with
 `{ data, error }`, use the route map above, keep the console/throw behaviour and
 the existing domain logic.

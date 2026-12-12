@@ -26,9 +26,6 @@
         "@arbitrator/sdk": "workspace:*",
       },
     },
-    "apps/galactus": {
-      "name": "@arbitrator/galactus",
-    },
     "apps/gate-proxy": {
       "name": "@arbitrator/gate-proxy",
     },
@@ -55,18 +52,6 @@
         "pg": "catalog:core",
         "typebox": "catalog:elysia",
       },
-    },
-    "apps/old-lister-migrator": {
-      "name": "old-lister-migrator",
-      "version": "0.0.0",
-      "dependencies": {
-        "@arbitrator/env-loader": "workspace:*",
-        "@arbitrator/lister": "workspace:*",
-        "@arbitrator/sdk": "workspace:*",
-      },
-    },
-    "apps/potential": {
-      "name": "@arbitrator/potential",
     },
     "apps/receiver": {
       "name": "@arbitrator/receiver",
@@ -261,8 +246,6 @@
 
     "@arbitrator/env-loader": ["@arbitrator/env-loader@workspace:packages/env-loader"],
 
-    "@arbitrator/galactus": ["@arbitrator/galactus@workspace:apps/galactus"],
-
     "@arbitrator/gate-proxy": ["@arbitrator/gate-proxy@workspace:apps/gate-proxy"],
 
     "@arbitrator/lister": ["@arbitrator/lister@workspace:apps/lister"],
@@ -270,8 +253,6 @@
     "@arbitrator/logger": ["@arbitrator/logger@workspace:packages/logger"],
 
     "@arbitrator/messaging": ["@arbitrator/messaging@workspace:packages/messaging"],
-
-    "@arbitrator/potential": ["@arbitrator/potential@workspace:apps/potential"],
 
     "@arbitrator/receiver": ["@arbitrator/receiver@workspace:apps/receiver"],
 
@@ -722,8 +703,6 @@
     "node-addon-api": ["node-addon-api@7.1.1", "", {}, "sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ=="],
 
     "okx-api": ["okx-api@3.2.4", "", { "dependencies": { "@types/ws": "8.18.1", "axios": "1.18.1", "isomorphic-ws": "5.0.0", "ws": "8.21.1" } }, "sha512-KqxC2QXJ7bAVLKHNOTf1U8DvndCgG30dw1r2OvNznOjWhtDvZhHsA31KoUGLoVKRXUIvMtLDNX7iofwJLOXSwQ=="],
-
-    "old-lister-migrator": ["old-lister-migrator@workspace:apps/old-lister-migrator"],
 
     "one-time": ["one-time@1.0.0", "", { "dependencies": { "fn.name": "1.x.x" } }, "sha512-5DXOiRKwuSEcQ/l0kGCF6Q3jcADFv5tSmRaJck/OqkVFcOzutB134KRSfF0xDrL39MNnqxbHBbUUcjZIhTgb2g=="],
 
