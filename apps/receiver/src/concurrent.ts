@@ -1,27 +1,18 @@
 import {
     lastPriceKey,
     type NormalizedOrderbookEvent,
+    normalizedOrderbookSchema,
     Queues,
     RoutingKeys,
 } from "@arbitrator/contracts";
 import { Opportunity } from "@arbitrator/lister/core/opportunity/opportunity";
 import { createLogger } from "@arbitrator/logger";
 import { subscribe } from "@arbitrator/messaging";
-import { lister } from "@arbitrator/sdk";
+import { formatEdenError, lister } from "@arbitrator/sdk";
 import { redis } from "bun";
+import { Value } from "typebox/value";
 
 const logger = createLogger("arbitrator/receiver");
-
-/** Eden reports a failure as `{ status, value }`; render it readably. */
-function formatEdenError(error: unknown): string {
-    if (error && typeof error === "object" && "value" in error) {
-        const value = (error as { value?: unknown }).value;
-        if (value !== undefined && value !== null) {
-            return typeof value === "string" ? value : JSON.stringify(value);
-        }
-    }
-    return String(error);
-}
 
 // ---------------------------------------------------------------- config
 const SEARCH_VOLUME_TARGET = 2_000_000;
@@ -38,23 +29,30 @@ const SHUTDOWN_TIMEOUT_MS = 5000;
 // spawns `src/index.ts`, which resolves multipliers from lister market tickers
 // (`./multiplier.ts`); treat that as the reference and rewrite this from it
 // before switching `RECEIVER_WORKER` to `src/index-concurrent.ts`.
-const DIVIDERS: Record<string, Record<number, number>> = {
-    binance: {
-        10407: 1_000_000, // 1mbabydoge
-        28194: 1000, // 1000sats
-        33280: 1000, // 1000cheems
-    },
-};
+/** exchange slug -> cmcId -> divider. */
+const DIVIDERS = new Map([
+    [
+        "binance",
+        new Map([
+            [10407, 1_000_000], // 1mbabydoge
+            [28194, 1000], // 1000sats
+            [33280, 1000], // 1000cheems
+        ]),
+    ],
+]);
 
 // ---------------------------------------------------------------- startup
 const exchangeList = await lister.exchange.get({ query: { limit: -1 } });
+
 if (exchangeList.error) {
     logger.error(
         `failed to load exchanges: ${formatEdenError(exchangeList.error)}`,
     );
     process.exit(1);
 }
+
 const exchangeSlugIdMap = new Map<string, number>();
+
 for (const exchange of exchangeList.data.data) {
     exchangeSlugIdMap.set(exchange.slug, exchange.id);
 }
@@ -62,6 +60,7 @@ for (const exchange of exchangeList.data.data) {
 // ---------------------------------------------------------------- idr rate
 const IDR_REFRESH_MS = 1000 * 60 * 5;
 const IDR_FALLBACK = 17950;
+
 /** Symbol whose last price is the USDT/IDR conversion rate. */
 const IDR_SYMBOL = "usdt";
 
@@ -70,9 +69,11 @@ const IDR_SYMBOL = "usdt";
 async function fetchIdrPrice(): Promise<number> {
     const value = await redis.get(lastPriceKey(IDR_SYMBOL));
     const price = value === null ? Number.NaN : Number(value);
+
     if (!Number.isFinite(price) || price <= 0) {
         throw new Error(`no ${IDR_SYMBOL} last price in redis (got ${value})`);
     }
+
     return price;
 }
 
@@ -82,8 +83,10 @@ let refreshing = false;
 async function refreshIdrRate() {
     if (refreshing) return; // don't overlap if a fetch is slow
     refreshing = true;
+
     try {
         const next = await fetchIdrPrice();
+
         if (Number.isFinite(next) && next > 0) {
             idrRate = next;
         } else {
@@ -98,6 +101,7 @@ async function refreshIdrRate() {
 }
 
 await refreshIdrRate(); // load once before we start consuming
+
 setInterval(refreshIdrRate, IDR_REFRESH_MS);
 
 // ---------------------------------------------------------------- stats
@@ -117,6 +121,7 @@ function resetStats() {
 }
 
 let lastStatsAt = performance.now();
+
 setInterval(() => {
     const now = performance.now();
     const elapsedMs = now - lastStatsAt;
@@ -156,10 +161,12 @@ function buildJob(
     const asks = ob.asks;
     let askVol = 0;
     let askPrice = 0;
+
     for (let i = 0, len = asks.length; i < len; i++) {
         const level = asks[i]!;
         const p = level[0] * factor;
         askVol += p * level[1];
+
         if (askVol >= SEARCH_VOLUME_TARGET) {
             askPrice = p;
             break;
@@ -169,10 +176,12 @@ function buildJob(
     const bids = ob.bids;
     let bidVol = 0;
     let bidPrice = 0;
+
     for (let i = 0, len = bids.length; i < len; i++) {
         const level = bids[i]!;
         const p = level[0] * factor;
         bidVol += p * level[1];
+
         if (bidVol >= SEARCH_VOLUME_TARGET) {
             bidPrice = p;
             break;
@@ -197,8 +206,10 @@ let inflight = 0;
 //    a busy market stays in `dirty` and its snapshot keeps being replaced.
 function flush() {
     if (dirty.size === 0) return;
+
     for (const [key, job] of dirty) {
         if (inflight >= MAX_INFLIGHT) break;
+
         if (busy.has(key)) continue;
         dirty.delete(key); // deleting during Map iteration is safe
         busy.add(key);
@@ -206,6 +217,7 @@ function flush() {
         void write(key, job);
     }
 }
+
 setInterval(flush, FLUSH_MS);
 
 async function write(key: number, job: Job) {
@@ -256,6 +268,7 @@ const subscription = subscribe({
     autoDelete: true,
     maxLength: 50_000,
 });
+
 logger.info(
     `receiver-${process.pid} listening on ${RoutingKeys.orderbookNormalizedAll}`,
 );
@@ -263,6 +276,7 @@ logger.info(
 // Idempotent: Ctrl+C reaches the worker directly AND via the cluster parent,
 // so the same process can get two signals. Closing twice is a no-op.
 let shuttingDown = false;
+
 function shutdown(signal: string) {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -271,7 +285,9 @@ function shutdown(signal: string) {
         .close()
         .catch((e) => logger.warn(`drain failed: ${String(e)}`));
 }
+
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
 process.on("SIGINT", () => shutdown("SIGINT"));
 
 // Message handler is fully synchronous: decode, compute, stash. No DB awaits.
@@ -279,8 +295,12 @@ for await (const delivery of subscription) {
     c.received++;
 
     let ob: NormalizedOrderbookEvent;
+
     try {
-        ob = delivery.json<NormalizedOrderbookEvent>();
+        const body = delivery.json();
+
+        if (!Value.Check(normalizedOrderbookSchema, body)) throw new Error();
+        ob = body;
     } catch {
         c.errors++;
         delivery.ack(); // poison payload; redelivery cannot fix it
@@ -290,6 +310,7 @@ for await (const delivery of subscription) {
     // The sender carries the canonical exchange identity on the payload, so we
     // never parse routing-key tokens here.
     const exchangeId = exchangeSlugIdMap.get(ob.exchange);
+
     if (exchangeId === undefined) {
         c.unknown++;
         delivery.ack();
@@ -298,7 +319,7 @@ for await (const delivery of subscription) {
 
     // Normal tickers are multiplied by the IDR rate; special tickers
     // (1mbabydoge, 1000sats) use divider / idrRate instead.
-    const divider = DIVIDERS[ob.exchange]?.[ob.cmcId];
+    const divider = DIVIDERS.get(ob.exchange)?.get(ob.cmcId);
     const factor = divider !== undefined ? divider / idrRate : idrRate;
 
     const job = buildJob(ob, exchangeId, factor);
@@ -306,6 +327,7 @@ for await (const delivery of subscription) {
 
     const key = marketKey(exchangeId, ob.cmcId);
     const prev = lastSeen.get(key);
+
     if (
         prev !== undefined &&
         prev.askPrice === job.askPrice &&
@@ -319,6 +341,7 @@ for await (const delivery of subscription) {
     }
 
     lastSeen.set(key, job);
+
     if (dirty.has(key)) c.coalesced++;
     dirty.set(key, job);
     // Ack once the snapshot is stashed; the actual DB write is batched below.
@@ -328,11 +351,14 @@ for await (const delivery of subscription) {
 
 // Graceful shutdown: finish pending writes, but never hang forever.
 const deadline = Date.now() + SHUTDOWN_TIMEOUT_MS;
+
 while ((dirty.size > 0 || inflight > 0) && Date.now() < deadline) {
     flush();
     await Bun.sleep(10);
 }
+
 if (dirty.size > 0 || inflight > 0) {
     logger.warn(`exiting with ${dirty.size} pending, ${inflight} inflight`);
 }
+
 process.exit(0);

@@ -1,4 +1,5 @@
 const cpus = navigator.hardwareConcurrency;
+
 // const cpus = 2;
 const children: Bun.Subprocess[] = [];
 
@@ -23,4 +24,5 @@ function kill() {
 }
 
 process.on("SIGINT", kill);
+
 process.on("exit", kill);

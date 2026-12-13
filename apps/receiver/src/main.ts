@@ -1,6 +1,7 @@
 import { env } from "@arbitrator/env-loader";
 
 const cpus = navigator.hardwareConcurrency;
+
 // const cpus = 4;
 const children: Bun.Subprocess[] = [];
 
@@ -34,5 +35,7 @@ function shutdown() {
 }
 
 process.on("SIGINT", shutdown);
+
 process.on("SIGTERM", shutdown);
+
 process.on("exit", kill);

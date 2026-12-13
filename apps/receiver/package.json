@@ -12,6 +12,7 @@
         "@arbitrator/lister": "workspace:*",
         "@arbitrator/logger": "workspace:*",
         "@arbitrator/messaging": "workspace:*",
-        "@arbitrator/sdk": "workspace:*"
+        "@arbitrator/sdk": "workspace:*",
+        "typebox": "catalog:elysia"
     }
 }

@@ -34,10 +34,12 @@ export function multiplierFor(
 ): number {
     const ticker = exchangeSymbol.trim().toUpperCase();
     const symbol = coinSymbol.trim().toUpperCase();
+
     if (symbol.length === 0 || ticker === symbol) return 1;
 
     for (const [prefix, units] of TICKER_MULTIPLIERS) {
         if (!ticker.startsWith(prefix)) continue;
+
         if (ticker.slice(prefix.length) === symbol) return units;
     }
 

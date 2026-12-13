@@ -1,28 +1,34 @@
 import {
     lastPriceKey,
     type NormalizedOrderbookEvent,
+    normalizedOrderbookSchema,
     Queues,
 } from "@arbitrator/contracts";
 import { Opportunity } from "@arbitrator/lister/core/opportunity/opportunity";
 import { createLogger } from "@arbitrator/logger";
 import { type Delivery, subscribe } from "@arbitrator/messaging";
-import { lister } from "@arbitrator/sdk";
+import { formatEdenError, lister } from "@arbitrator/sdk";
 import { redis } from "bun";
+import { Value } from "typebox/value";
 
 import { multiplierFor } from "./multiplier";
 
 const logger = createLogger("arbitrator/receiver");
 
 const exchangeSlugIdMap = new Map<string, number>();
+
 /** Exchanges that already quote prices in IDR (e.g. Indodax). */
 const idrExchangeSlugs = new Set<string>();
+
 /**
  * `${exchangeId}:${cmcId}` -> how many tokens one unit of that market's ticker
  * is priced in (`1000SATS` → 1000, `1MBABYDOGE` → 1e6, everything else → 1).
  */
 const multiplierByMarket = new Map<string, number>();
+
 const marketKey = (exchangeId: number, cmcId: number) =>
     `${exchangeId}:${cmcId}`;
+
 /**
  * How often lister's exchange list is re-read. An exchange added while the
  * receiver runs (a `--pintu`/`--mobee` import) gets its queue consumed within
@@ -31,17 +37,14 @@ const marketKey = (exchangeId: number, cmcId: number) =>
 const EXCHANGE_REFRESH_MS = 60_000;
 
 type ExchangeRow = { id: number; slug: string; baseCurrency: string };
-type MarketRow = {
-    exchangeId: number;
-    cryptocurrencyId: number;
-    exchangeSymbol: string;
-};
+
 type CoinRow = { id: number; cmcId: number; symbol: string };
 
 /** Read every exchange from lister; `undefined` when lister is unreachable. */
 async function loadExchanges(): Promise<ExchangeRow[] | undefined> {
     try {
         const result = await lister.exchange.get({ query: { limit: -1 } });
+
         return result.error ? undefined : result.data.data;
     } catch {
         return undefined;
@@ -52,8 +55,10 @@ async function loadExchanges(): Promise<ExchangeRow[] | undefined> {
 function applyExchanges(exchanges: ExchangeRow[]): void {
     exchangeSlugIdMap.clear();
     idrExchangeSlugs.clear();
+
     for (const exchange of exchanges) {
         exchangeSlugIdMap.set(exchange.slug, exchange.id);
+
         if (exchange.baseCurrency === "idr")
             idrExchangeSlugs.add(exchange.slug);
     }
@@ -73,20 +78,25 @@ async function loadMultipliers(): Promise<Map<string, number> | undefined> {
             lister.market.get({ query: {} }),
             lister.cryptocurrency.get({ query: { limit: -1 } }),
         ]);
+
         if (markets.error || coins.error) return undefined;
 
         const coinById = new Map<number, CoinRow>();
+
         for (const coin of coins.data.data) coinById.set(coin.id, coin);
 
         const multipliers = new Map<string, number>();
-        for (const market of markets.data as MarketRow[]) {
+
+        for (const market of markets.data) {
             const coin = coinById.get(market.cryptocurrencyId);
+
             if (coin === undefined) continue;
 
             const multiplier = multiplierFor(
                 market.exchangeSymbol,
                 coin.symbol,
             );
+
             if (multiplier === 1) continue;
             multipliers.set(
                 marketKey(market.exchangeId, coin.cmcId),
@@ -103,16 +113,20 @@ async function loadMultipliers(): Promise<Map<string, number> | undefined> {
 /** Replace the ticker-multiplier table with a freshly loaded one. */
 function applyMultipliers(multipliers: Map<string, number>): void {
     multiplierByMarket.clear();
+
     for (const [key, value] of multipliers) multiplierByMarket.set(key, value);
 }
 
 const initialExchanges = await loadExchanges();
+
 if (!initialExchanges) {
     process.exit(1);
 }
+
 applyExchanges(initialExchanges);
 
 const initialMultipliers = await loadMultipliers();
+
 if (initialMultipliers) {
     applyMultipliers(initialMultipliers);
     logger.info(`loaded ${multiplierByMarket.size} batched-quote markets`);
@@ -121,6 +135,7 @@ if (initialMultipliers) {
         "failed to load market multipliers; quoting every ticker as-is",
     );
 }
+
 /** Symbol whose last price is the USDT/IDR conversion rate. */
 const IDR_SYMBOL = "usdt";
 const IDR_FALLBACK = 17869;
@@ -135,6 +150,7 @@ let cachedAt: number = 0;
  */
 export async function getIdrPrice(): Promise<number> {
     const now = Date.now();
+
     if (now - cachedAt < CACHED_IDR_TTL) {
         return cachedIdrPrice;
     }
@@ -142,6 +158,7 @@ export async function getIdrPrice(): Promise<number> {
     try {
         const value = await redis.get(lastPriceKey(IDR_SYMBOL));
         const price = value === null ? Number.NaN : Number(value);
+
         if (Number.isFinite(price) && price > 0) {
             cachedIdrPrice = price;
         } else {
@@ -152,6 +169,7 @@ export async function getIdrPrice(): Promise<number> {
             `idr price read failed, keeping ${cachedIdrPrice}: ${String(error)}`,
         );
     }
+
     cachedAt = now;
 
     return cachedIdrPrice;
@@ -188,6 +206,7 @@ export async function convertPrice(
                 side[i]![0] /= multiplier;
             }
         }
+
         return orderbook;
     }
 
@@ -211,6 +230,7 @@ export async function convertPrice(
 
 // const SEARCH_VOLUME_TARGET = 10_000_000;
 const SEARCH_VOLUME_TARGET = 2_000_000;
+
 export function searchOrderbook(
     orderbook: NormalizedOrderbookEvent,
 ): SearchedOrderbook {
@@ -284,22 +304,42 @@ async function processOrderbook(
 }
 
 /**
- * Handle one orderbook snapshot end to end. Ack only after the DB write
- * succeeds; a throw leaves the message unacked so the broker redelivers it.
+ * Validate one delivery. A poison payload or an unknown exchange is acked
+ * and dropped (redelivery cannot fix it); `undefined` means nothing to do.
  */
-async function handle(delivery: Delivery): Promise<void> {
-    const orderbook = delivery.json<NormalizedOrderbookEvent>();
+function readOrderbook(
+    delivery: Delivery,
+): { orderbook: NormalizedOrderbookEvent; exchangeId: number } | undefined {
+    const orderbook = delivery.json();
+
+    if (!Value.Check(normalizedOrderbookSchema, orderbook)) {
+        logger.warn("dropping an orderbook that does not match its schema");
+        delivery.ack();
+
+        return undefined;
+    }
+
     // The sender carries the canonical exchange identity on the payload, so we
     // never parse routing-key tokens here.
     const exchangeId = exchangeSlugIdMap.get(orderbook.exchange);
+
     if (exchangeId === undefined) {
         logger.warn(
             `dropping orderbook for unknown exchange: ${orderbook.exchange}`,
         );
         delivery.ack();
-        return;
+
+        return undefined;
     }
 
+    return { orderbook, exchangeId };
+}
+
+/** Write one snapshot's opportunity legs. */
+async function writeOrderbook(
+    orderbook: NormalizedOrderbookEvent,
+    exchangeId: number,
+): Promise<void> {
     // Tickers that quote a batch instead of one token (`1000SATS`,
     // `1MBABYDOGE`, on Binance and Pluang alike) are divided by their batch
     // size so every venue is compared per token. The rest are quoted as-is.
@@ -307,7 +347,6 @@ async function handle(delivery: Delivery): Promise<void> {
         multiplierByMarket.get(marketKey(exchangeId, orderbook.cmcId)) ?? 1;
 
     await processOrderbook(orderbook, exchangeId, multiplier);
-    delivery.ack();
 }
 
 // One durable queue per exchange (`arbitrator.orderbook.<exchange>`), declared
@@ -317,26 +356,108 @@ async function handle(delivery: Delivery): Promise<void> {
 // receiver is up. `main.ts` runs one of these per CPU, so every process competes
 // on every queue.
 //
+// Only the newest book of a coin matters, and a busy exchange publishes one per
+// coin per second (LBank: ~800/s), more than one DB write per message can keep
+// up with. So each consumer **conflates**: it holds at most one unprocessed book
+// per coin, and a newer book acks and replaces the older one (which is then
+// worthless). `WRITERS_PER_QUEUE` writers drain the latest books concurrently.
+// A backlog therefore collapses to one write per coin instead of being replayed.
+//
 // The exchange list is re-read every `EXCHANGE_REFRESH_MS`: a new exchange gets
 // a consumer, so its backlog drains without a restart. A removed exchange keeps
-// its consumer; its messages are dropped as unknown (see `handle`).
+// its consumer; its messages are dropped as unknown (see `readOrderbook`).
 const consumedSlugs = new Set<string>();
+
+/** Unacked deliveries per queue: enough to hold the latest book of every coin. */
+const QUEUE_PREFETCH = 2000;
+
+/** Concurrent DB writers per queue. */
+const WRITERS_PER_QUEUE = 8;
+
+/** A failed write is retried by redelivery after this pause (no hot loop). */
+const WRITE_RETRY_DELAY_MS = 1000;
+
+type PendingBook = {
+    delivery: Delivery;
+    orderbook: NormalizedOrderbookEvent;
+    exchangeId: number;
+};
 
 function consume(slug: string): void {
     if (consumedSlugs.has(slug)) return;
     consumedSlugs.add(slug);
 
     const queue = Queues.orderbookFor(slug);
+
     const consumer = subscribe({
         queue,
-        prefetch: 64,
+        prefetch: QUEUE_PREFETCH,
         durable: true,
     });
+
+    /** cmcId -> newest book not yet written (insertion order = oldest first). */
+    const pending = new Map<number, PendingBook>();
+    /** Coins with a write in flight: one write per coin at a time, in order. */
+    const writing = new Set<number>();
+    let writers = 0;
+
+    /** The oldest waiting book whose coin is not being written. */
+    const takeNext = (): PendingBook | undefined => {
+        for (const [cmcId, book] of pending) {
+            if (writing.has(cmcId)) continue;
+            pending.delete(cmcId);
+
+            return book;
+        }
+
+        return undefined;
+    };
+
+    const drain = async (): Promise<void> => {
+        writers += 1;
+
+        try {
+            for (let book = takeNext(); book; book = takeNext()) {
+                const { cmcId } = book.orderbook;
+                writing.add(cmcId);
+
+                try {
+                    await writeOrderbook(book.orderbook, book.exchangeId);
+                    book.delivery.ack();
+                } catch (cause) {
+                    // Ack only after a successful write: hand it back to the
+                    // broker, unless a newer book of the coin already arrived.
+                    logger.error(
+                        `write failed for ${slug} cmc:${cmcId}: ${formatEdenError(cause)}`,
+                    );
+                    await Bun.sleep(WRITE_RETRY_DELAY_MS);
+
+                    if (pending.has(cmcId)) book.delivery.ack();
+                    else book.delivery.nack(true);
+                } finally {
+                    writing.delete(cmcId);
+                }
+            }
+        } finally {
+            writers -= 1;
+        }
+    };
+
     logger.info(`receiver-${process.pid} listening on ${queue}`);
 
     void (async () => {
         for await (const delivery of consumer) {
-            await handle(delivery);
+            const read = readOrderbook(delivery);
+
+            if (!read) continue;
+            const { cmcId } = read.orderbook;
+
+            // A newer book makes the waiting one worthless: drop it now.
+            pending.get(cmcId)?.delivery.ack();
+            pending.delete(cmcId);
+            pending.set(cmcId, { delivery, ...read });
+
+            if (writers < WRITERS_PER_QUEUE) void drain();
         }
     })();
 }
@@ -345,19 +466,26 @@ for (const slug of exchangeSlugIdMap.keys()) consume(slug);
 
 setInterval(async () => {
     const exchanges = await loadExchanges();
+
     if (!exchanges) {
         logger.warn("exchange refresh failed; keeping the current list");
+
         return;
     }
+
     applyExchanges(exchanges);
+
     for (const exchange of exchanges) consume(exchange.slug);
 
     // A market assigned while the receiver runs (`--pintu`, `--mobee`) may
     // carry a batched ticker, so the multiplier table is refreshed alongside.
     const multipliers = await loadMultipliers();
+
     if (!multipliers) {
         logger.warn("multiplier refresh failed; keeping the current table");
+
         return;
     }
+
     applyMultipliers(multipliers);
 }, EXCHANGE_REFRESH_MS);
