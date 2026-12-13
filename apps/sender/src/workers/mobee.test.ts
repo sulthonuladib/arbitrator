@@ -25,6 +25,7 @@ describe("mobee", () => {
     test("order book event decodes to [price, idr_notional]", () => {
         const frame = decodeFrame(RENEW_BOOK_EVENT);
         expect(frame?.type).toBe("event");
+
         if (frame?.type !== "event") return;
         expect(frame.topic).toBe("order_book.RENEW_IDR.current");
 
@@ -56,14 +57,25 @@ describe("mobee", () => {
             "order_book.BTC_IDR.current",
             "order_book.ETH_IDR.current",
         ]);
+
         const fields = decodeFields(frame);
-        const text = (value: unknown) =>
-            new TextDecoder().decode(value as Uint8Array);
+
+        const bytes = (value: number | Uint8Array): Uint8Array => {
+            if (!(value instanceof Uint8Array)) throw new Error("not bytes");
+
+            return value;
+        };
+
+        const text = (value: number | Uint8Array) =>
+            new TextDecoder().decode(bytes(value));
+
         expect(text(fields[0]!.value)).toBe("id-1");
         expect(text(fields[1]!.value)).toBe("subscribe");
-        const topics = decodeFields(fields[2]!.value as Uint8Array).map(
-            (entry) => text(decodeFields(entry.value as Uint8Array)[0]!.value),
+
+        const topics = decodeFields(bytes(fields[2]!.value)).map((entry) =>
+            text(decodeFields(bytes(entry.value))[0]!.value),
         );
+
         expect(topics).toEqual([
             "order_book.BTC_IDR.current",
             "order_book.ETH_IDR.current",
@@ -74,11 +86,14 @@ describe("mobee", () => {
         const topics = Array.from({ length: 240 }, (_, index) =>
             orderBookTopic(`COIN${index}`),
         );
+
         const requests = encodeRequests("subscribe", topics, () =>
             crypto.randomUUID(),
         );
+
         expect(requests.length).toBeGreaterThan(1);
         expect(requests.flatMap((item) => item.topics)).toEqual(topics);
+
         for (const item of requests) {
             expect(item.frame.length).toBeLessThanOrEqual(MAX_FRAME_BYTES);
         }

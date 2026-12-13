@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
     DEPTH_LEVELS,
+    isLbankAck,
+    isLbankDepthPush,
+    LbankAckCode,
     MAX_PAIRS_PER_FRAME,
     chunkPairs,
     pairForSymbol,
@@ -49,6 +52,7 @@ describe("lbank", () => {
     test("depth push is a full snapshot of [price, base_volume]", () => {
         const frame = parseFrame(PUSH_BTC_USDT);
         expect(frame?.type).toBe("depth");
+
         if (frame?.type !== "depth") return;
 
         expect(frame.pair).toBe("BTC_USDT");
@@ -101,11 +105,11 @@ describe("lbank", () => {
             type: "pong",
             ts: 1796891799000,
         });
-        expect(JSON.parse(pongFrame(1796891902274))).toEqual({
+        expect(pongFrame(1796891902274)).toEqual({
             op: "pong",
             ts: 1796891902274,
         });
-        expect(JSON.parse(pingFrame(1))).toEqual({ op: "ping", ts: 1 });
+        expect(pingFrame(1)).toEqual({ op: "ping", ts: 1 });
     });
 
     test("a dropped frame comes back as a bare {}", () => {
@@ -117,9 +121,49 @@ describe("lbank", () => {
         });
     });
 
+    test("a non-JSON frame is answered in plain text", () => {
+        // Live capture: the reply to sending `not json`.
+        expect(parseFrame("Unsupported message: not json")).toEqual({
+            type: "unsupported",
+            message: "not json",
+        });
+    });
+
+    test("the connector's pre-parsed objects parse like text", () => {
+        // The connector hands `{...}` frames over already parsed.
+        for (const raw of [PUSH_BTC_USDT, ACK_SUB_UNKNOWN, SERVER_PING]) {
+            expect(parseFrame(JSON.parse(raw))).toEqual(parseFrame(raw));
+        }
+    });
+
+    test("guards narrow the live captures to their wire types", () => {
+        const push: unknown = JSON.parse(PUSH_BTC_USDT);
+        expect(isLbankDepthPush(push)).toBe(true);
+
+        if (isLbankDepthPush(push)) {
+            expect(push.data.q).toBe(8887329130);
+            expect(push.tps?.p.pairs).toEqual(["BTC_USDT"]);
+        }
+
+        const rejected: unknown = JSON.parse(ACK_SUB_UNKNOWN);
+        expect(isLbankAck(rejected)).toBe(true);
+
+        if (isLbankAck(rejected)) {
+            expect(rejected.data.code).toBe(LbankAckCode.UnknownSymbol);
+            // A rejected ack drops the depth level.
+            expect(rejected.tps.p.l).toBeUndefined();
+        }
+
+        // The unsub ack carries no tid.
+        const unsub: unknown = JSON.parse(ACK_UNSUB_ETH);
+        expect(isLbankAck(unsub) && unsub.tid).toBeUndefined();
+        expect(isLbankAck(JSON.parse(SERVER_PING))).toBe(false);
+        expect(isLbankDepthPush(JSON.parse(ACK_SUB_BTC))).toBe(false);
+    });
+
     test("subscribe frame round-trips", () => {
         const pairs = ["BTC_USDT", "ETH_USDT"];
-        const frame = JSON.parse(subscribeFrame(pairs, "tid-1"));
+        const frame = subscribeFrame(pairs, "tid-1");
         expect(frame.op).toBe("sub");
         expect(frame.tid).toBe("tid-1");
         expect(frame.tps).toEqual([
@@ -127,7 +171,7 @@ describe("lbank", () => {
         ]);
 
         // Unsubscribing depth must repeat the level.
-        const unsub = JSON.parse(unsubscribeFrame(["ETH_USDT"], "tid-2"));
+        const unsub = unsubscribeFrame(["ETH_USDT"], "tid-2");
         expect(unsub.op).toBe("unsub");
         expect(unsub.tps).toEqual([
             {

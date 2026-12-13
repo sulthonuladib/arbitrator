@@ -75,17 +75,21 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
             : new Set<string>();
 
     const wantedByExchange = new Map<string, Map<number, string>>();
+
     for (const item of desired) {
         if (!active.has(item.exchangeSlug)) continue;
         let bucket = wantedByExchange.get(item.exchangeSlug);
+
         if (!bucket) {
             bucket = new Map<number, string>();
             wantedByExchange.set(item.exchangeSlug, bucket);
         }
+
         bucket.set(item.cmcId, item.symbol);
     }
 
     const workersByExchange = new Map<string, WorkerSnapshot[]>();
+
     for (const worker of currentWorkers) {
         const bucket = workersByExchange.get(worker.exchangeSlug) ?? [];
         bucket.push({ ...worker, symbols: [...worker.symbols] });
@@ -98,15 +102,18 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     ]);
 
     let sequence = 0;
+
     const nextId =
         input.workerIdFactory ??
         ((exchangeSlug: string, seq: number) => `${exchangeSlug}:${seq}`);
 
     for (const exchangeSlug of [...exchanges].sort()) {
         const config = configs[exchangeSlug];
+
         const workers = (workersByExchange.get(exchangeSlug) ?? []).sort(
             (a, b) => a.id.localeCompare(b.id),
         );
+
         const wanted =
             active.has(exchangeSlug) && config
                 ? (wantedByExchange.get(exchangeSlug) ??
@@ -122,6 +129,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
                     exchangeSlug,
                 });
             }
+
             continue;
         }
 
@@ -130,6 +138,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
             const remove = worker.symbols.filter(
                 (symbol) => !wanted.has(symbol.cmcId),
             );
+
             if (remove.length === 0) continue;
             commands.push({
                 type: "unsubscribe",
@@ -148,14 +157,18 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
                 worker.symbols.map((symbol) => symbol.cmcId),
             ),
         );
+
         const pending: SymbolSubscription[] = [];
+
         for (const [cmcId, symbol] of wanted) {
             if (held.has(cmcId)) continue;
+
             const target = workers.find(
                 (worker) =>
                     worker.symbols.length <
                     config.maxSubscriptionsPerConnection,
             );
+
             if (target) {
                 commands.push({
                     type: "subscribe",
@@ -171,11 +184,13 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
 
         // 3. Spawn as many workers as needed to cover every remaining coin.
         let index = 0;
+
         while (index < pending.length) {
             const chunk = pending.slice(
                 index,
                 index + config.maxSubscriptionsPerConnection,
             );
+
             const id = nextId(exchangeSlug, sequence);
             sequence += 1;
             commands.push({

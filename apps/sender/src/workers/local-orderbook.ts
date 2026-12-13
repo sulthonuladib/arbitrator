@@ -35,6 +35,7 @@ function applySide(side: Map<number, BookLevel>, rows: readonly RawLevel[]) {
         const rawSize = String(row[1]);
         const price = Number(rawPrice);
         const size = Number(rawSize);
+
         if (!Number.isFinite(price) || !Number.isFinite(size)) continue;
 
         // Size 0 removes the level on every supported exchange.
@@ -50,11 +51,14 @@ function sortedLevels(
 ): BookLevel[] {
     const prices = [...side.keys()].sort(compare);
     const levels: BookLevel[] = [];
+
     for (const price of prices) {
         if (levels.length >= depth) break;
         const level = side.get(price);
+
         if (level) levels.push(level);
     }
+
     return levels;
 }
 
@@ -70,6 +74,7 @@ function trimSide(
 ) {
     if (side.size <= maxDepth) return;
     const prices = [...side.keys()].sort(compare);
+
     for (const price of prices.slice(maxDepth)) side.delete(price);
 }
 
@@ -118,6 +123,8 @@ export class LocalOrderbook {
 export function isCrossed(top: BookTop): boolean {
     const bestBid = top.bids[0];
     const bestAsk = top.asks[0];
+
     if (!bestBid || !bestAsk) return false;
+
     return bestBid.price >= bestAsk.price;
 }

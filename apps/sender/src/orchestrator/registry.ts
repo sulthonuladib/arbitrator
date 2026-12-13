@@ -12,7 +12,9 @@ import type { WorkerAdapterConfig } from "./reconcile";
  */
 function resolveWorkerFile(name: string): URL {
     const source = new URL(`../workers/orderbooks/${name}.ts`, import.meta.url);
+
     if (existsSync(source)) return source;
+
     return new URL(`./workers/orderbooks/${name}.js`, import.meta.url);
 }
 
@@ -26,7 +28,7 @@ export type WorkerAdapter = WorkerAdapterConfig & {
  * an exchange that exists in lister but has no entry returns "worker not
  * implemented". Everything else is debt.
  */
-export const workerAdapters: Record<string, WorkerAdapter> = {
+export const workerAdapters = {
     binance: {
         slug: "binance",
         modulePath: "src/workers/orderbooks/binance.ts",
@@ -165,8 +167,13 @@ export const workerAdapters: Record<string, WorkerAdapter> = {
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },
-};
+} satisfies Record<string, WorkerAdapter>;
+
+/** Lookup by an arbitrary slug (a lister slug may have no worker). */
+const AdaptersBySlug: ReadonlyMap<string, WorkerAdapter> = new Map(
+    Object.entries(workerAdapters),
+);
 
 export function getWorkerAdapter(slug: string): WorkerAdapter | undefined {
-    return workerAdapters[slug];
+    return AdaptersBySlug.get(slug);
 }

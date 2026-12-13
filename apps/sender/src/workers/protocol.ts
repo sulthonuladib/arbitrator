@@ -1,9 +1,10 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import {
+    type JsonValue,
     type NormalizedOrderbookEvent,
     Queues,
-    type SymbolSubscription,
+    symbolSubscriptionSchema,
     type WorkerCommand,
     type WorkerState,
     workerCommandSchema,
@@ -13,22 +14,27 @@ import {
     ensureQueue,
     sendToQueueNow,
 } from "@arbitrator/messaging";
+import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
 /** Payload every orderbook worker is spawned with. */
-export type WorkerBootstrap = {
-    exchange: string;
-    threadId: string;
-    symbols: SymbolSubscription[];
-};
+const WorkerBootstrapSchema = Type.Object({
+    exchange: Type.String({ minLength: 1 }),
+    threadId: Type.String(),
+    symbols: Type.Array(symbolSubscriptionSchema),
+});
+
+export type WorkerBootstrap = Static<typeof WorkerBootstrapSchema>;
 
 export function bootstrap(): WorkerBootstrap {
-    const data = workerData as WorkerBootstrap | undefined;
-    if (!data?.exchange) {
+    const data = workerData;
+
+    if (!Value.Check(WorkerBootstrapSchema, data)) {
         throw new Error(
             "worker must be spawned with workerData { exchange, threadId, symbols }",
         );
     }
+
     return data;
 }
 
@@ -37,7 +43,7 @@ export function onCommand(
     handler: (command: WorkerCommand) => void | Promise<void>,
 ): void {
     if (!parentPort) return;
-    parentPort.on("message", (raw: unknown) => {
+    parentPort.on("message", (raw: JsonValue) => {
         if (!Value.Check(workerCommandSchema, raw)) return;
         void handler(raw);
     });
@@ -98,6 +104,7 @@ export async function createOrderbookPublisher(
                 asks: update.asks,
                 bids: update.bids,
             };
+
             // Persistent, direct-to-queue send: the broker keeps snapshots in the
             // receiver-declared `arbitrator.orderbook.<exchange>` queue even when no
             // receiver is connected. Still fire-and-forget on the channel; a snapshot

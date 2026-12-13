@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { Value } from "typebox/value";
+
 import {
     bookFromPush,
     orderTopic,
     parseBook,
     parseCoinIds,
     parseFrame,
+    RekuBookSchema,
     restSymbol,
 } from "./reku";
 
@@ -40,7 +43,8 @@ describe("reku", () => {
 
     test("unknown symbol body is not a book", () => {
         expect(parseBook({ b: null, s: null })).toBeUndefined();
-        expect(parseBook(null)).toBeUndefined();
+        // Not a book body at all: rejected at the fetch.
+        expect(Value.Check(RekuBookSchema, null)).toBe(false);
     });
 
     test("drops malformed and non-positive levels", () => {
@@ -60,7 +64,9 @@ describe("reku", () => {
         const frame = parseFrame(PUSH_BTC);
         expect(frame?.[2]).toBe("order:1");
         expect(frame?.[3]).toBe("data");
-        expect(bookFromPush(frame?.[4])).toEqual({
+
+        if (!frame) throw new Error("live push must parse");
+        expect(bookFromPush(frame)).toEqual({
             asks: [[1125080000, 11477400]],
             bids: [[1120430000, 47635000]],
         });
@@ -88,6 +94,7 @@ describe("reku", () => {
             { n: "Aave Token", id: 45, cd: "aave" },
             { n: "broken" },
         ]);
+
         expect([...ids]).toEqual([
             ["BTC", 1],
             ["AAVE", 45],

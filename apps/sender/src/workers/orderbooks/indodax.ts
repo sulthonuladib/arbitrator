@@ -1,7 +1,14 @@
 // import { threadId as nodeThreadId } from "node:worker_threads";
 
-import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import {
+    type JsonObject,
+    type JsonValue,
+    type SymbolSubscription,
+    WorkerState,
+} from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
 import WebSocket, { type RawData } from "ws";
 
 import {
@@ -21,39 +28,53 @@ const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
 const WS_URL = "wss://ws3.indodax.com/ws/";
+
 // Static token published by Indodax in the market data docs.
 const TOKEN =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE5NDY2MTg0MTV9.UR1lBM6Eqh0yWz-PVirw1uPCxe60FdchR8eNVdsskeo";
+
 const RECONNECT_DELAY_MS = 2000;
 const PING_INTERVAL_MS = 60_000;
 
-type IndodaxLevelRaw = {
-    price: string;
-    idr_volume: string;
-};
+const NumberLike = Type.Union([Type.String(), Type.Number()]);
 
-type IndodaxMessageRaw = {
-    id?: number;
-    result?: {
-        channel?: string;
-        data?: {
-            data?: {
-                pair: string;
-                ask?: IndodaxLevelRaw[];
-                bid?: IndodaxLevelRaw[];
-            };
-        };
-    };
-};
+const IndodaxLevelSchema = Type.Object({
+    price: NumberLike,
+    idr_volume: NumberLike,
+});
+
+/** The auth ack, a subscribe ack and a ping reply all carry the request `id`. */
+const IdFrameSchema = Type.Object({ id: Type.Number() });
+
+/** A book push; level rows are checked one by one (a bad row is skipped). */
+const BookPushSchema = Type.Object({
+    result: Type.Object({
+        channel: Type.String(),
+        data: Type.Object({
+            data: Type.Object({
+                ask: Type.Array(Type.Unknown()),
+                bid: Type.Array(Type.Unknown()),
+            }),
+        }),
+    }),
+});
+
+type IndodaxLevelRaw = Static<typeof IndodaxLevelSchema>;
+
+type BookRows = Static<typeof BookPushSchema>["result"]["data"]["data"]["ask"];
 
 /** indodax channel (e.g. `market:order-book-btcidr`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
+
 /** channel -> last time a snapshot was published, for per-coin throttling. */
 const LastSentAt = new Map<string, number>();
+
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const SEND_INTERVAL_MS = 1000;
+
 /** Channels subscribed on the current connection; reset on every (re)connect. */
 const SentChannels = new Set<string>();
+
 /** Subscribe request id -> channel, awaiting the server's ack. */
 const PendingSubscribes = new Map<number, string>();
 
@@ -67,6 +88,7 @@ let shuttingDown = false;
 
 const nextRequestId = () => {
     requestId += 1;
+
     return requestId;
 };
 
@@ -79,12 +101,14 @@ const nextRequestId = () => {
  */
 const channelForSymbol = (cmcId: number, symbol: string): string => {
     const pairId =
-        INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID[cmcId] ?? defaultPairId(symbol);
+        INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID.get(cmcId) ?? defaultPairId(symbol);
+
     return `market:order-book-${pairId}`;
 };
 
 const defaultPairId = (symbol: string): string => {
     const base = symbol.toLowerCase();
+
     return base.endsWith("idr") ? base : `${base}idr`;
 };
 
@@ -93,18 +117,29 @@ const toLevel = (row: IndodaxLevelRaw): [number, number] => [
     Number(row.idr_volume),
 ];
 
-function parseFrames(raw: RawData): IndodaxMessageRaw[] {
+const toLevels = (rows: BookRows): Array<[number, number]> =>
+    rows
+        .values()
+        .filter((row) => Value.Check(IndodaxLevelSchema, row))
+        .map(toLevel)
+        .toArray();
+
+function parseFrames(raw: RawData): JsonValue[] {
     try {
-        const frames: IndodaxMessageRaw[] = [];
+        const frames: JsonValue[] = [];
+
         for (const line of raw.toString().split("\n")) {
             const trimmed = line.trim();
+
             if (trimmed.length === 0) continue;
+
             try {
-                frames.push(JSON.parse(trimmed) as IndodaxMessageRaw);
+                frames.push(JSON.parse(trimmed));
             } catch {
                 // Ignore a malformed line; keep any valid frames from the same read.
             }
         }
+
         return frames;
     } catch {
         // Never let a malformed frame take the worker down.
@@ -112,7 +147,7 @@ function parseFrames(raw: RawData): IndodaxMessageRaw[] {
     }
 }
 
-function send(payload: unknown): void {
+function send(payload: JsonObject): void {
     if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify(payload));
     }
@@ -143,10 +178,12 @@ function subscribe(symbols: SymbolSubscription[]): void {
 function unsubscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const channel = channelForSymbol(item.cmcId, item.symbol);
+
         if (!ChannelStore.delete(channel)) continue;
         LastSentAt.delete(channel);
         unsubscribeChannel(channel);
     }
+
     postUnsubscribed(symbols.map((item) => item.cmcId));
 }
 
@@ -185,54 +222,58 @@ function connect(): void {
 
     ws.on("message", (raw) => {
         if (socket !== ws) return;
+
         try {
             for (const parsed of parseFrames(raw)) {
-                // Auth ack: flush every currently-held channel onto this connection.
-                if (parsed.id !== undefined && parsed.id === authRequestId) {
-                    authenticated = true;
-                    for (const channel of ChannelStore.keys())
-                        subscribeChannel(channel);
-                    continue;
-                }
+                if (Value.Check(IdFrameSchema, parsed)) {
+                    // Auth ack: flush every currently-held channel onto this connection.
+                    if (parsed.id === authRequestId) {
+                        authenticated = true;
 
-                // Subscribe ack: mark the channel confirmed and report it upstream.
-                if (typeof parsed?.id === "number") {
+                        for (const channel of ChannelStore.keys())
+                            subscribeChannel(channel);
+                        continue;
+                    }
+
+                    // Subscribe ack: mark the channel confirmed and report it upstream.
                     const acked = PendingSubscribes.get(parsed.id);
+
                     if (acked !== undefined) {
                         PendingSubscribes.delete(parsed.id);
                         const cmcId = ChannelStore.get(acked);
+
                         if (cmcId !== undefined) postSubscribed([cmcId]);
                         continue;
                     }
                 }
 
-                const result = parsed?.result;
-                const channel = result?.channel;
-                if (typeof channel !== "string") continue;
-
+                if (!Value.Check(BookPushSchema, parsed)) continue;
+                const { channel } = parsed.result;
                 const cmcId = ChannelStore.get(channel);
+
                 if (cmcId === undefined) continue;
 
-                const data = result?.data?.data;
-                if (!data?.ask || !data?.bid) continue;
+                const data = parsed.result.data.data;
 
                 // Throttle the broker per coin; the receiver only needs the
                 // latest snapshot each second regardless of how fast indodax
                 // pushes.
                 const now = Date.now();
                 const lastSentAt = LastSentAt.get(channel);
+
                 if (
                     lastSentAt !== undefined &&
                     now - lastSentAt < SEND_INTERVAL_MS
                 ) {
                     continue;
                 }
+
                 LastSentAt.set(channel, now);
 
                 publisher.publish({
                     cmcId,
-                    asks: data.ask.map(toLevel),
-                    bids: data.bid.map(toLevel),
+                    asks: toLevels(data.ask),
+                    bids: toLevels(data.bid),
                 });
             }
         } catch {
@@ -261,7 +302,9 @@ function connect(): void {
 
 onCommand((command) => {
     if (command.type === "subscribe") subscribe(command.symbols);
+
     if (command.type === "unsubscribe") unsubscribe(command.symbols);
+
     if (command.type === "shutdown") {
         shuttingDown = true;
         clearInterval(pingTimer);
@@ -272,4 +315,5 @@ onCommand((command) => {
 });
 
 subscribe(initialSymbols);
+
 connect();

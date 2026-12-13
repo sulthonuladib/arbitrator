@@ -39,6 +39,7 @@ export type OkxFrame = {
 };
 
 export const OKX_CHANNEL = "books";
+
 /** Error frames carry no `arg`; the message names the pair as `instId:BTC-USDT`. */
 const INST_ID_RE = /instId:([A-Z0-9-]+)/;
 
@@ -65,13 +66,18 @@ export const okxAdapter: BookStreamAdapter = {
 
     handleFrame(text, ctx) {
         if (text === "pong") return;
+        // SAFETY: every field of the frame type is optional and checked before
+        // use; a frame malformed below that level throws, and book-stream
+        // catches and logs it instead of crashing the worker.
         const frame = JSON.parse(text) as OkxFrame;
 
         if (frame.event) {
             const message = `${frame.code ?? ""} ${frame.msg ?? ""}`.trim();
+
             if (frame.event === "error") {
                 const key =
                     frame.arg?.instId ?? frame.msg?.match(INST_ID_RE)?.[1];
+
                 if (key && ctx.get(key)) ctx.reject(key, message);
                 else ctx.error(message);
             } else if (frame.event === "notice") {
@@ -79,19 +85,24 @@ export const okxAdapter: BookStreamAdapter = {
                 // runtime reconnects when it does.
                 ctx.error(`notice ${message}`);
             }
+
             return;
         }
 
         if (frame.arg?.channel !== OKX_CHANNEL || !frame.arg.instId) return;
         const state = ctx.get(frame.arg.instId);
         const data = frame.data?.[0];
+
         if (!state || !data) return;
 
         const meta = { sequence: data.seqId };
+
         if (frame.action === "snapshot") {
             ctx.snapshot(state, asLevels(data.bids), asLevels(data.asks), meta);
+
             return;
         }
+
         if (frame.action !== "update" || !state.synced) return;
 
         if (data.prevSeqId !== state.sequence) {
@@ -99,8 +110,10 @@ export const okxAdapter: BookStreamAdapter = {
                 state,
                 `sequence gap prevSeqId=${data.prevSeqId} last=${state.sequence}`,
             );
+
             return;
         }
+
         ctx.delta(state, asLevels(data.bids), asLevels(data.asks), meta);
     },
 };

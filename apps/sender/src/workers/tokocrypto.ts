@@ -24,38 +24,49 @@
  * unknown (but well-formed) stream, so the worker subscribes every symbol on
  * both hosts and lets the frames decide which book it is.
  *
- * Protocol on both:
- *
- * - one socket, `/stream` without a query, combined envelopes;
- * - control frames `{ method: SUBSCRIBE | UNSUBSCRIBE, params: [stream...],
- *   id: n }` acked with `{ result: null, id: n }` (also `{ id, result }`);
- * - a malformed stream/property answers `{ error: { code, msg }, id }` and the
- *   server closes with 1008;
- * - server ping every 20 s (the `ws` client pongs automatically); no
- *   application heartbeat.
+ * Both hosts speak the Binance stream protocol (`/stream` combined envelopes,
+ * `SUBSCRIBE`/`UNSUBSCRIBE` control frames, ping/pong frames), so the worker
+ * drives them with the `binance` SDK's `WebsocketClient` pointed at each host
+ * through `wsUrl` (the SDK appends `/stream`). A malformed stream answers
+ * `{ error: { code, msg }, id }` and the server closes with 1008, so tickers
+ * are validated before they are subscribed (`isStreamTicker`).
  *
  * Stream names are `<ticker>idr...`, lower-case with the pair separator
  * dropped (`BTC_IDR` -> `btcidr@depth20`).
  */
 
-export const TOKOCRYSTO_LEGACY_WS_URL =
-    "wss://stream-cloud.binanceru.net/stream";
-export const TOKOCRYSTO_NEW_WS_URL = "wss://stream-toko.2meta.app/stream";
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
+
+/** Legacy (partial-depth) host; the `binance` SDK appends `/stream`. */
+export const TOKOCRYSTO_LEGACY_WS_URL = "wss://stream-cloud.binanceru.net";
+
+/** Newer (diff) host; the `binance` SDK appends `/stream`. */
+export const TOKOCRYSTO_NEW_WS_URL = "wss://stream-toko.2meta.app";
+
 /** Keyless REST depth used to seed a book on the diff host. */
 export const TOKOCRYSTO_DEPTH_URL =
     "https://www.tokocrypto.com/open/v1/market/depth";
+
 export const TOKOCRYSTO_QUOTE = "IDR";
+
 /** Partial book depth per side on the legacy host, and the depth kept locally. */
 export const DEPTH_LEVELS = 20;
-/** Binance allows 1024 streams per connection and 5 control frames a second. */
-export const MAX_STREAMS_PER_REQUEST = 100;
 
 export type Level = [price: number, idrNotional: number];
+
 export type Book = { asks: Level[]; bids: Level[] };
-export type RawLevel = [price: string, quantity: string];
+
+/** `[price, quantity]` as sent (`["889231629.00", "0.01344000"]`). */
+export const RawLevelSchema = Type.Tuple([
+    Type.Union([Type.String(), Type.Number()]),
+    Type.Union([Type.String(), Type.Number()]),
+]);
+
+export type RawLevel = Static<typeof RawLevelSchema>;
+
 /** `[price, quantity]` as numbers; quantity 0 removes the level. */
 export type DiffLevel = [price: number, quantity: number];
-export type RequestMethod = "SUBSCRIBE" | "UNSUBSCRIBE";
 
 export type Snapshot = {
     lastUpdateId: number;
@@ -75,8 +86,6 @@ export type DepthDiff = {
 };
 
 export type TokocryptoFrame =
-    | { type: "ack"; id: number }
-    | { type: "error"; id?: number; code?: number; message: string }
     | {
           type: "snapshot";
           stream: string;
@@ -101,6 +110,7 @@ export function diffStream(ticker: string): string {
 
 function pairOf(ticker: string): string {
     const normalized = ticker.toLowerCase().replace(/_/g, "");
+
     return normalized.endsWith("idr") ? normalized : `${normalized}idr`;
 }
 
@@ -108,6 +118,7 @@ function pairOf(ticker: string): string {
 export function streamTicker(stream: string): string {
     const pair = stream.split("@")[0] ?? "";
     const base = pair.endsWith("idr") ? pair.slice(0, -3) : pair;
+
     return base.toUpperCase();
 }
 
@@ -120,18 +131,12 @@ export function streamTicker(stream: string): string {
  */
 export function isStreamTicker(ticker: string): boolean {
     const normalized = ticker.toLowerCase().replace(/_/g, "");
+
     const base = normalized.endsWith("idr")
         ? normalized.slice(0, -"idr".length)
         : normalized;
-    return /^[a-z0-9]{1,20}$/.test(base);
-}
 
-export function encodeRequest(
-    id: number,
-    method: RequestMethod,
-    streams: ReadonlyArray<string>,
-): string {
-    return JSON.stringify({ method, params: streams, id });
+    return /^[a-z0-9]{1,20}$/.test(base);
 }
 
 /**
@@ -143,134 +148,147 @@ export function encodeRequest(
 export function toLevel(row: RawLevel): Level | undefined {
     const price = Number(row[0]);
     const quantity = Number(row[1]);
+
     if (!Number.isFinite(price) || !Number.isFinite(quantity)) return undefined;
+
     return [price, price * quantity];
 }
 
-function toLevels(rows: unknown): Level[] | undefined {
-    if (!Array.isArray(rows)) return undefined;
+/** Levels are checked one by one: a malformed row is skipped, not fatal. */
+const LevelRowsSchema = Type.Array(Type.Unknown());
+
+/** Legacy host: a partial-depth snapshot (no `U`/`u`). */
+export const TokocryptoSnapshotEventSchema = Type.Object({
+    lastUpdateId: Type.Number(),
+    bids: LevelRowsSchema,
+    asks: LevelRowsSchema,
+});
+
+/** Diff host: `{ e: "depthUpdate", U, u, pu, b, a }`. */
+export const TokocryptoDiffEventSchema = Type.Object({
+    e: Type.Literal("depthUpdate"),
+    U: Type.Number(),
+    u: Type.Number(),
+    pu: Type.Number(),
+    b: LevelRowsSchema,
+    a: LevelRowsSchema,
+});
+
+export const TokocryptoStreamEventSchema = Type.Union([
+    TokocryptoDiffEventSchema,
+    TokocryptoSnapshotEventSchema,
+]);
+
+/** A combined-stream envelope, as it arrives on `/stream`. */
+const EnvelopeSchema = Type.Object({
+    stream: Type.String(),
+    data: Type.Unknown(),
+});
+
+/** `GET /open/v1/market/depth`: `{ code: 0, data: { lastUpdateId, bids, asks } }`. */
+export const TokocryptoDepthBodySchema = Type.Object({
+    code: Type.Union([Type.Number(), Type.String()]),
+    data: Type.Optional(TokocryptoSnapshotEventSchema),
+});
+
+export type TokocryptoStreamEvent = Static<typeof TokocryptoStreamEventSchema>;
+
+export type TokocryptoDepthBody = Static<typeof TokocryptoDepthBodySchema>;
+
+function rawLevels(rows: Static<typeof LevelRowsSchema>): RawLevel[] {
+    return rows.filter((row) => Value.Check(RawLevelSchema, row));
+}
+
+function toLevels(rows: Static<typeof LevelRowsSchema>): Level[] {
     const levels: Level[] = [];
-    for (const row of rows) {
-        if (!Array.isArray(row) || row.length < 2) continue;
-        const level = toLevel(row as RawLevel);
+
+    for (const row of rawLevels(rows)) {
+        const level = toLevel(row);
+
         if (level) levels.push(level);
     }
+
     return levels;
 }
 
-function toDiffLevels(rows: unknown): DiffLevel[] {
-    if (!Array.isArray(rows)) return [];
+function toDiffLevels(rows: Static<typeof LevelRowsSchema>): DiffLevel[] {
     const levels: DiffLevel[] = [];
-    for (const row of rows) {
-        if (!Array.isArray(row) || row.length < 2) continue;
+
+    for (const row of rawLevels(rows)) {
         const price = Number(row[0]);
         const quantity = Number(row[1]);
+
         if (!Number.isFinite(price) || !Number.isFinite(quantity)) continue;
         levels.push([price, quantity]);
     }
+
     return levels;
 }
 
-/** Parse one text frame; `undefined` for anything the worker can ignore. */
+/** Parse one combined-stream envelope (`{ stream, data }`) from its text. */
 export function parseFrame(raw: string): TokocryptoFrame | undefined {
-    let message: unknown;
+    let message;
+
     try {
         message = JSON.parse(raw);
     } catch {
         return undefined;
     }
-    if (typeof message !== "object" || message === null) return undefined;
 
-    const frame = message as {
-        id?: unknown;
-        result?: unknown;
-        error?: { code?: unknown; msg?: unknown };
-        stream?: unknown;
-        data?: Record<string, unknown>;
-    };
+    if (!Value.Check(EnvelopeSchema, message)) return undefined;
 
-    if (frame.error !== undefined) {
-        const code = Number(frame.error?.code);
-        const message =
-            typeof frame.error?.msg === "string" ? frame.error.msg : "error";
-        return {
-            type: "error",
-            id: typeof frame.id === "number" ? frame.id : undefined,
-            code: Number.isFinite(code) ? code : undefined,
-            message,
-        };
+    if (!Value.Check(TokocryptoStreamEventSchema, message.data)) {
+        return undefined;
     }
 
-    if (frame.result !== undefined && typeof frame.id === "number") {
-        return { type: "ack", id: frame.id };
-    }
+    return parseStreamData(message.stream, message.data);
+}
 
-    if (typeof frame.stream !== "string" || !frame.data) return undefined;
-    const data = frame.data;
-
-    // Diff host: `{ e: "depthUpdate", U, u, pu, b, a }`.
-    if (data.e === "depthUpdate") {
-        const first = Number(data.U);
-        const final = Number(data.u);
-        const previous = Number(data.pu);
-        if (
-            !Number.isFinite(first) ||
-            !Number.isFinite(final) ||
-            !Number.isFinite(previous)
-        ) {
-            return undefined;
-        }
+/**
+ * Turn one validated stream event (what the `binance` SDK emits, with the
+ * stream name beside it) into a book frame.
+ */
+export function parseStreamData(
+    stream: string,
+    event: TokocryptoStreamEvent,
+): TokocryptoFrame {
+    // The SDK stamps every event with an `e` (snapshots get `e: "depth20"`),
+    // so only the full diff shape identifies a diff.
+    if (Value.Check(TokocryptoDiffEventSchema, event)) {
         return {
             type: "diff",
-            stream: frame.stream,
+            stream,
             diff: {
-                first,
-                final,
-                previous,
-                bids: toDiffLevels(data.b),
-                asks: toDiffLevels(data.a),
+                first: event.U,
+                final: event.u,
+                previous: event.pu,
+                bids: toDiffLevels(event.b),
+                asks: toDiffLevels(event.a),
             },
         };
     }
 
-    // Legacy host: a partial-depth snapshot.
-    const lastUpdateId = Number(data.lastUpdateId);
-    if (!Number.isFinite(lastUpdateId)) return undefined;
-    const asks = toLevels(data.asks);
-    const bids = toLevels(data.bids);
-    if (!asks || !bids) return undefined;
-
     return {
         type: "snapshot",
-        stream: frame.stream,
-        lastUpdateId,
-        book: { asks, bids },
+        stream,
+        lastUpdateId: event.lastUpdateId,
+        book: { asks: toLevels(event.asks), bids: toLevels(event.bids) },
     };
 }
 
 /**
- * Parse the REST depth response that seeds a diff book:
- * `{ code: 0, data: { lastUpdateId, bids, asks } }`. `undefined` for a non-zero
- * `code` or a malformed body.
+ * The REST snapshot that seeds a diff book; `undefined` for a non-zero `code`
+ * or a body without `data`.
  */
-export function parseDepthSnapshot(body: unknown): Snapshot | undefined {
-    if (typeof body !== "object" || body === null) return undefined;
-    const response = body as {
-        code?: unknown;
-        data?: { lastUpdateId?: unknown; bids?: unknown; asks?: unknown };
-    };
-    if (Number(response.code) !== 0 || !response.data) return undefined;
-    const lastUpdateId = Number(response.data.lastUpdateId);
-    if (!Number.isFinite(lastUpdateId)) return undefined;
-    if (
-        !Array.isArray(response.data.bids) ||
-        !Array.isArray(response.data.asks)
-    )
-        return undefined;
+export function parseDepthSnapshot(
+    body: TokocryptoDepthBody,
+): Snapshot | undefined {
+    if (Number(body.code) !== 0 || !body.data) return undefined;
+
     return {
-        lastUpdateId,
-        bids: response.data.bids as RawLevel[],
-        asks: response.data.asks as RawLevel[],
+        lastUpdateId: body.data.lastUpdateId,
+        bids: rawLevels(body.data.bids),
+        asks: rawLevels(body.data.asks),
     };
 }
 
@@ -323,12 +341,15 @@ export class TokocryptoBook {
     /** Merge one diff; `gap` means the caller must reseed from REST. */
     apply(diff: DepthDiff): ApplyResult {
         if (this.sequence === undefined) return "gap";
+
         if (diff.final <= this.sequence) return "stale";
+
         // A frame that straddles the snapshot point (`pu` before it, `u` at or
         // after it) is safe to apply wholesale: every level is an absolute
         // size, so the part the snapshot already contains is a no-op.
         const straddles =
             diff.previous < this.sequence && diff.final >= this.sequence;
+
         if (diff.previous !== this.sequence && !straddles) return "gap";
 
         applyDiffLevels(this.bids, diff.bids);
@@ -336,6 +357,7 @@ export class TokocryptoBook {
         trim(this.bids, this.depth, true);
         trim(this.asks, this.depth, false);
         this.sequence = diff.final;
+
         return "applied";
     }
 
@@ -352,7 +374,9 @@ function applyRows(side: Map<number, number>, rows: RawLevel[]): void {
     for (const row of rows) {
         const price = Number(row[0]);
         const quantity = Number(row[1]);
+
         if (!Number.isFinite(price) || !Number.isFinite(quantity)) continue;
+
         if (quantity <= 0) side.delete(price);
         else side.set(price, quantity);
     }
@@ -372,6 +396,7 @@ function trim(
 ): void {
     if (side.size <= depth) return;
     const prices = [...side.keys()].sort((a, b) => (highest ? b - a : a - b));
+
     for (const price of prices.slice(depth)) side.delete(price);
 }
 
@@ -382,11 +407,14 @@ function toPublished(
 ): Level[] {
     const prices = [...side.keys()].sort((a, b) => (highest ? b - a : a - b));
     const levels: Level[] = [];
+
     for (const price of prices) {
         if (levels.length >= depth) break;
         const quantity = side.get(price);
+
         if (quantity === undefined) continue;
         levels.push([price, price * quantity]);
     }
+
     return levels;
 }

@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
+import { Value } from "typebox/value";
+
 import {
     type DepthDiff,
     diffStream,
-    encodeRequest,
     isStreamTicker,
     parseDepthSnapshot,
     parseFrame,
-    type Snapshot,
+    parseStreamData,
+    TokocryptoDepthBodySchema,
+    TokocryptoStreamEventSchema,
     snapshotStream,
     streamTicker,
     toLevel,
@@ -18,13 +21,11 @@ import {
 // the real ones from the captured frames.
 const SNAPSHOT_FRAME =
     '{"stream":"btcidr@depth20","data":{"lastUpdateId":310155863,"bids":[["889231629.00","0.01344000"],["889216874.00","0.00020000"],["889209184.00","0.01234000"]],"asks":[["891921592.00","0.05172000"],["891921593.00","0.00621000"],["891921595.00","0.00621000"]]}}';
+
 const DIFF_FRAME =
     '{"stream":"veloidr@depth","data":{"e":"depthUpdate","E":1796891210190,"T":1796891210180,"s":"VELOIDR","U":3439865329,"u":3439865338,"pu":3439865318,"b":[["34.0000","10281.0000"],["33.0000","716357.0000"],["32.0000","0.0000"]],"a":[["35.0000","88.0000"],["36.0000","876.0000"]]}}';
+
 const ACK_FRAME = '{"result":null,"id":1}';
-// The newer host answers with the keys in the other order.
-const NEW_ACK_FRAME = '{"id":1,"result":null}';
-const ERROR_FRAME =
-    '{"error":{"code":2,"msg":"Invalid request: unknown variant `FOO`, expected one of `SUBSCRIBE`, `UNSUBSCRIBE`, `LIST_SUBSCRIPTIONS`, `SET_PROPERTY`, `GET_PROPERTY`"},"id":7}';
 
 // Live capture of GET /open/v1/market/depth?symbol=VELO_IDR&limit=5.
 const DEPTH_RESPONSE = {
@@ -96,6 +97,7 @@ describe("tokocrypto", () => {
     test("partial depth snapshot becomes [price, idr_notional]", () => {
         const frame = parseFrame(SNAPSHOT_FRAME);
         expect(frame?.type).toBe("snapshot");
+
         if (frame?.type !== "snapshot") return;
 
         expect(frame.stream).toBe("btcidr@depth20");
@@ -112,6 +114,7 @@ describe("tokocrypto", () => {
     test("diff frames keep the pu chain and raw sizes", () => {
         const frame = parseFrame(DIFF_FRAME);
         expect(frame?.type).toBe("diff");
+
         if (frame?.type !== "diff") return;
 
         expect(frame.stream).toBe("veloidr@depth");
@@ -132,18 +135,39 @@ describe("tokocrypto", () => {
         });
     });
 
-    test("control responses are acked by id on both hosts", () => {
-        expect(parseFrame(ACK_FRAME)).toEqual({ type: "ack", id: 1 });
-        expect(parseFrame(NEW_ACK_FRAME)).toEqual({ type: "ack", id: 1 });
+    test("SDK-delivered stream data parses like the envelope", () => {
+        // The binance SDK emits `data` with the stream name beside it.
+        const envelope = JSON.parse(DIFF_FRAME);
+        const event = Value.Parse(TokocryptoStreamEventSchema, envelope.data);
+
+        expect(parseFrame(DIFF_FRAME)).toEqual(
+            parseStreamData(envelope.stream, event),
+        );
+        // Control responses are the SDK's concern, not a book.
+        expect(parseFrame(ACK_FRAME)).toBeUndefined();
     });
 
-    test("a protocol error keeps the id and message", () => {
-        const frame = parseFrame(ERROR_FRAME);
-        expect(frame?.type).toBe("error");
-        if (frame?.type !== "error") return;
-        expect(frame.id).toBe(7);
-        expect(frame.code).toBe(2);
-        expect(frame.message).toContain("unknown variant");
+    test("an SDK-stamped snapshot (`e: depth20`) stays a snapshot", () => {
+        // Live capture of what the binance SDK emits for the legacy host.
+        const event = {
+            lastUpdateId: 311311515,
+            e: "depth20",
+            bids: [["885008102.00", "0.01312000"]],
+            asks: [["886000000.00", "0.02000000"]],
+            wsMarket: "spot",
+            streamName: "btcidr@depth20",
+            wsKey: "main",
+            isWSAPIResponse: false,
+        };
+
+        expect(Value.Check(TokocryptoStreamEventSchema, event)).toBe(true);
+
+        const frame = parseStreamData(
+            "btcidr@depth20",
+            Value.Parse(TokocryptoStreamEventSchema, event),
+        );
+
+        expect(frame.type).toBe("snapshot");
     });
 
     test("unusable frames are ignored", () => {
@@ -169,7 +193,9 @@ describe("tokocrypto", () => {
         const frame = parseFrame(
             '{"stream":"btcidr@depth20","data":{"lastUpdateId":2,"bids":[["1.5","2"],["x","1"]],"asks":[]}}',
         );
+
         expect(frame?.type).toBe("snapshot");
+
         if (frame?.type !== "snapshot") return;
         expect(frame.book.bids).toEqual([[1.5, 3]]);
         expect(frame.book.asks).toEqual([]);
@@ -180,14 +206,21 @@ describe("tokocrypto", () => {
         const snapshot = parseDepthSnapshot(DEPTH_RESPONSE);
         expect(snapshot?.lastUpdateId).toBe(3439865318);
         expect(snapshot?.bids[0]).toEqual(["34.0000", "10281.0000"]);
+        // Live answer to `limit=2`: `{ code: 1106, msg: "Incorrect Page number" }`.
+        expect(parseDepthSnapshot({ code: 1106 })).toBeUndefined();
         expect(
-            parseDepthSnapshot({ code: 1106, msg: "Incorrect Page number" }),
-        ).toBeUndefined();
+            Value.Check(TokocryptoDepthBodySchema, {
+                code: 1106,
+                msg: "Incorrect Page number",
+            }),
+        ).toBe(true);
         expect(parseDepthSnapshot({ code: 0 })).toBeUndefined();
     });
 
     test("book seeds from REST and chains diffs by pu", () => {
-        const snapshot = parseDepthSnapshot(DEPTH_RESPONSE) as Snapshot;
+        const snapshot = parseDepthSnapshot(DEPTH_RESPONSE);
+
+        if (!snapshot) throw new Error("live depth capture must parse");
         const book = new TokocryptoBook();
         book.seed(snapshot);
         expect(book.seeded).toBe(true);
@@ -254,20 +287,5 @@ describe("tokocrypto", () => {
         const levels = book.levels();
         expect(levels.bids.map(([price]) => price)).toEqual([10, 9]);
         expect(levels.asks.map(([price]) => price)).toEqual([11, 12]);
-    });
-
-    test("subscribe request round-trips", () => {
-        expect(
-            JSON.parse(
-                encodeRequest(11, "SUBSCRIBE", [
-                    "btcidr@depth20",
-                    "ethidr@depth20",
-                ]),
-            ),
-        ).toEqual({
-            method: "SUBSCRIBE",
-            params: ["btcidr@depth20", "ethidr@depth20"],
-            id: 11,
-        });
     });
 });

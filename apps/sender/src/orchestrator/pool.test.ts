@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import type { SymbolSubscription } from "@arbitrator/contracts";
+import type {
+    JsonValue,
+    SymbolSubscription,
+    WorkerCommand,
+} from "@arbitrator/contracts";
 
 import { WorkerPool, type WorkerLike } from "./pool";
 
@@ -14,15 +18,18 @@ afterEach(() => {
     pools.length = 0;
 });
 
-class FakeWorker implements WorkerLike {
-    readonly messages: unknown[] = [];
-    terminated = false;
-    private readonly listeners = new Map<
-        string,
-        Array<(argument: unknown) => void>
-    >();
+type OnArgs =
+    | ["message", (message: JsonValue) => void]
+    | ["error", (error: Error) => void]
+    | ["exit", (exitCode: number) => void];
 
-    postMessage(message: unknown): void {
+class FakeWorker implements WorkerLike {
+    readonly messages: WorkerCommand[] = [];
+    terminated = false;
+    private readonly messageListeners: Array<(message: JsonValue) => void> = [];
+    private readonly exitListeners: Array<(exitCode: number) => void> = [];
+
+    postMessage(message: WorkerCommand): void {
         this.messages.push(message);
     }
 
@@ -30,17 +37,18 @@ class FakeWorker implements WorkerLike {
         this.terminated = true;
     }
 
-    on(event: string, listener: (argument: unknown) => void): unknown {
-        const bucket = this.listeners.get(event) ?? [];
-        bucket.push(listener);
-        this.listeners.set(event, bucket);
-        return this;
+    on(...args: OnArgs): void {
+        if (args[0] === "message") this.messageListeners.push(args[1]);
+
+        if (args[0] === "exit") this.exitListeners.push(args[1]);
     }
 
-    emit(event: string, argument?: unknown): void {
-        for (const listener of this.listeners.get(event) ?? []) {
-            listener(argument);
-        }
+    emitMessage(message: JsonValue): void {
+        for (const listener of this.messageListeners) listener(message);
+    }
+
+    emitExit(exitCode: number): void {
+        for (const listener of this.exitListeners) listener(exitCode);
     }
 }
 
@@ -52,6 +60,7 @@ function setup() {
         () => {
             const worker = new FakeWorker();
             created.push(worker);
+
             return worker;
         },
         {
@@ -61,6 +70,7 @@ function setup() {
         // Keep respawns near-instant so tests don't wait seconds.
         1,
     );
+
     pools.push(pool);
 
     return { pool, created, failures };
@@ -71,6 +81,7 @@ function spawnBinance(pool: WorkerPool, symbols: SymbolSubscription[]) {
     pool.apply([
         { type: "spawn", workerId: id, exchangeSlug: "binance", symbols },
     ]);
+
     return id;
 }
 
@@ -144,7 +155,7 @@ describe("WorkerPool", () => {
         const { pool, created, failures } = setup();
         const id = spawnBinance(pool, [BTC]);
 
-        created[0]?.emit("exit", 1);
+        created[0]?.emitExit(1);
 
         expect(failures).toEqual([{ workerId: id, exchangeSlug: "binance" }]);
         expect(pool.snapshot()).toEqual([]);
@@ -157,7 +168,7 @@ describe("WorkerPool", () => {
         pool.apply([
             { type: "terminate", workerId: id, exchangeSlug: "binance" },
         ]);
-        created[0]?.emit("exit", 0);
+        created[0]?.emitExit(0);
 
         expect(failures).toEqual([]);
     });
@@ -166,7 +177,7 @@ describe("WorkerPool", () => {
         const { pool, created } = setup();
         const id = spawnBinance(pool, [BTC]);
 
-        created[0]?.emit("message", {
+        created[0]?.emitMessage({
             type: "state",
             threadId: "binance-orderbook",
             exchange: "binance",
@@ -183,25 +194,11 @@ describe("WorkerPool", () => {
         ]);
     });
 
-    test("reads the legacy state-change envelope", () => {
-        const { pool, created } = setup();
-        spawnBinance(pool, [BTC]);
-
-        created[0]?.emit("message", {
-            type: "state-change",
-            threadId: "binance-orderbook",
-            exchange: "binance",
-            content: { state: "connected" },
-        });
-
-        expect(pool.snapshot()[0]?.state).toBe("connected");
-    });
-
     test("counts unexpected exits as recent failures", () => {
         const { pool, created } = setup();
         spawnBinance(pool, [BTC]);
 
-        created[0]?.emit("exit", 1);
+        created[0]?.emitExit(1);
 
         expect(pool.failureCounts()).toEqual({ binance: 1 });
     });
@@ -210,7 +207,7 @@ describe("WorkerPool", () => {
         const { pool, created } = setup();
         spawnBinance(pool, [BTC]);
 
-        created[0]?.emit("exit", 1);
+        created[0]?.emitExit(1);
         await Bun.sleep(20);
 
         expect(created).toHaveLength(2);
@@ -221,20 +218,23 @@ describe("WorkerPool", () => {
     test("does not respawn an exchange that is no longer wanted", async () => {
         const created: FakeWorker[] = [];
         let wanted = true;
+
         const pool = new WorkerPool(
             () => {
                 const worker = new FakeWorker();
                 created.push(worker);
+
                 return worker;
             },
             { shouldRespawn: () => wanted },
             1,
         );
+
         pools.push(pool);
 
         spawnBinance(pool, [BTC]);
         wanted = false;
-        created[0]?.emit("exit", 1);
+        created[0]?.emitExit(1);
         await Bun.sleep(20);
 
         expect(created).toHaveLength(1);

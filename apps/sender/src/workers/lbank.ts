@@ -21,14 +21,15 @@
  *
  *   -> {"op":"sub","ts":...,"tid":"<id>","tps":[
  *        {"t":"depth","ch":"spot","p":{"pairs":["BTC_USDT","ETH_USDT"],"l":50}}]}
- *   <- {"data":{"op":"sub","code":200,"message":"success"},"tid":"<id>",
- *       "tps":{"ch":"spot","p":{"l":50,"pairs":["BTC_USDT"]},"t":"depth"},"ts":...}
+ *   <- {"data":{"op":"sub","code":200,"message":"success"},"sessionId":"...",
+ *       "tid":"<id>","tps":{"ch":"spot","p":{"l":50,"pairs":["BTC_USDT"]},"t":"depth"},"ts":...}
  *   <- {"data":{"op":"sub","code":40002,"message":"symbol not found: NOPE_USDT"},
- *       "tid":"<id>","tps":{"ch":"spot","p":{"pairs":["NOPE_USDT"]},"t":"depth"}}
+ *       "sessionId":"...","tid":"<id>","tps":{"ch":"spot","p":{"pairs":["NOPE_USDT"]},"t":"depth"},"ts":...}
  *
  * Every ack covers exactly one pair (echoed in `tps.p.pairs`), so a frame of
- * 10 pairs gets 10 acks. Codes: 200 success, 40001 bad parameter (e.g. a depth
- * level other than 25/50/100/200), 40002 unknown symbol.
+ * 10 pairs gets 10 acks. Codes: 200 success, 40001 bad parameter (`invalid
+ * depth limit, allowed: 25|50|100|200`), 40002 unknown symbol (`symbol not
+ * found` / `symbol not listed`). A rejected ack drops `p.l`.
  *
  *   <- {"ts":...,"tps":{"ch":"spot","t":"depth","p":{"l":50,"pairs":["BTC_USDT"]}},
  *       "data":{"s":"BTC_USDT","l":50,
@@ -42,14 +43,15 @@
  * USDT-quoted venue.
  *
  * Heartbeat is JSON both ways: the server sends `{"op":"ping","ts":<ms>}` every
- * 30 s and expects `{"op":"pong","ts":"<echoed ts>"}`; the client also sends
+ * 30 s and expects `{"op":"pong","ts":<echoed ts>}`; the client also sends
  * `{"op":"ping","ts":<now>}` (docs: every 20 s) and gets
- * `{"op":"pong","ts":"<echo>","sts":<server ts>}`. No ping/pong opcode.
+ * `{"op":"pong","ts":<echo>,"sts":<server ts>}`. No ping/pong opcode. A frame
+ * that is not JSON is answered in plain text: `Unsupported message: <frame>`.
  *
  * Unsubscribing repeats the topic and the depth level:
  *   -> {"op":"unsub","ts":...,"tid":"<id>","tps":[
  *        {"t":"depth","ch":"spot","p":{"pairs":["ETH_USDT"],"l":50}}]}
- * and is acked with `data.op: "unsub"`.
+ * and is acked with `data.op: "unsub"` (that ack carries no `tid`).
  *
  * Limits observed live (2026-12-10): 10 pairs per frame; no per-connection cap
  * hit at 300 concurrent subscriptions, and 100 subscriptions on one socket all
@@ -58,23 +60,172 @@
  * to stay on V3.
  */
 
+import type { WebSocketAPIMessage } from "@lbankcom/lbank-connector";
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
+
 export const LBANK_WS_URL = "wss://openapi.lbank.com/wss/openapi/public";
 export const LBANK_QUOTE = "USDT";
+
 /** Levels per side. Spot allows 25, 50, 100 or 200; 50 matches the receiver. */
-export const DEPTH_LEVELS = 50;
+export const DEPTH_LEVELS = 50 satisfies LbankDepthLimit;
+
 /** Above this many pairs in one subscribe frame the server answers `{}` and ignores it. */
 export const MAX_PAIRS_PER_FRAME = 10;
 
+// ---------------------------------------------------------------------------
+// Wire types (V3 public socket). Shapes are from live captures (2026-12-13).
+// ---------------------------------------------------------------------------
+
+/** The depth levels spot accepts; anything else is acked 40001. */
+export type LbankDepthLimit = 25 | 50 | 100 | 200;
+
+export type LbankOp = "sub" | "unsub";
+
+/** `["price", "base_quantity"]` as LBank sends it, e.g. `["48263.4", "1.93198"]`. */
+export type LbankRawLevel = [price: string, quantity: string];
+
+/** A topic: what to (un)subscribe, and what every ack and push echoes back. */
+export type LbankDepthTopic<P = LbankDepthParams> = {
+    t: "depth";
+    ch: "spot";
+    p: P;
+};
+
+export type LbankDepthParams = { pairs: string[]; l: LbankDepthLimit };
+
+/** Client -> server: subscribe or unsubscribe (at most 10 pairs in total). */
+export type LbankTopicRequest = {
+    op: LbankOp;
+    /** Client time in ms. */
+    ts: number;
+    /** Echoed on `sub` acks (not on `unsub` acks). */
+    tid: string;
+    tps: LbankDepthTopic[];
+};
+
+/** Both directions: the server pings every 30 s, the client every 20 s. */
+export const LbankPingSchema = Type.Object({
+    op: Type.Literal("ping"),
+    ts: Type.Number(),
+});
+
+export type LbankPing = Static<typeof LbankPingSchema>;
+
+/** Both directions; the server's reply to our ping adds `sts` (server time). */
+export const LbankPongSchema = Type.Object({
+    op: Type.Literal("pong"),
+    ts: Type.Number(),
+    sts: Type.Optional(Type.Number()),
+});
+
+export type LbankPong = Static<typeof LbankPongSchema>;
+
+/** Every frame the worker sends. */
+export type LbankClientMessage = LbankTopicRequest | LbankPing | LbankPong;
+
+/** Known ack codes; LBank may send others. */
+export const LbankAckCode = {
+    Success: 200,
+    /** e.g. `invalid depth limit, allowed: 25|50|100|200`. */
+    InvalidParameter: 40001,
+    /** `symbol not found: X_USDT` / `symbol not listed: X_USDT`. */
+    UnknownSymbol: 40002,
+} as const;
+
+const DepthLimitSchema = Type.Union([
+    Type.Literal(25),
+    Type.Literal(50),
+    Type.Literal(100),
+    Type.Literal(200),
+]);
+
+/** The topic an ack or a push echoes: exactly one pair. */
+const EchoedTopicSchema = Type.Object({
+    t: Type.Literal("depth"),
+    ch: Type.Literal("spot"),
+    p: Type.Object({
+        pairs: Type.Tuple([Type.String()]),
+        /** Dropped when the pair is rejected. */
+        l: Type.Optional(DepthLimitSchema),
+    }),
+});
+
+/**
+ * Server -> client: one ack per pair of a request. Only `data` and `tps` are
+ * relied on; the metadata is optional so a missing field cannot hide an ack.
+ */
+export const LbankAckSchema = Type.Object({
+    data: Type.Object({
+        op: Type.Union([Type.Literal("sub"), Type.Literal("unsub")]),
+        code: Type.Number(),
+        message: Type.String(),
+    }),
+    /** Server-side connection id, e.g. `/172.30.15.240:55988<uuid>`. */
+    sessionId: Type.Optional(Type.String()),
+    /** Absent on `unsub` acks. */
+    tid: Type.Optional(Type.String()),
+    tps: EchoedTopicSchema,
+    ts: Type.Optional(Type.Number()),
+});
+
+/** `["price", "base_quantity"]` as sent. */
+const RawLevelSchema = Type.Tuple([
+    Type.Union([Type.String(), Type.Number()]),
+    Type.Union([Type.String(), Type.Number()]),
+]);
+
+/** Server -> client: a complete book of up to `l` levels per side. */
+export const LbankDepthPushSchema = Type.Object({
+    ts: Type.Optional(Type.Number()),
+    tps: Type.Optional(EchoedTopicSchema),
+    data: Type.Object({
+        /** The pair as subscribed (`BTC_USDT`). */
+        s: Type.String(),
+        l: Type.Optional(DepthLimitSchema),
+        /** Bids, best (highest) first. */
+        b: Type.Array(RawLevelSchema),
+        /** Asks, best (lowest) first. */
+        a: Type.Array(RawLevelSchema),
+        /** Server time in ms. */
+        t: Type.Optional(Type.Number()),
+        /** Per-pair sequence; may repeat or skip, so not an integrity check. */
+        q: Type.Optional(Type.Number()),
+    }),
+});
+
+/** A bare `{}`: the request was dropped (over 10 pairs, or an unknown op). */
+export const LbankDroppedSchema = Type.Object(
+    {},
+    { additionalProperties: false },
+);
+
+export type LbankAck = Static<typeof LbankAckSchema>;
+
+export type LbankDepthPush = Static<typeof LbankDepthPushSchema>;
+
+export type LbankDropped = Static<typeof LbankDroppedSchema>;
+
+/** Every JSON frame the server sends. */
+export type LbankServerMessage =
+    | LbankAck
+    | LbankDepthPush
+    | LbankPing
+    | LbankPong
+    | LbankDropped;
+
+// ---------------------------------------------------------------------------
+// Parsed frames (what the worker acts on)
+// ---------------------------------------------------------------------------
+
 /** `[price, base_volume]`, e.g. `[48263.4, 1.93198]` for BTC_USDT. */
 export type LbankLevel = [price: number, baseVolume: number];
-
-export type LbankAckAction = "sub" | "unsub";
 
 export type LbankFrame =
     | { type: "depth"; pair: string; asks: LbankLevel[]; bids: LbankLevel[] }
     | {
           type: "ack";
-          action: LbankAckAction;
+          action: LbankOp;
           pair: string;
           code: number;
           message: string;
@@ -83,32 +234,9 @@ export type LbankFrame =
     | { type: "pong"; ts: number }
     /** A bare `{}`: the frame was dropped, typically too many pairs or a bad shape. */
     | { type: "invalid" }
+    /** The plain-text answer to a frame that was not JSON. */
+    | { type: "unsupported"; message: string }
     | { type: "other" };
-
-type LbankTopic = {
-    t?: string;
-    ch?: string;
-    p?: { pairs?: string[]; l?: number };
-};
-
-type LbankFrameRaw = {
-    op?: string;
-    ts?: number;
-    sts?: number;
-    tid?: string;
-    tps?: LbankTopic | LbankTopic[];
-    data?: {
-        op?: string;
-        code?: number;
-        message?: string;
-        s?: string;
-        l?: number;
-        b?: Array<[string | number, string | number]>;
-        a?: Array<[string | number, string | number]>;
-        t?: number;
-        q?: number;
-    };
-};
 
 /**
  * LBank lists spot pairs as `<BASE>_<QUOTE>` in upper case (`BTC_USDT`).
@@ -117,35 +245,47 @@ type LbankFrameRaw = {
  */
 export function pairForSymbol(symbol: string): string {
     const base = symbol.trim().toUpperCase();
+
     if (base.endsWith(`_${LBANK_QUOTE}`)) return base;
+
     return `${base}_${LBANK_QUOTE}`;
 }
 
-function topicFrame(op: "sub" | "unsub", pairs: string[], tid: string): string {
-    return JSON.stringify({
+function topicRequest(
+    op: LbankOp,
+    pairs: string[],
+    tid: string,
+): LbankTopicRequest {
+    return {
         op,
         ts: Date.now(),
         tid,
         tps: [{ t: "depth", ch: "spot", p: { pairs, l: DEPTH_LEVELS } }],
-    });
+    };
 }
 
-export function subscribeFrame(pairs: string[], tid: string): string {
-    return topicFrame("sub", pairs, tid);
+export function subscribeFrame(
+    pairs: string[],
+    tid: string,
+): LbankTopicRequest {
+    return topicRequest("sub", pairs, tid);
 }
 
 /** Depth needs `p.l` on unsubscribe too, or the server rejects the request. */
-export function unsubscribeFrame(pairs: string[], tid: string): string {
-    return topicFrame("unsub", pairs, tid);
+export function unsubscribeFrame(
+    pairs: string[],
+    tid: string,
+): LbankTopicRequest {
+    return topicRequest("unsub", pairs, tid);
 }
 
 /** Answer a server `{"op":"ping"}` by echoing its `ts`. */
-export function pongFrame(ts: number): string {
-    return JSON.stringify({ op: "pong", ts });
+export function pongFrame(ts: number): LbankPong {
+    return { op: "pong", ts };
 }
 
-export function pingFrame(ts: number): string {
-    return JSON.stringify({ op: "ping", ts });
+export function pingFrame(ts: number): LbankPing {
+    return { op: "ping", ts };
 }
 
 /** Split pairs into frames the server accepts (it ignores a frame with more than 10). */
@@ -154,81 +294,111 @@ export function chunkPairs(
     size = MAX_PAIRS_PER_FRAME,
 ): string[][] {
     const chunks: string[][] = [];
+
     for (let i = 0; i < pairs.length; i += size) {
         chunks.push(pairs.slice(i, i + size));
     }
+
     return chunks;
 }
 
-function toLevels(
-    rows: Array<[string | number, string | number]> | undefined,
-): LbankLevel[] {
-    if (!Array.isArray(rows)) return [];
+// ---------------------------------------------------------------------------
+// Parsing. The input is untrusted: each guard checks every field it vouches for.
+// ---------------------------------------------------------------------------
+
+export const isLbankPing = (message: unknown): message is LbankPing =>
+    Value.Check(LbankPingSchema, message);
+
+export const isLbankPong = (message: unknown): message is LbankPong =>
+    Value.Check(LbankPongSchema, message);
+
+export const isLbankAck = (message: unknown): message is LbankAck =>
+    Value.Check(LbankAckSchema, message);
+
+export const isLbankDepthPush = (message: unknown): message is LbankDepthPush =>
+    Value.Check(LbankDepthPushSchema, message);
+
+export const isLbankDropped = (message: unknown): message is LbankDropped =>
+    Value.Check(LbankDroppedSchema, message);
+
+/** Any JSON object (an array or a scalar is not a frame). */
+const FrameObjectSchema = Type.Object({});
+
+/** Numeric levels; a row with a non-numeric price or size is skipped. */
+function toLevels(rows: LbankDepthPush["data"]["b"]): LbankLevel[] {
     const levels: LbankLevel[] = [];
+
     for (const row of rows) {
-        if (!Array.isArray(row)) continue;
         const price = Number(row[0]);
         const baseVolume = Number(row[1]);
+
         if (!Number.isFinite(price) || !Number.isFinite(baseVolume)) continue;
         levels.push([price, baseVolume]);
     }
+
     return levels;
 }
 
-/** `tps` is an array on requests, a single object on acks and pushes. */
-function topicOf(
-    tps: LbankTopic | LbankTopic[] | undefined,
-): LbankTopic | undefined {
-    if (Array.isArray(tps)) return tps[0];
-    return tps;
-}
+const UNSUPPORTED_PREFIX = "Unsupported message:";
+
+/** The connector hands over non-JSON frames as the raw string. */
+const isRawText = (input: WebSocketAPIMessage): input is string =>
+    typeof input === "string";
 
 /**
- * Parse one text frame. Returns `undefined` for anything that is not JSON so a
- * malformed frame cannot crash the worker; a dropped request comes back as a
- * bare `{}` and is reported as `invalid`.
+ * Parse one frame: the text, or the object the LBank connector already parsed
+ * (it hands over a parsed object for `{...}` frames and the raw string
+ * otherwise). Returns `undefined` for anything unrecognisable so a malformed
+ * frame cannot crash the worker.
  */
-export function parseFrame(text: string): LbankFrame | undefined {
-    let raw: LbankFrameRaw;
-    try {
-        raw = JSON.parse(text) as LbankFrameRaw;
-    } catch {
+export function parseFrame(input: WebSocketAPIMessage): LbankFrame | undefined {
+    let message;
+
+    if (isRawText(input)) {
+        if (input.startsWith(UNSUPPORTED_PREFIX)) {
+            return {
+                type: "unsupported",
+                message: input.slice(UNSUPPORTED_PREFIX.length).trim(),
+            };
+        }
+
+        try {
+            message = JSON.parse(input);
+        } catch {
+            return undefined;
+        }
+    } else {
+        message = input;
+    }
+
+    if (Array.isArray(message) || !Value.Check(FrameObjectSchema, message)) {
         return undefined;
     }
-    if (typeof raw !== "object" || raw === null) return undefined;
 
-    if (raw.op === "ping") {
-        return { type: "ping", ts: Number(raw.ts ?? 0) };
-    }
+    if (isLbankPing(message)) return { type: "ping", ts: message.ts };
 
-    if (raw.op === "pong") {
-        return { type: "pong", ts: Number(raw.ts ?? 0) };
-    }
+    if (isLbankPong(message)) return { type: "pong", ts: message.ts };
 
-    const data = raw.data;
-
-    // Ack of a sub/unsub frame; `tps.p.pairs` holds the one pair it covers.
-    if (data && typeof data.op === "string") {
-        if (data.op !== "sub" && data.op !== "unsub") return { type: "other" };
-        const pair = topicOf(raw.tps)?.p?.pairs?.[0];
-        if (!pair) return { type: "other" };
+    if (isLbankAck(message)) {
         return {
             type: "ack",
-            action: data.op,
-            pair,
-            code: Number(data.code ?? 0),
-            message: data.message ?? "",
+            action: message.data.op,
+            pair: message.tps.p.pairs[0],
+            code: message.data.code,
+            message: message.data.message,
         };
     }
 
-    // Market data push; `data.s` is the pair as subscribed.
-    if (data && typeof data.s === "string") {
-        const asks = toLevels(data.a);
-        const bids = toLevels(data.b);
+    if (isLbankDepthPush(message)) {
+        const asks = toLevels(message.data.a);
+        const bids = toLevels(message.data.b);
+
         if (asks.length === 0 && bids.length === 0) return { type: "other" };
-        return { type: "depth", pair: data.s, asks, bids };
+
+        return { type: "depth", pair: message.data.s, asks, bids };
     }
 
-    if (Object.keys(raw).length === 0) return { type: "invalid" };
+    if (isLbankDropped(message)) return { type: "invalid" };
+
     return { type: "other" };
 }

@@ -8,7 +8,7 @@ Exchange worker orchestrator. Elysia v2 + Eden on `:3002` (OpenAPI at
 ```bash
 bun run dev            # bun run --watch src/index.ts
 bun run build
-# Focused typecheck that EXCLUDES legacy workers:
+# Focused typecheck (the files listed in tsconfig.app.json):
 bunx tsc -p apps/sender/tsconfig.app.json --noEmit
 bun test apps/sender/src   # orchestrator + local book + exchange adapters
 ```
@@ -31,7 +31,7 @@ src/plugins/      lister.ts (decorate `lister` = @arbitrator/sdk treaty),
 src/workers/      protocol.ts (worker control), orderbooks/*.ts (one per exchange),
                   book-stream.ts + local-orderbook.ts (shared snapshot+delta
                   runtime), adapters/*.ts (okx/bitget/bybit frame parsing, tested)
-src/types, src/utils, src/vendor   legacy shims (delete once all workers migrate)
+src/vendor        generated MEXC protobuf bindings (`mexc` worker only)
 ```
 
 Route `params`/`body`/`response` schemas are TypeBox (`typebox@1`) imported from
@@ -74,12 +74,12 @@ keeps the server up.
   Do not route orderbook data through the parent. `createOrderbookPublisher`
   asserts that queue first, so an exchange added while the receiver is running
   still has a queue to publish into (the receiver only declares queues at boot).
-- Migrated workers use the contracts protocol (`bootstrap` / `onCommand` /
+- Every worker uses the contracts protocol (`bootstrap` / `onCommand` /
   `createOrderbookPublisher`): `binance`, `bitget`, `bybit`, `gate-io`,
   `indodax`, `kucoin`, `lbank`, `mexc`, `mobee`, `okx`, `pintu`, `pluang`, `reku`,
-  `tokocrypto`. Legacy workers still read
-  `Bun.argv` and `self.postMessage` and use the `src/types` / `src/utils`
-  shims: `bitmart`, `huobi`.
+  `tokocrypto`. The legacy `bitmart` and `huobi` workers (and their
+  `src/types` / `src/utils` shims and the `state-change` envelope) were removed
+  as unused.
 - `okx`, `bitget` and `bybit` stream a snapshot followed by incremental
   updates, so their worker entries are one line: `runBookStream(<adapter>)`
   (`workers/book-stream.ts`). The runtime keeps one `LocalOrderbook` per symbol,
@@ -145,7 +145,9 @@ keeps the server up.
   `workers/pluang.ts`). Without it: socket.io `44{"message":"Signature is
 required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
   `42["subscribe",{"topics":[...]}]`; the server pings (`2`) every 25 s and
-  wants `3`.
+  wants `3`. The worker uses `socket.io-client` (`forceNew` per connection),
+  which handles all of that plus reconnects; the query is re-signed on every
+  `reconnect_attempt`, and each `connect` replays that connection's topics.
   Topics are `one_second:crypto:order_book:<cryptoId>_<granularity>` and the
   **granularity is the coin's price step**, taken from
   `trading-info?cryptocurrency=<ticker>` — a wrong step (XRP is `_0.001`, PEPE
@@ -169,14 +171,33 @@ required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
   `isTradable` is the order-ticket flag (126 non-pro coins are untradable, all
   346 pro coins are tradable) and does not gate the book.
   **One connection carries at most 4 orderbook topics**; the 5th is answered
-  with socket.io `rateLimitExceeded` naming the topic, and the worker moves that
-  topic to another connection (2 retries, then `postError`). The limit is per
-  connection, not per IP: a live test held all 346 books on 87 sockets in one
-  process. The wire helpers (URL signature, framing, REST payloads, book
+  with socket.io `rateLimitExceeded` naming the topic. The worker never puts
+  more than 4 on one connection, so that event is reported (`postError`), not
+  reshuffled. The limit is per connection, not per IP: a live test held all 346
+  books on 87 sockets in one process. A worker whose coins all lack a book opens
+  no socket and reports `connected` (idle), not `closed`; non-pro coins still
+  reach workers because the `--pluang` scan imports them with
+  `tradeEnabled: true`. The wire helpers (signed query, REST payloads, book
   parsing) live in `workers/pluang.ts` and `workers/pluang.test.ts` covers them
   with live-captured frames.
 - LBank (`lbank`; the CMC exchange slug is the lister slug) speaks the **V3**
-  API: public market data on `wss://openapi.lbank.com/wss/openapi/public`
+  API through LBank's own connector, `@lbankcom/lbank-connector`
+  (`WebSocketAPI`: connect, plus reconnect after a close; untyped, declared in
+  `workers/lbank-connector.d.ts`). Its `market()` helpers send V2 frames, so
+  the worker sends the V3 frames from `workers/lbank.ts` via `sendMessage`.
+  That module exports the V3 wire types (`LbankTopicRequest`, `LbankAck`,
+  `LbankDepthPush`, `LbankPing`/`LbankPong`, …, from live captures) and type
+  guards; the worker builds `WebSocketAPI<LbankClientMessage>`, so outgoing
+  frames are type-checked. Incoming messages stay `Record | string` (the
+  connector validates nothing) and are narrowed by `parseFrame`.
+  **LBank silently drops individual depth subscriptions** while the socket
+  stays up (measured: 7 of 20 liquid pairs, ETH included, went quiet within
+  15 min while their REST book kept changing); an `unsub` + `sub` on the same
+  socket revives a pair in under a second. So the worker re-subscribes any
+  pair with no push for 20 s, and terminates the socket after 60 s without any
+  frame (the connector reconnects, the `open` callback resubscribes all). The
+  newest book per pair is flushed once a second, so a last change is never
+  lost to the throttle. Public market data on `wss://openapi.lbank.com/wss/openapi/public`
   (private `.../wss/openapi/user/private`, REST `https://openapi.lbank.com`;
   the host is only in the V3 _integration guide_, never on the websocket pages).
   The legacy V2 socket on `wss://www.lbkex.net/ws/V2/` (one
@@ -184,7 +205,7 @@ required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
   retired on 2027-01-01, and its hostnames are DNS-blocked by Indonesian
   resolvers. V3 pairs are `<BASE>_<QUOTE>` (`BTC_USDT`); `market.exchangeSymbol`
   is CMC's `BTC`, so the worker derives the pair. A subscribe frame carries one
-  `tps` element — `{"op":"sub","ts":…,"tid":…,"tps":[{"t":"depth","ch":"spot","p":{"pairs":[…],"l":50}}]}` — with **10 pairs per frame** (the docs say 30, and a bigger frame is answered with a bare `{}` and silently dropped, so the worker re-queues the pairs it has not seen acked). Each pair is acked separately (`tps.p.pairs` = that pair, `data.code` 200 / 40001 bad parameter / 40002 unknown symbol) and `unsub` must repeat `p.l`. Every push is a **complete** 50-level snapshot (`data.s`, `b` / `a` as `["price","base_qty"]`), so no local book; `q` may repeat or skip. The server pings every 30 s (answer `{"op":"pong","ts"}`) and the client pings every 20 s. 100 subscriptions on one connection all streamed (BTC ~4 depth/s), with no cap hit at 300. 16 CMC pairs (MANTLE, FXS, MYTH, …) are not on LBank's own pair list and come back 40002: reported per cmcId, not retried.
+  `tps` element — `{"op":"sub","ts":…,"tid":…,"tps":[{"t":"depth","ch":"spot","p":{"pairs":[…],"l":50}}]}` — with **10 pairs per frame** (the docs say 30, and a bigger frame is answered with a bare `{}` and silently dropped, so the worker sends at most 10). Each pair is acked separately (`tps.p.pairs` = that pair, `data.code` 200 / 40001 bad parameter / 40002 unknown symbol; a rejected pair is reported once and never resubscribed) and `unsub` must repeat `p.l`. Every push is a **complete** 50-level snapshot (`data.s`, `b` / `a` as `["price","base_qty"]`), so no local book; `q` may repeat or skip. The server pings every 30 s (answer `{"op":"pong","ts"}`) and the client pings every 20 s. 100 subscriptions on one connection all streamed (BTC ~4 depth/s), with no cap hit at 300. 16 CMC pairs (MANTLE, FXS, MYTH, …) are not on LBank's own pair list and come back 40002: reported per cmcId, not retried.
 - Tokocrypto (`tokocrypto`, CMC exchange id 710, a cmc-collector CMC target)
   is IDR-quoted and its books are split across **two** Binance-compatible
   "cloud stream" hosts, both configured on the trade page:
@@ -204,10 +225,13 @@ required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
       `1106 Incorrect Page number`).
 
     Neither host cross-serves the other's pairs and both silently accept an
-    unknown stream, so the worker keeps one socket per host and subscribes every
-    symbol on both; the frame shape decides which book it is. Levels are base
-    quantity, so it publishes `[price, price * qty]`; contract books are flushed
-    at most once a second (partial snapshots go out as they arrive). A malformed
+    unknown stream, so the worker subscribes every symbol on both; the frame
+    shape decides which book it is. Both speak the Binance stream protocol, so
+    each host is driven by its own `binance` SDK `WebsocketClient` with `wsUrl`
+    set to it (the SDK appends `/stream`, and handles subscribe, heartbeat and
+    reconnect + resubscribe). Levels are base
+    quantity, so it publishes `[price, price * qty]`; both kinds of book are
+    flushed at most once a second, keeping the newest. A malformed
     stream answers `{ error: { code, msg }, id }` and the server closes with
     1008, so a ticker that is not plain alphanumerics is refused before it can
     take the socket (and every other book on it) down. An unknown but

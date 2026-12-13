@@ -78,6 +78,7 @@ describe("reconcile", () => {
             currentWorkers: [],
             configs,
         });
+
         const second = reconcile({
             startedExchanges: ["binance", "gate"],
             desired,
@@ -106,6 +107,7 @@ describe("reconcile", () => {
             .filter((worker) => worker.exchangeSlug === "binance")
             .flatMap((worker) => worker.symbols.map((symbol) => symbol.cmcId))
             .sort((a, b) => a - b);
+
         expect(binanceCoins).toEqual([1, 2, 3]);
     });
 
@@ -131,6 +133,7 @@ describe("reconcile", () => {
         const unsubscribe = result.commands.find(
             (c) => c.type === "unsubscribe",
         );
+
         expect(unsubscribe).toEqual({
             type: "unsubscribe",
             workerId: "binance:0",

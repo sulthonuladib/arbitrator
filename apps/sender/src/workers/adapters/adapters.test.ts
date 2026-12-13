@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BookState, BookStreamContext } from "../book-stream";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
+
+import {
+    type BookState,
+    type BookStreamContext,
+    isRawFrame,
+    type OutboundFrame,
+} from "../book-stream";
 import { LocalOrderbook } from "../local-orderbook";
 import { bitgetAdapter } from "./bitget";
 import { bybitAdapter } from "./bybit";
@@ -16,6 +24,7 @@ type Call = [string, ...unknown[]];
 /** A fake runtime that records what the adapter asks for. */
 function harness(keys: string[]) {
     const calls: Call[] = [];
+
     const states = new Map<string, BookState>(
         keys.map((key) => [
             key,
@@ -32,6 +41,7 @@ function harness(keys: string[]) {
             },
         ]),
     );
+
     const ctx: BookStreamContext = {
         get: (key) => states.get(key),
         snapshot(state, _bids, _asks, meta) {
@@ -41,6 +51,7 @@ function harness(keys: string[]) {
         },
         delta(state, _bids, _asks, meta) {
             calls.push(["delta", state.key, meta?.sequence]);
+
             if (meta?.sequence !== undefined) state.sequence = meta.sequence;
         },
         resync(state, reason) {
@@ -51,19 +62,23 @@ function harness(keys: string[]) {
         retry: (key) => calls.push(["retry", key]),
         error: (message) => calls.push(["error", message]),
     };
+
     return { calls, ctx };
 }
 
 type Adapter = { handleFrame(text: string, ctx: BookStreamContext): void };
-const send = (adapter: Adapter, ctx: BookStreamContext, frame: unknown) =>
-    adapter.handleFrame(
-        typeof frame === "string" ? frame : JSON.stringify(frame),
-        ctx,
-    );
+
+const send = (adapter: Adapter, ctx: BookStreamContext, frame: OutboundFrame) =>
+    adapter.handleFrame(isRawFrame(frame) ? frame : JSON.stringify(frame), ctx);
+
+/** Bybit tags each subscribe frame with a `req_id`. */
+const ReqIdSchema = Type.Object({ req_id: Type.String() });
+
 const kinds = (calls: Call[]) => calls.map((call) => call.slice(0, 3));
 
 describe("okx", () => {
     const arg = { channel: "books", instId: "BTC-USDT" };
+
     const book = (action: string, prevSeqId: number, seqId: number) => ({
         arg,
         action,
@@ -139,6 +154,7 @@ describe("okx", () => {
 
 describe("bitget", () => {
     const arg = { instType: "SPOT", channel: "books", instId: "BTCUSDT" };
+
     const book = (action: string, pseq: number, seq: number) => ({
         action,
         arg,
@@ -178,6 +194,7 @@ describe("bitget", () => {
 
     test("subscribe errors reject the arg; unsubscribe errors do not", () => {
         const { calls, ctx } = harness(["NOPEUSDT"]);
+
         const error = (op: string) => ({
             event: "error",
             arg: { ...arg, instId: "NOPEUSDT" },
@@ -185,6 +202,7 @@ describe("bitget", () => {
             msg: "instType:SPOT,channel:books,instId:NOPEUSDT,precision:null doesn't exist",
             op,
         });
+
         send(bitgetAdapter, ctx, error("subscribe"));
         send(bitgetAdapter, ctx, error("unsubscribe"));
         send(bitgetAdapter, ctx, "pong");
@@ -195,6 +213,7 @@ describe("bitget", () => {
 
 describe("bybit", () => {
     const btc = "orderbook.50.BTCUSDT";
+
     const book = (type: string, u: number) => ({
         topic: btc,
         ts: 1,
@@ -240,10 +259,12 @@ describe("bybit", () => {
         const eth = "orderbook.50.ETHUSDT";
         const { calls, ctx } = harness([btc, nope, eth]);
 
-        const failed = bybitAdapter.subscribeFrame([btc, nope]) as {
-            req_id: string;
-        };
-        const ok = bybitAdapter.subscribeFrame([eth]) as { req_id: string };
+        const failed = Value.Parse(
+            ReqIdSchema,
+            bybitAdapter.subscribeFrame([btc, nope]),
+        );
+
+        const ok = Value.Parse(ReqIdSchema, bybitAdapter.subscribeFrame([eth]));
         expect(failed.req_id).not.toBe(ok.req_id);
 
         send(bybitAdapter, ctx, {

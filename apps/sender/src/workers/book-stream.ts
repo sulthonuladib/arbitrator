@@ -1,4 +1,8 @@
-import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import {
+    type JsonObject,
+    type SymbolSubscription,
+    WorkerState,
+} from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import WebSocket, { type RawData } from "ws";
 
@@ -39,12 +43,16 @@ import {
 
 /** Levels published per side. */
 const PUBLISH_DEPTH = 50;
+
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const PUBLISH_INTERVAL_MS = 1000;
+
 /** Re-request a symbol whose snapshot has not arrived after this long. */
 const SNAPSHOT_TIMEOUT_MS = 15_000;
+
 /** Stop re-requesting after this many attempts (until the next reconnect). */
 const MAX_SNAPSHOT_ATTEMPTS = 3;
+
 /** Resyncs are collected and sent as one batch after this delay. */
 const RESYNC_FLUSH_MS = 1000;
 const WATCHDOG_INTERVAL_MS = 5000;
@@ -108,12 +116,18 @@ export type BookStreamContext = {
     error(message: string): void;
 };
 
+/** A frame to send: a string goes out raw (`"ping"`), an object as JSON. */
+export type OutboundFrame = string | JsonObject;
+
+export const isRawFrame = (frame: OutboundFrame): frame is string =>
+    typeof frame === "string";
+
 export type BookStreamAdapter = {
     url: string;
     /** Lister symbol (`BTC`) -> exchange key (`BTC-USDT`, `orderbook.50.BTCUSDT`). */
     keyForSymbol(symbol: string): string;
-    subscribeFrame(keys: string[]): unknown;
-    unsubscribeFrame(keys: string[]): unknown;
+    subscribeFrame(keys: string[]): OutboundFrame;
+    unsubscribeFrame(keys: string[]): OutboundFrame;
     /** Max keys per (un)subscribe frame. */
     batchSize: number;
     /** Levels per side the exchange maintains for the channel. */
@@ -121,7 +135,7 @@ export type BookStreamAdapter = {
     /** Minimum gap between outbound frames on one connection. */
     sendIntervalMs: number;
     /** Keepalive frame (a string is sent raw, anything else as JSON). */
-    ping: { intervalMs: number; frame: unknown };
+    ping: { intervalMs: number; frame: OutboundFrame };
     /** Reconnect if nothing (data or pong) arrives for this long. */
     idleTimeoutMs: number;
     handleFrame(text: string, ctx: BookStreamContext): void;
@@ -134,26 +148,32 @@ const toPair = (level: { price: number; size: number }): [number, number] => [
 
 function chunk<T>(items: T[], size: number): T[][] {
     const chunks: T[][] = [];
+
     for (let index = 0; index < items.length; index += size) {
         chunks.push(items.slice(index, index + size));
     }
+
     return chunks;
 }
 
 function rawToText(raw: RawData): string {
     if (Buffer.isBuffer(raw)) return raw.toString("utf8");
+
     if (raw instanceof ArrayBuffer) return Buffer.from(raw).toString("utf8");
+
     return Buffer.concat(raw).toString("utf8");
 }
 
-const describe = (error: unknown) =>
-    error instanceof Error ? error.message : String(error);
+const describe = (cause: unknown) =>
+    cause instanceof Error ? cause.message : String(cause);
 
 export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
     const { exchange, threadId, symbols: initialSymbols } = bootstrap();
+
     const logger = createLogger(
         `arbitrator/sender/worker/${exchange}-${threadId}`,
     );
+
     const publisher = await createOrderbookPublisher(exchange);
 
     /** exchange key -> per-symbol state. */
@@ -180,6 +200,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
     function drain(): void {
         if (drainTimer || !isOpen()) return;
         const frame = outbound.shift();
+
         if (frame === undefined) return;
         socket?.send(frame);
         drainTimer = setTimeout(() => {
@@ -188,11 +209,9 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         }, adapter.sendIntervalMs);
     }
 
-    function enqueue(frame: unknown): void {
+    function enqueue(frame: OutboundFrame): void {
         if (!isOpen()) return;
-        outbound.push(
-            typeof frame === "string" ? frame : JSON.stringify(frame),
-        );
+        outbound.push(isRawFrame(frame) ? frame : JSON.stringify(frame));
         drain();
     }
 
@@ -215,10 +234,12 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
     function requestSubscribe(states: BookState[]): void {
         if (states.length === 0 || !isOpen()) return;
         const now = Date.now();
+
         for (const state of states) {
             state.requestedAt = now;
             state.attempts += 1;
         }
+
         for (const keys of chunk(
             states.map((state) => state.key),
             adapter.batchSize,
@@ -229,6 +250,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function requestUnsubscribe(keys: string[]): void {
         if (keys.length === 0 || !isOpen()) return;
+
         for (const batch of chunk(keys, adapter.batchSize)) {
             enqueue(adapter.unsubscribeFrame(batch));
         }
@@ -236,10 +258,14 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function flushResyncs(): void {
         resyncTimer = undefined;
-        const states = [...ResyncKeys]
+
+        const states = ResyncKeys.values()
             .map((key) => Books.get(key))
-            .filter((state): state is BookState => state !== undefined);
+            .filter((state): state is BookState => state !== undefined)
+            .toArray();
+
         ResyncKeys.clear();
+
         if (!isOpen()) return;
 
         requestUnsubscribe(states.map((state) => state.key));
@@ -253,9 +279,11 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function maybePublish(state: BookState): void {
         const now = Date.now();
+
         if (now - state.lastSentAt < PUBLISH_INTERVAL_MS) return;
 
         const top = state.book.top(PUBLISH_DEPTH);
+
         if (top.bids.length === 0 && top.asks.length === 0) return;
 
         // Checked only on the frames that get published: a bad merge persists
@@ -263,6 +291,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         // book once a second is far cheaper than per frame.
         if (isCrossed(top)) {
             if (!state.snapshotCrossed) ctx.resync(state, "crossed book");
+
             return;
         }
 
@@ -291,12 +320,14 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
                 state.announced = true;
                 postSubscribed([state.cmcId]);
             }
+
             maybePublish(state);
         },
 
         delta(state, bids, asks, meta) {
             if (!state.synced) return;
             state.book.apply(bids, asks);
+
             if (meta?.sequence !== undefined) state.sequence = meta.sequence;
             maybePublish(state);
         },
@@ -310,11 +341,14 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
         reject(key, message) {
             const state = Books.get(key);
+
             // A live book is never dropped on a stray error frame.
             if (!state || state.synced) {
                 ctx.error(message);
+
                 return;
             }
+
             state.rejected = true;
             state.requestedAt = undefined;
             ResyncKeys.delete(key);
@@ -324,6 +358,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
         retry(key) {
             const state = Books.get(key);
+
             if (!state || state.synced || state.rejected) return;
             scheduleResync(state);
         },
@@ -338,13 +373,16 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function subscribe(symbols: SymbolSubscription[]): void {
         const fresh: BookState[] = [];
+
         for (const item of symbols) {
             const key = adapter.keyForSymbol(item.symbol);
             const existing = Books.get(key);
+
             if (existing) {
                 existing.cmcId = item.cmcId;
                 continue;
             }
+
             const state: BookState = {
                 key,
                 cmcId: item.cmcId,
@@ -356,26 +394,32 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
                 announced: false,
                 snapshotCrossed: false,
             };
+
             Books.set(key, state);
             fresh.push(state);
         }
+
         // Before the first connect the books just wait; `open` requests all.
         requestSubscribe(fresh);
     }
 
     function unsubscribe(symbols: SymbolSubscription[]): void {
         const keys: string[] = [];
+
         for (const item of symbols) {
             const key = adapter.keyForSymbol(item.symbol);
             const state = Books.get(key);
+
             if (!state) continue;
             // Free the book now; frames still in flight for this key are
             // dropped because `get()` no longer finds it.
             state.book.clear();
             Books.delete(key);
             ResyncKeys.delete(key);
+
             if (!state.rejected) keys.push(key);
         }
+
         requestUnsubscribe(keys);
         postUnsubscribed(symbols.map((item) => item.cmcId));
     }
@@ -395,18 +439,23 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function watchdog(): void {
         const now = Date.now();
+
         if (now - lastMessageAt > adapter.idleTimeoutMs) {
             logger.warn(
                 `no frame for ${adapter.idleTimeoutMs}ms, reconnecting`,
             );
             socket?.terminate();
+
             return;
         }
 
         for (const state of Books.values()) {
             if (state.synced || state.rejected) continue;
+
             if (state.requestedAt === undefined) continue;
+
             if (ResyncKeys.has(state.key)) continue;
+
             if (now - state.requestedAt < SNAPSHOT_TIMEOUT_MS) continue;
 
             if (state.attempts >= MAX_SNAPSHOT_ATTEMPTS) {
@@ -417,6 +466,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
                 postError(`${exchange}: ${message}`, [state.cmcId]);
                 continue;
             }
+
             // Unsubscribe first: resubscribing a live topic does not always
             // re-send the snapshot.
             scheduleResync(state);
@@ -425,10 +475,12 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     function scheduleReconnect(): void {
         if (shuttingDown || reconnectTimer) return;
+
         const delay = Math.min(
             RECONNECT_BASE_DELAY_MS * 2 ** reconnectAttempt,
             RECONNECT_MAX_DELAY_MS,
         );
+
         reconnectAttempt += 1;
         logger.info(`reconnecting in ${delay}ms`);
         postState(threadId, exchange, WorkerState.Reconnecting);
@@ -458,6 +510,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
                 state.attempts = 0;
                 state.rejected = false;
             }
+
             requestSubscribe([...Books.values()]);
 
             pingTimer = setInterval(
@@ -470,6 +523,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         ws.on("message", (raw: RawData) => {
             if (socket !== ws) return;
             lastMessageAt = Date.now();
+
             try {
                 adapter.handleFrame(rawToText(raw), ctx);
             } catch (error) {
@@ -481,6 +535,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         ws.on("close", (code, reason) => {
             if (socket !== ws) return;
             stopTimers();
+
             for (const state of Books.values()) resetBook(state);
             logger.info(
                 `socket closed code=${code} reason=${reason.toString()}`,
@@ -499,7 +554,9 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
     onCommand((command) => {
         if (command.type === "subscribe") subscribe(command.symbols);
+
         if (command.type === "unsubscribe") unsubscribe(command.symbols);
+
         if (command.type === "shutdown") {
             shuttingDown = true;
             stopTimers();

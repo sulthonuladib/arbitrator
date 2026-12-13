@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import {
+    type JsonObject,
+    type SymbolSubscription,
+    WorkerState,
+} from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
 import WebSocket, { type RawData } from "ws";
 
 import {
@@ -21,31 +27,41 @@ const publisher = await createOrderbookPublisher(exchange);
 
 const WS_URL = "wss://stream.pintu.pro/";
 const RECONNECT_DELAY_MS = 2000;
+
 /**
  * At most one snapshot per coin is forwarded to RabbitMQ per interval. Pintu
  * pushes an aggregated 50-level snapshot once a second per channel, but the
  * receiver only needs the latest one.
  */
 const SEND_INTERVAL_MS = 1000;
+
 /** Pintu publishes top-50 aggregated books under this channel prefix. */
 const CHANNEL_PREFIX = "aggrbook.snapshot.50.";
 const QUOTE = "IDR";
 
-type PintuLevelRaw = [price: string, volume: string, orders?: string];
+/** `[price, volume, orders?]`; numbers are accepted as well as strings. */
+const PintuLevelSchema = Type.Array(Type.Union([Type.String(), Type.Number()]));
 
-type PintuMessageRaw = {
-    request_id?: string;
-    method?: string;
-    code?: number;
-    message?: string;
-    channel?: string;
-    data?: {
-        channel?: string;
-        symbol?: string;
-        asks?: PintuLevelRaw[];
-        bids?: PintuLevelRaw[];
-    };
-};
+/** Every field is optional: data, acks and heartbeats share one envelope. */
+const PintuMessageSchema = Type.Object({
+    request_id: Type.Optional(Type.String()),
+    method: Type.Optional(Type.String()),
+    code: Type.Optional(Type.Number()),
+    message: Type.Optional(Type.String()),
+    channel: Type.Optional(Type.String()),
+    data: Type.Optional(
+        Type.Object({
+            channel: Type.Optional(Type.String()),
+            symbol: Type.Optional(Type.String()),
+            asks: Type.Optional(Type.Array(PintuLevelSchema)),
+            bids: Type.Optional(Type.Array(PintuLevelSchema)),
+        }),
+    ),
+});
+
+type PintuMessageRaw = Static<typeof PintuMessageSchema>;
+
+type PintuLevelRaw = Static<typeof PintuLevelSchema>;
 
 type PendingRequest = {
     method: "subscribe" | "unsubscribe";
@@ -55,12 +71,16 @@ type PendingRequest = {
 
 /** channel (e.g. `aggrbook.snapshot.50.BTC-IDR`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
+
 /** channel -> last time a snapshot was published, for per-coin throttling. */
 const LastSentAt = new Map<string, number>();
+
 /** Channels subscribed on the current connection; reset on every (re)connect. */
 const SentChannels = new Set<string>();
+
 /** Channels with a subscribe/unsubscribe request in flight. */
 const PendingChannels = new Set<string>();
+
 /** Request id -> channels awaiting the server's ack. */
 const PendingRequests = new Map<string, PendingRequest>();
 
@@ -79,10 +99,11 @@ const channelForSymbol = (symbol: string): string =>
 const toLevel = (row: PintuLevelRaw): [number, number] => {
     const price = Number(row[0]);
     const volume = Number(row[1]);
+
     return [price, volume * price];
 };
 
-function send(payload: unknown): void {
+function send(payload: JsonObject): void {
     if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify(payload));
     }
@@ -93,6 +114,7 @@ function request(
     entries: ReadonlyArray<{ channel: string; cmcId: number }>,
 ): void {
     if (entries.length === 0) return;
+
     if (socket?.readyState !== WebSocket.OPEN) return;
 
     const requestId = randomUUID();
@@ -100,6 +122,7 @@ function request(
         method,
         channels: new Map(entries.map((entry) => [entry.channel, entry.cmcId])),
     });
+
     for (const entry of entries) PendingChannels.add(entry.channel);
 
     send({
@@ -131,9 +154,11 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const channel = channelForSymbol(item.symbol);
         const cmcId = ChannelStore.get(channel) ?? item.cmcId;
+
         if (!ChannelStore.delete(channel)) continue;
 
         LastSentAt.delete(channel);
+
         if (SentChannels.has(channel)) {
             entries.push({ channel, cmcId });
         }
@@ -147,15 +172,19 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
 function handleAck(message: PintuMessageRaw): void {
     const requestId = message.request_id;
     const channel = message.data?.channel ?? message.channel;
+
     if (!requestId || !channel) return;
 
     const pending = PendingRequests.get(requestId);
+
     if (!pending) return;
+
     if (!pending.channels.has(channel)) return;
 
     const cmcId = pending.channels.get(channel);
     pending.channels.delete(channel);
     PendingChannels.delete(channel);
+
     if (pending.channels.size === 0) PendingRequests.delete(requestId);
 
     if (message.code !== undefined && message.code !== 0) {
@@ -165,6 +194,7 @@ function handleAck(message: PintuMessageRaw): void {
             `pintu ${pending.method} rejected for ${channel}: ${detail}`,
             cmcId === undefined ? undefined : [cmcId],
         );
+
         return;
     }
 
@@ -174,11 +204,14 @@ function handleAck(message: PintuMessageRaw): void {
             if (cmcId !== undefined) {
                 request("unsubscribe", [{ channel, cmcId }]);
             }
+
             return;
         }
 
         SentChannels.add(channel);
+
         if (cmcId !== undefined) postSubscribed([cmcId]);
+
         return;
     }
 
@@ -197,21 +230,26 @@ function handleHeartbeat(message: PintuMessageRaw): void {
 /** Handle an aggregated book snapshot. */
 function handleData(message: PintuMessageRaw): void {
     const channel = message.channel ?? message.data?.channel;
+
     if (!channel) return;
 
     const cmcId = ChannelStore.get(channel);
+
     if (cmcId === undefined) return;
 
     const asks = message.data?.asks;
     const bids = message.data?.bids;
+
     if (!Array.isArray(asks) || !Array.isArray(bids)) return;
 
     // Throttle the broker per coin; Pintu may push more than once a second.
     const now = Date.now();
     const lastSentAt = LastSentAt.get(channel);
+
     if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
         return;
     }
+
     LastSentAt.set(channel, now);
 
     publisher.publish({
@@ -255,14 +293,16 @@ function connect(): void {
     ws.on("message", (raw: RawData) => {
         if (socket !== ws) return;
 
-        let message: PintuMessageRaw;
+        let message;
+
         try {
-            message = JSON.parse(raw.toString()) as PintuMessageRaw;
+            message = JSON.parse(raw.toString());
         } catch {
             // Ignore malformed frames; a bad frame must not crash the worker.
             return;
         }
-        if (typeof message !== "object" || message === null) return;
+
+        if (!Value.Check(PintuMessageSchema, message)) return;
 
         if (message.method === "subscription") {
             handleData(message);
@@ -298,7 +338,9 @@ function connect(): void {
 
 onCommand((command) => {
     if (command.type === "subscribe") subscribe(command.symbols);
+
     if (command.type === "unsubscribe") unsubscribe(command.symbols);
+
     if (command.type === "shutdown") {
         shuttingDown = true;
         clearTimeout(reconnectTimer);
@@ -308,4 +350,5 @@ onCommand((command) => {
 });
 
 subscribe(initialSymbols);
+
 connect();

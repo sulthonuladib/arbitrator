@@ -11,14 +11,18 @@ export function createListerGateway(lister: ListerClient): ListerGateway {
             const { data, error } = await lister.exchange.get({
                 query: { limit: -1 },
             });
+
             if (error) throw error;
+
             if (!data) return new Map();
 
             const wanted = new Set(slugs);
             const map = new Map<string, number>();
+
             for (const row of data.data) {
                 if (wanted.has(row.slug)) map.set(row.slug, row.id);
             }
+
             return map;
         },
 
@@ -28,9 +32,13 @@ export function createListerGateway(lister: ListerClient): ListerGateway {
             ].post({
                 exchangeIds: input.exchangeIds,
             });
+
             if (error) throw error;
+
             if (!data) throw new Error("lister returned no transferable coins");
 
+            // SAFETY: lister validates this response against
+            // `transferableCoinsSchema`, whose static type this is.
             return data as TransferableCoinsResult;
         },
 
@@ -38,6 +46,7 @@ export function createListerGateway(lister: ListerClient): ListerGateway {
             const { error } = await lister.opportunity.sync.post({
                 exchangeIds,
             });
+
             if (error) throw error;
         },
     };

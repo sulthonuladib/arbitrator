@@ -28,8 +28,10 @@ const socketClient = new WebsocketClient(
 
 /** The spot public connection every topic is routed to. */
 const WS_KEY = "spotPublicV1";
+
 /** Level-50 orderbook topic prefix. */
 const TOPIC_PREFIX = "/spotMarket/level2Depth50:";
+
 /**
  * KuCoin limits client -> server messages to 100 per 10 seconds *per
  * connection*, and `kucoin-api` emits one message per topic. Send one
@@ -39,15 +41,18 @@ const TOPIC_PREFIX = "/spotMarket/level2Depth50:";
  * `subscribe()` call is also what makes the SDK open the socket.
  */
 const SUBSCRIBE_INTERVAL_MS = 200;
+
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const SEND_INTERVAL_MS = 1000;
 
 /** topic (e.g. `/spotMarket/level2Depth50:BTC-USDT`) -> cmcId. */
 const TopicStore = new Map<string, number>();
+
 /** topic -> last time a snapshot was published, for per-coin throttling. */
 const LastSentAt = new Map<string, number>();
 
 type DepthLevelRaw = [string | number, string | number];
+
 type DepthMessageRaw = {
     type: string;
     topic: string;
@@ -79,10 +84,11 @@ function sendSequentially(
             } else {
                 socketClient.unsubscribe([topic], WS_KEY);
             }
+
             await sleep(SUBSCRIBE_INTERVAL_MS);
         })
-        .catch((error: unknown) => {
-            logger.error(`failed to ${action} ${topic}: ${String(error)}`);
+        .catch((cause: unknown) => {
+            logger.error(`failed to ${action} ${topic}: ${String(cause)}`);
         });
 }
 
@@ -93,16 +99,19 @@ function subscribe(symbols: SymbolSubscription[]): void {
         LastSentAt.set(topic, Date.now());
         sendSequentially("subscribe", topic);
     }
+
     if (symbols.length > 0) postSubscribed(symbols.map((item) => item.cmcId));
 }
 
 function unsubscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const topic = topicForSymbol(item.symbol);
+
         if (!TopicStore.delete(topic)) continue;
         LastSentAt.delete(topic);
         sendSequentially("unsubscribe", topic);
     }
+
     postUnsubscribed(symbols.map((item) => item.cmcId));
 }
 
@@ -112,11 +121,16 @@ socketClient.on("open", () => {
 });
 
 socketClient.on("update", (event) => {
+    // SAFETY: only level-2 depth topics are subscribed; `type`, `topic` and
+    // both sides are checked below before anything is published.
     const message = event as DepthMessageRaw;
+
     if (message.type !== "message") return;
 
     const cmcId = TopicStore.get(message.topic);
+
     if (cmcId === undefined) return;
+
     if (
         !Array.isArray(message.data?.asks) ||
         !Array.isArray(message.data?.bids)
@@ -128,9 +142,11 @@ socketClient.on("update", (event) => {
     // snapshot each second regardless of how fast KuCoin pushes.
     const now = Date.now();
     const lastSentAt = LastSentAt.get(message.topic);
+
     if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
         return;
     }
+
     LastSentAt.set(message.topic, now);
 
     publisher.publish({
@@ -164,7 +180,9 @@ socketClient.on("exception", (error) => {
 
 onCommand((command) => {
     if (command.type === "subscribe") subscribe(command.symbols);
+
     if (command.type === "unsubscribe") unsubscribe(command.symbols);
+
     if (command.type === "shutdown") {
         void publisher.close().finally(() => process.exit(0));
     }

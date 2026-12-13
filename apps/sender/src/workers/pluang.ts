@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
+
 /**
  * Pluang (lister slug `pluang`) wire format. Pure helpers only, so they can be
  * tested without spawning the worker (`orderbooks/pluang.ts`).
@@ -19,8 +22,8 @@ import { createHash } from "node:crypto";
  * `x-timestamp` (`YYYY-MM-DD HH:MM:SS`, UTC) and `x-signature`, the SHA-256 of
  * `socket-service-<secret>-<timestamp>` (the secret ships in the web bundle).
  * Without them the server answers socket.io CONNECT_ERROR
- * `{"message":"Signature is required"}`. The server pings every 25 s and
- * expects the engine.io pong.
+ * `{"message":"Signature is required"}`. The worker connects with
+ * `socket.io-client`, which handles the handshake, heartbeat and reconnects.
  *
  * Topics are `one_second:crypto:order_book:<cryptoId>_<granularity>`. The
  * granularity is the coin's price step and is **required**: `_1` works for a
@@ -51,15 +54,24 @@ import { createHash } from "node:crypto";
  */
 
 export const PLUANG_API_URL = "https://api-pluang.pluang.com";
-export const PLUANG_SOCKET_URL =
-    "wss://crypto-socket.pluang.com/socket.io/?EIO=4&transport=websocket";
+
+/** socket.io origin; `socket.io-client` adds `/socket.io/?EIO=4&transport=websocket`. */
+export const PLUANG_SOCKET_ORIGIN = "https://crypto-socket.pluang.com";
 export const PLUANG_QUOTE = "IDR";
+
 /** Orderbook topics one connection may hold (a 5th gets rateLimitExceeded). */
 export const ORDERBOOK_TOPICS_PER_SOCKET = 4;
+
+/** The event the server answers a topic over the per-connection cap with. */
+export const RATE_LIMIT_EVENT = "rateLimitExceeded";
+
+/** `rateLimitExceeded` names the one topic the connection refused. */
+export const PluangRateLimitEventSchema = Type.Object({ topic: Type.String() });
 
 const SOCKET_SECRET = "952Smyxue8SUDjoneqH3";
 
 export type Level = [price: number, idrNotional: number];
+
 export type Book = { asks: Level[]; bids: Level[] };
 
 /** One `cryptoCurrencyInfo` row, trimmed to what the worker needs. */
@@ -104,17 +116,16 @@ export function socketSignature(
 }
 
 /**
- * The signed socket URL. A new signature is generated per connection: it is
- * bound to the timestamp, and a reconnect has a fresh one.
+ * The signed handshake query. It is bound to the timestamp, so every
+ * connection (and every reconnect) needs a fresh one.
  */
-export function socketUrl(now: Date = new Date()): string {
+export function socketQuery(now: Date = new Date()) {
     const timestamp = socketTimestamp(now);
-    const signature = socketSignature(timestamp);
-    return (
-        `${PLUANG_SOCKET_URL}` +
-        `&x-signature=${signature}` +
-        `&x-timestamp=${encodeURIComponent(timestamp)}`
-    );
+
+    return {
+        "x-signature": socketSignature(timestamp),
+        "x-timestamp": timestamp,
+    };
 }
 
 export const cryptoCurrencyInfoUrl = (): string =>
@@ -125,7 +136,7 @@ export const tradingInfoUrl = (symbol: string): string =>
     `?cryptocurrency=${encodeURIComponent(symbol.trim().toUpperCase())}`;
 
 /** Pluang asks for the web terminal's origin; nothing else is required. */
-export const API_HEADERS: Readonly<Record<string, string>> = {
+export const API_HEADERS = {
     accept: "application/json, text/plain, */*",
     origin: "https://trade.pluang.com",
     referer: "https://trade.pluang.com/trade/USDT-IDR",
@@ -139,67 +150,86 @@ export const orderBookTopic = (
 ): string => `one_second:crypto:order_book:${pluangId}_${granularity}`;
 
 // ---------------------------------------------------------------------------
-// REST payloads
+// REST payloads (validated at the fetch: `Value.Check` against these schemas)
 // ---------------------------------------------------------------------------
 
-/** Parse `cryptoCurrencyInfo` into a ticker -> catalogue row map. */
+/** One `cryptoCurrencyInfo` row (all 641 live rows match, 2026-12-13). */
+export const PluangCatalogueItemSchema = Type.Object({
+    id: Type.Number(),
+    symbol: Type.String(),
+    currencyCode: Type.String(),
+    shortName: Type.String(),
+    enableProMode: Type.Boolean(),
+});
+
+/**
+ * `cryptoCurrencyInfo`. Rows stay unchecked here and are checked one by one,
+ * so a single odd row is skipped instead of failing the whole catalogue.
+ */
+export const PluangCatalogueBodySchema = Type.Object({
+    data: Type.Array(Type.Unknown()),
+});
+
+/** `trading-info?cryptocurrency=<TICKER>`; an unknown ticker is a 422 without `data`. */
+export const PluangTradingInfoBodySchema = Type.Object({
+    data: Type.Object({
+        liveOrderBookChannel: Type.Optional(Type.String()),
+        granularity: Type.Optional(
+            Type.Union([Type.Array(Type.Number()), Type.Number()]),
+        ),
+        isTradable: Type.Optional(Type.Boolean()),
+        enableProMode: Type.Optional(Type.Boolean()),
+        hideOrderBook: Type.Optional(Type.Boolean()),
+    }),
+});
+
+export type PluangCatalogueBody = Static<typeof PluangCatalogueBodySchema>;
+
+export type PluangTradingInfoBody = Static<typeof PluangTradingInfoBodySchema>;
+
+/** Map `cryptoCurrencyInfo` to ticker -> catalogue row (IDR markets only). */
 export function parseCatalogue(
-    body: unknown,
+    body: PluangCatalogueBody,
 ): Map<string, PluangCatalogueCoin> {
     const coins = new Map<string, PluangCatalogueCoin>();
-    const data = (body as { data?: unknown })?.data;
-    if (!Array.isArray(data)) return coins;
 
-    for (const item of data as Array<Record<string, unknown>>) {
-        const symbol =
-            typeof item.symbol === "string"
-                ? item.symbol.trim().toUpperCase()
-                : "";
-        const pluangId = item.id;
-        if (!symbol || typeof pluangId !== "number") continue;
-        if (coins.has(symbol)) continue;
+    for (const item of body.data) {
+        if (!Value.Check(PluangCatalogueItemSchema, item)) continue;
+        const symbol = item.symbol.trim().toUpperCase();
 
-        const quote =
-            typeof item.currencyCode === "string"
-                ? item.currencyCode.trim().toUpperCase()
-                : "";
-        const shortName =
-            typeof item.shortName === "string"
-                ? item.shortName.trim().toUpperCase()
-                : "";
+        if (!symbol || coins.has(symbol)) continue;
+        const quote = item.currencyCode.trim().toUpperCase();
+        const shortName = item.shortName.trim().toUpperCase();
+
         if (quote !== PLUANG_QUOTE && !shortName.endsWith(`-${PLUANG_QUOTE}`)) {
             continue;
         }
 
         coins.set(symbol, {
-            pluangId,
+            pluangId: item.id,
             symbol,
             // Only "pro mode" coins get a book: a non-pro channel never pushes.
-            hasOrderBook: item.enableProMode === true,
+            hasOrderBook: item.enableProMode,
         });
     }
 
     return coins;
 }
 
-/** Parse one `trading-info` response (`422` bodies carry no `data`). */
-export function parseTradingInfo(body: unknown): PluangTradingInfo | undefined {
-    const data = (body as { data?: unknown })?.data;
-    if (typeof data !== "object" || data === null) return undefined;
-    const info = data as Record<string, unknown>;
+/** The book channel and flags of one coin. */
+export function parseTradingInfo(
+    body: PluangTradingInfoBody,
+): PluangTradingInfo {
+    const info = body.data;
+    const channel = info.liveOrderBookChannel?.trim();
 
-    const channel =
-        typeof info.liveOrderBookChannel === "string"
-            ? info.liveOrderBookChannel.trim()
-            : "";
-    const granularity = info.granularity;
-    const step = Array.isArray(granularity)
-        ? Number(granularity[0])
-        : Number(granularity);
+    const step = Array.isArray(info.granularity)
+        ? info.granularity[0]
+        : info.granularity;
 
     return {
-        ...(channel ? { channel } : {}),
-        ...(Number.isFinite(step) ? { granularity: step } : {}),
+        channel: channel || undefined,
+        granularity: Number.isFinite(step) ? step : undefined,
         tradable: info.isTradable !== false,
         proMode: info.enableProMode === true,
         hideOrderBook: info.hideOrderBook === true,
@@ -207,137 +237,56 @@ export function parseTradingInfo(body: unknown): PluangTradingInfo | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// socket.io / engine.io framing
-// ---------------------------------------------------------------------------
-
-export type PluangFrame =
-    | { type: "open"; sid: string; pingInterval?: number }
-    | { type: "namespace"; sid: string }
-    | { type: "event"; topic: string; payload: Record<string, unknown> }
-    | { type: "connect-error"; message: string }
-    | { type: "ping" }
-    | { type: "unknown"; raw: string };
-
-/** Decode one engine.io v4 / socket.io v5 text frame. */
-export function decodeFrame(raw: string): PluangFrame {
-    if (raw === "2") return { type: "ping" };
-
-    if (raw.startsWith("42")) {
-        const parsed = parseJson(raw.slice(2));
-        if (!Array.isArray(parsed)) return { type: "unknown", raw };
-        const [topic, payload] = parsed as [unknown, unknown];
-        if (typeof topic !== "string") return { type: "unknown", raw };
-        return {
-            type: "event",
-            topic,
-            payload:
-                typeof payload === "object" && payload !== null
-                    ? (payload as Record<string, unknown>)
-                    : {},
-        };
-    }
-
-    if (raw.startsWith("40")) {
-        const parsed = parseJson(raw.slice(2));
-        const sid =
-            typeof parsed === "object" && parsed !== null
-                ? String((parsed as { sid?: unknown }).sid ?? "")
-                : "";
-        return { type: "namespace", sid };
-    }
-
-    if (raw.startsWith("44")) {
-        const parsed = parseJson(raw.slice(2));
-        const message =
-            typeof parsed === "object" && parsed !== null
-                ? String((parsed as { message?: unknown }).message ?? "")
-                : "";
-        return { type: "connect-error", message: message || "connect error" };
-    }
-
-    if (raw.startsWith("0")) {
-        const parsed = parseJson(raw.slice(1));
-        const info =
-            typeof parsed === "object" && parsed !== null
-                ? (parsed as Record<string, unknown>)
-                : {};
-        const pingInterval = Number(info.pingInterval);
-        return {
-            type: "open",
-            sid: String(info.sid ?? ""),
-            ...(Number.isFinite(pingInterval) ? { pingInterval } : {}),
-        };
-    }
-
-    return { type: "unknown", raw };
-}
-
-function parseJson(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return undefined;
-    }
-}
-
-/** socket.io CONNECT for the default namespace (sent after the engine opens). */
-export const encodeNamespaceConnect = (): string => "40";
-
-/** engine.io pong, the answer to the server's `2` ping. */
-export const encodePong = (): string => "3";
-
-/** `42["subscribe",{"topics":[...]}]` — Pluang's control event. */
-export function encodeRequest(
-    method: "subscribe" | "unsubscribe",
-    topics: readonly string[],
-): string {
-    return `42${JSON.stringify([method, { topics: [...topics] }])}`;
-}
-
-/**
- * The topic named by a `rateLimitExceeded` event, when this frame is one. The
- * server answers per topic, so the caller can move that one topic to a fresh
- * connection instead of losing the whole batch.
- */
-export function rateLimitedTopic(frame: PluangFrame): string | undefined {
-    if (frame.type !== "event" || frame.topic !== "rateLimitExceeded") {
-        return undefined;
-    }
-    const topic = frame.payload.topic;
-    return typeof topic === "string" ? topic : undefined;
-}
-
-// ---------------------------------------------------------------------------
 // Order book
 // ---------------------------------------------------------------------------
+
+export const PluangLevelSchema = Type.Object({
+    price: Type.Number(),
+    quantity: Type.Number(),
+});
+
+/** A book event's payload; levels are checked one by one (a bad one is dropped). */
+export const PluangBookEventSchema = Type.Object({
+    bids: Type.Array(Type.Unknown()),
+    asks: Type.Array(Type.Unknown()),
+});
+
+export type PluangLevel = Static<typeof PluangLevelSchema>;
+
+export type PluangBookEvent = Static<typeof PluangBookEventSchema>;
 
 /**
  * Pluang reports base quantity, and lister marks the exchange IDR-quoted, so
  * the receiver expects `[price, idr_notional]`.
  */
-export function toLevel(row: unknown): Level | undefined {
-    if (typeof row !== "object" || row === null) return undefined;
-    const price = Number((row as { price?: unknown }).price);
-    const quantity = Number((row as { quantity?: unknown }).quantity);
+export function toLevel(row: PluangLevel): Level | undefined {
+    const { price, quantity } = row;
+
     if (!Number.isFinite(price) || !Number.isFinite(quantity)) return undefined;
+
     if (price <= 0 || quantity <= 0) return undefined;
+
     return [price, price * quantity];
 }
 
-/** Decode a full-book push (`{ asks, bids }`) from an orderbook event. */
-export function parseBook(payload: Record<string, unknown>): Book | undefined {
-    const asks = Array.isArray(payload.asks)
-        ? payload.asks.map(toLevel)
-        : undefined;
-    const bids = Array.isArray(payload.bids)
-        ? payload.bids.map(toLevel)
-        : undefined;
-    if (!asks || !bids) return undefined;
+function toLevels(rows: PluangBookEvent["bids"]): Level[] {
+    const levels: Level[] = [];
 
-    const clean = (levels: Array<Level | undefined>): Level[] =>
-        levels.filter((level): level is Level => level !== undefined);
+    for (const row of rows) {
+        if (!Value.Check(PluangLevelSchema, row)) continue;
+        const level = toLevel(row);
 
-    const book = { asks: clean(asks), bids: clean(bids) };
+        if (level) levels.push(level);
+    }
+
+    return levels;
+}
+
+/** Decode a full-book push; `undefined` when either side is empty. */
+export function parseBook(payload: PluangBookEvent): Book | undefined {
+    const book = { asks: toLevels(payload.asks), bids: toLevels(payload.bids) };
+
     if (book.asks.length === 0 || book.bids.length === 0) return undefined;
+
     return book;
 }

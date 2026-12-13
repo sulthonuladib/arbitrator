@@ -40,6 +40,7 @@ export type BybitFrame = {
 export const BYBIT_DEPTH = 50;
 const TOPIC_PREFIX = `orderbook.${BYBIT_DEPTH}.`;
 const TOPIC_RE = /orderbook\.\d+\.[A-Z0-9]+/g;
+
 /** Unacked requests are forgotten past this many (lost on a disconnect). */
 const MAX_PENDING_REQUESTS = 500;
 
@@ -51,10 +52,13 @@ function trackRequest(keys: string[]): string {
     requestSequence += 1;
     const id = `sub-${requestSequence}`;
     PendingRequests.set(id, keys);
+
     if (PendingRequests.size > MAX_PENDING_REQUESTS) {
         const oldest = PendingRequests.keys().next().value;
+
         if (oldest !== undefined) PendingRequests.delete(oldest);
     }
+
     return id;
 }
 
@@ -79,46 +83,63 @@ export const bybitAdapter: BookStreamAdapter = {
     idleTimeoutMs: 45_000,
 
     handleFrame(text, ctx) {
+        // SAFETY: every field of the frame type is optional and checked before
+        // use; a frame malformed below that level throws, and book-stream
+        // catches and logs it instead of crashing the worker.
         const frame = JSON.parse(text) as BybitFrame;
 
         if (frame.op !== undefined) {
             if (frame.op !== "subscribe") return;
+
             const batch = frame.req_id
                 ? PendingRequests.get(frame.req_id)
                 : undefined;
+
             if (frame.req_id) PendingRequests.delete(frame.req_id);
+
             if (frame.success !== false) return;
 
             const message = frame.ret_msg ?? "subscribe failed";
             const invalid = new Set(message.match(TOPIC_RE) ?? []);
+
             if (invalid.size === 0) ctx.error(message);
+
             for (const topic of invalid) {
                 if (ctx.get(topic)) ctx.reject(topic, message);
             }
+
             for (const topic of batch ?? []) {
                 if (!invalid.has(topic)) ctx.retry(topic);
             }
+
             return;
         }
 
         if (!frame.topic?.startsWith(TOPIC_PREFIX) || !frame.data) return;
         const state = ctx.get(frame.topic);
+
         if (!state) return;
 
         const { b, a, u } = frame.data;
+
         if (frame.type === "snapshot") {
             ctx.snapshot(state, asLevels(b), asLevels(a), { sequence: u });
+
             return;
         }
+
         if (frame.type !== "delta" || !state.synced) return;
 
-        if (typeof u === "number" && state.sequence !== undefined) {
+        if (u !== undefined && state.sequence !== undefined) {
             if (u <= state.sequence) return;
+
             if (u !== state.sequence + 1) {
                 ctx.resync(state, `update gap u=${u} last=${state.sequence}`);
+
                 return;
             }
         }
+
         ctx.delta(state, asLevels(b), asLevels(a), { sequence: u });
     },
 };

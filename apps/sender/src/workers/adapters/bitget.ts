@@ -57,30 +57,39 @@ export const bitgetAdapter: BookStreamAdapter = {
 
     handleFrame(text, ctx) {
         if (text === "pong") return;
+        // SAFETY: every field of the frame type is optional and checked before
+        // use; a frame malformed below that level throws, and book-stream
+        // catches and logs it instead of crashing the worker.
         const frame = JSON.parse(text) as BitgetFrame;
 
         if (frame.event) {
             if (frame.event !== "error") return;
             const message = `${frame.code ?? ""} ${frame.msg ?? ""}`.trim();
             const key = frame.arg?.instId;
+
             if (frame.op !== "unsubscribe" && key && ctx.get(key)) {
                 ctx.reject(key, message);
             } else {
                 ctx.error(message);
             }
+
             return;
         }
 
         if (frame.arg?.channel !== BITGET_CHANNEL || !frame.arg.instId) return;
         const state = ctx.get(frame.arg.instId);
         const data = frame.data?.[0];
+
         if (!state || !data) return;
 
         const meta = { sequence: data.seq };
+
         if (frame.action === "snapshot") {
             ctx.snapshot(state, asLevels(data.bids), asLevels(data.asks), meta);
+
             return;
         }
+
         if (frame.action !== "update" || !state.synced) return;
 
         if (data.pseq !== state.sequence) {
@@ -88,8 +97,10 @@ export const bitgetAdapter: BookStreamAdapter = {
                 state,
                 `sequence gap pseq=${data.pseq} last=${state.sequence}`,
             );
+
             return;
         }
+
         ctx.delta(state, asLevels(data.bids), asLevels(data.asks), meta);
     },
 };

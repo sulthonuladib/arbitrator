@@ -16,7 +16,8 @@ import { eventsPlugin } from "./plugins/events";
 import { listerClient, listerPlugin } from "./plugins/lister";
 import { orchestratorPlugin } from "./plugins/orchestrator";
 
-type SenderSocket = { send(data: string | unknown): unknown };
+/** What the status fan-out needs from a socket. */
+type SenderSocket = { send(data: string): void };
 
 const slugParams = t.Object({ slug: t.String({ minLength: 1 }) });
 
@@ -75,10 +76,13 @@ export function createApp(orchestrator: Orchestrator) {
                 },
                 ({ params, orchestrator, set }) => {
                     const result = orchestrator.start(params.slug);
+
                     if (!result.ok) {
                         set.status = 501;
+
                         return { message: result.reason };
                     }
+
                     return { started: params.slug };
                 },
             )
@@ -94,6 +98,7 @@ export function createApp(orchestrator: Orchestrator) {
                 },
                 ({ params, orchestrator }) => {
                     orchestrator.stop(params.slug);
+
                     return { stopped: params.slug };
                 },
             )
@@ -112,6 +117,7 @@ export function createApp(orchestrator: Orchestrator) {
                 },
                 async ({ orchestrator }) => {
                     await orchestrator.runReconcile();
+
                     return orchestrator.status();
                 },
             )
@@ -151,7 +157,7 @@ export function createApp(orchestrator: Orchestrator) {
             .ws("/exchanges/ws", {
                 detail: { tags: ["events"], hide: true },
                 open(ws) {
-                    const socket = ws as unknown as SenderSocket;
+                    const socket: SenderSocket = ws;
                     socket.send(
                         JSON.stringify({
                             type: "snapshot",
@@ -168,7 +174,7 @@ export function createApp(orchestrator: Orchestrator) {
                     );
                 },
                 close(ws) {
-                    const socket = ws as unknown as SenderSocket;
+                    const socket: SenderSocket = ws;
                     statusSubscribers.get(socket)?.();
                     statusSubscribers.delete(socket);
                 },
@@ -181,4 +187,5 @@ export function createApp(orchestrator: Orchestrator) {
 
 export const orchestrator = createOrchestrator(listerClient);
 export const app = createApp(orchestrator);
+
 export type App = typeof app;

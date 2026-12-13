@@ -19,6 +19,7 @@
         "src/workers/orderbooks/kucoin.ts",
         "src/workers/orderbooks/lbank.ts",
         "src/workers/lbank.ts",
+        "src/workers/lbank-connector.d.ts",
         "src/workers/orderbooks/pintu.ts",
         "src/workers/reku.ts",
         "src/workers/orderbooks/reku.ts",

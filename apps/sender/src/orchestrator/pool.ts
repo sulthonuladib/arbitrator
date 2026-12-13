@@ -1,24 +1,27 @@
 import { Worker } from "node:worker_threads";
 
 import {
+    type JsonValue,
     type SymbolSubscription,
+    type WorkerCommand,
+    type WorkerEvent,
+    workerEventSchema,
     type WorkerState,
     type WorkerStatus,
-    workerStateSchema,
 } from "@arbitrator/contracts";
 import { Value } from "typebox/value";
 
 import type { ReconcileCommand, WorkerSnapshot } from "./reconcile";
-import { type WorkerAdapter, workerAdapters } from "./registry";
+import { getWorkerAdapter, type WorkerAdapter } from "./registry";
 
 /** The subset of a Worker the pool uses; faked in tests. */
 export type WorkerLike = {
-    postMessage(message: unknown): void;
+    postMessage(message: WorkerCommand): void;
     terminate(): void | Promise<number>;
-    on(
-        event: "message" | "error" | "exit",
-        listener: (argument: unknown) => void,
-    ): unknown;
+    /** A worker posts plain data; it is checked before the pool reads it. */
+    on(event: "message", listener: (message: JsonValue) => void): void;
+    on(event: "error", listener: (error: Error) => void): void;
+    on(event: "exit", listener: (exitCode: number) => void): void;
 };
 
 export type SpawnWorker = (spec: {
@@ -38,10 +41,10 @@ export const spawnThreadWorker: SpawnWorker = ({
             threadId: `${exchangeSlug}-orderbook`,
             symbols,
         },
-    }) as unknown as WorkerLike;
+    });
 
 export type PoolEvents = {
-    onWorkerEvent?: (workerId: string, event: unknown) => void;
+    onWorkerEvent?: (workerId: string, event: WorkerEvent) => void;
     /** Called when a worker dies on its own (error/exit), so the service can reconcile. */
     onWorkerFailure?: (
         workerId: string,
@@ -57,25 +60,11 @@ export type PoolEvents = {
 /** Re-exported from contracts so callers keep importing from the pool. */
 export type { WorkerStatus };
 
-/**
- * Workers post their connection state either as the current discriminated
- * `state` event or the legacy `state-change` envelope. Read both so the status
- * view covers migrated and un-migrated exchanges alike.
- */
-function readWorkerState(message: unknown): WorkerState | undefined {
-    if (typeof message !== "object" || message === null) return undefined;
-    const record = message as Record<string, unknown>;
-
-    const candidate =
-        record.type === "state"
-            ? record.state
-            : record.type === "state-change" &&
-                typeof record.content === "object" &&
-                record.content !== null
-              ? (record.content as Record<string, unknown>).state
-              : undefined;
-
-    return Value.Check(workerStateSchema, candidate) ? candidate : undefined;
+/** The connection state a worker reports with its `state` event. */
+function readWorkerState(message: JsonValue): WorkerState | undefined {
+    return Value.Check(workerEventSchema, message) && message.type === "state"
+        ? message.state
+        : undefined;
 }
 
 type Entry = { snapshot: WorkerSnapshot; handle: WorkerLike };
@@ -106,6 +95,7 @@ export class WorkerPool {
     nextWorkerId = (exchangeSlug: string): string => {
         const id = `${exchangeSlug}:${this.sequence}`;
         this.sequence += 1;
+
         return id;
     };
 
@@ -123,15 +113,19 @@ export class WorkerPool {
      * live states so a worker that crashed and was respawned still shows up as
      * "errored (retrying)" instead of silently disappearing.
      */
-    failureCounts(windowMs = 15_000): Record<string, number> {
+    failureCounts(windowMs = 15_000) {
         this.pruneFailures(Date.now() - windowMs);
 
-        const counts: Record<string, number> = {};
+        const counts = new Map<string, number>();
+
         for (const failure of this.failures) {
-            counts[failure.exchangeSlug] =
-                (counts[failure.exchangeSlug] ?? 0) + 1;
+            counts.set(
+                failure.exchangeSlug,
+                (counts.get(failure.exchangeSlug) ?? 0) + 1,
+            );
         }
-        return counts;
+
+        return Object.fromEntries(counts);
     }
 
     private pruneFailures(cutoff: number): void {
@@ -178,6 +172,7 @@ export class WorkerPool {
     terminateAll(): void {
         for (const timer of this.respawnTimers) clearTimeout(timer);
         this.respawnTimers.clear();
+
         for (const workerId of this.workers.keys()) {
             this.terminateWorker(workerId);
         }
@@ -188,36 +183,39 @@ export class WorkerPool {
         exchangeSlug: string,
         symbols: SymbolSubscription[],
     ): void {
-        const adapter = workerAdapters[exchangeSlug];
+        const adapter = getWorkerAdapter(exchangeSlug);
+
         if (!adapter) return;
 
         const handle = this.spawn({ exchangeSlug, symbols, adapter });
         handle.on("message", (message) => {
             const state = readWorkerState(message);
+
             if (state) {
                 const previous = this.states.get(workerId);
                 this.states.set(workerId, state);
+
                 if (state === "connected" || state === "reconnected") {
                     this.consecutiveFailures.delete(exchangeSlug);
                 }
+
                 if (previous !== state) this.events.onChanged?.();
             }
-            this.events.onWorkerEvent?.(workerId, message);
+
+            if (Value.Check(workerEventSchema, message)) {
+                this.events.onWorkerEvent?.(workerId, message);
+            }
         });
         handle.on("error", (error) => {
             this.events.onWorkerEvent?.(workerId, {
                 type: "error",
-                message:
-                    error instanceof Error
-                        ? (error.stack ?? error.message)
-                        : String(error),
+                message: error.stack ?? error.message,
             });
             this.dropWorker(workerId);
         });
-        handle.on("exit", (argument) => {
+        handle.on("exit", (exitCode) => {
             if (this.stopping.delete(workerId)) return;
-            const code = typeof argument === "number" ? argument : undefined;
-            this.dropWorker(workerId, code);
+            this.dropWorker(workerId, exitCode);
         });
 
         this.workers.set(workerId, {
@@ -229,6 +227,7 @@ export class WorkerPool {
 
     private terminateWorker(workerId: string): void {
         const entry = this.workers.get(workerId);
+
         if (!entry) return;
         this.workers.delete(workerId);
         this.states.delete(workerId);
@@ -239,6 +238,7 @@ export class WorkerPool {
 
     private dropWorker(workerId: string, code?: number): void {
         const entry = this.workers.get(workerId);
+
         if (!entry) return;
         this.workers.delete(workerId);
         this.states.delete(workerId);
@@ -271,6 +271,7 @@ export class WorkerPool {
 
         const attempt = (this.consecutiveFailures.get(exchangeSlug) ?? 0) + 1;
         this.consecutiveFailures.set(exchangeSlug, attempt);
+
         const delay = Math.min(
             this.respawnBaseDelayMs * 2 ** (attempt - 1),
             30_000,
@@ -294,9 +295,11 @@ export class WorkerPool {
                         worker.symbols.map((symbol) => symbol.cmcId),
                     ),
             );
+
             const missing = symbols.filter(
                 (symbol) => !covered.has(symbol.cmcId),
             );
+
             if (missing.length === 0) return;
 
             this.startWorker(
@@ -309,7 +312,7 @@ export class WorkerPool {
         this.respawnTimers.add(timer);
     }
 
-    private post(workerId: string, message: unknown): void {
+    private post(workerId: string, message: WorkerCommand): void {
         this.workers.get(workerId)?.handle.postMessage(message);
     }
 
@@ -319,17 +322,21 @@ export class WorkerPool {
         mode: "add" | "remove",
     ): void {
         const entry = this.workers.get(workerId);
+
         if (!entry) return;
 
         if (mode === "add") {
             const held = new Set(
                 entry.snapshot.symbols.map((symbol) => symbol.cmcId),
             );
+
             for (const symbol of symbols) {
                 if (!held.has(symbol.cmcId))
                     entry.snapshot.symbols.push(symbol);
             }
+
             this.events.onChanged?.();
+
             return;
         }
 

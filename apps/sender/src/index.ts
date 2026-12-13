@@ -11,6 +11,7 @@ const logger = createLogger("arbitrator/sender");
  * reconcile, RabbitMQ consumer) while `inAotBuild()` is true.
  */
 export { app };
+
 export default app;
 
 if (!inAotBuild()) {

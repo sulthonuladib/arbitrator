@@ -4,6 +4,7 @@ import { isCrossed, LocalOrderbook } from "./local-orderbook";
 
 const pairs = (book: LocalOrderbook, depth = 10) => {
     const top = book.top(depth);
+
     return {
         bids: top.bids.map((level) => [level.price, level.size]),
         asks: top.asks.map((level) => [level.price, level.size]),

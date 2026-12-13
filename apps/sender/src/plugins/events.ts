@@ -17,8 +17,11 @@ const logger = createLogger("arbitrator/sender/events");
  * Best-effort: the sender runs without the broker, and a missed event is a
  * latency bug (reconcile runs anyway), not a correctness bug.
  */
+/** The broker consumer, decorated so `onStop` can close it. */
+type EventsState = { consumer: Consumer | undefined };
+
 export const eventsPlugin = (orchestrator: Orchestrator) => {
-    const state: { consumer: Consumer | undefined } = { consumer: undefined };
+    const state: EventsState = { consumer: undefined };
 
     return new Elysia({ name: "sender-events" })
         .decorate({ events: state })
@@ -29,6 +32,7 @@ export const eventsPlugin = (orchestrator: Orchestrator) => {
                 durable: true,
                 prefetch: 16,
             });
+
             state.consumer = consumer;
             logger.info(
                 `subscribed to ${RoutingKeys.metadataChanged} via ${Queues.metadataChanged}`,
@@ -41,6 +45,7 @@ export const eventsPlugin = (orchestrator: Orchestrator) => {
                         delivery.ack();
                         continue;
                     }
+
                     orchestrator.notifyMetadataChanged();
                     delivery.ack();
                 }

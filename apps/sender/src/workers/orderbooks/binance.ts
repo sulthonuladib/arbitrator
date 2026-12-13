@@ -19,6 +19,7 @@ const { exchange, threadId, symbols: initialSymbols } = bootstrap();
 
 const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
+
 const socketClient = new WebsocketClient(
     {},
     {
@@ -30,8 +31,10 @@ const socketClient = new WebsocketClient(
 
 /** binance stream topic (also `data.streamName`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
+
 /** topic -> last time a snapshot was published, for per-coin throttling. */
 const LastSentAt = new Map<string, number>();
+
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const SEND_INTERVAL_MS = 1000;
 
@@ -51,6 +54,7 @@ function subscribe(symbols: SymbolSubscription[]): void {
         LastSentAt.set(topic, Date.now());
         void socketClient.subscribePartialBookDepths(pair, 20, 1000, "spot");
     }
+
     if (symbols.length > 0) {
         postSubscribed(symbols.map((item) => item.cmcId));
     }
@@ -58,16 +62,20 @@ function subscribe(symbols: SymbolSubscription[]): void {
 
 function unsubscribe(symbols: SymbolSubscription[]): void {
     const topics: string[] = [];
+
     for (const item of symbols) {
         const topic = topicForPair(pairForSymbol(item.symbol));
+
         if (ChannelStore.delete(topic)) {
             LastSentAt.delete(topic);
             topics.push(topic);
         }
     }
+
     if (topics.length > 0) {
         void socketClient.unsubscribe(topics, "main");
     }
+
     postUnsubscribed(symbols.map((item) => item.cmcId));
 }
 
@@ -77,18 +85,24 @@ socketClient.on("open", () => {
 });
 
 socketClient.on("message", (event) => {
+    // SAFETY: this client only subscribes partial book depth streams
+    // (`subscribePartialBookDepths`), so every message is that event; an
+    // unknown `streamName` is dropped by the store lookup below.
     const data = event as WsMessagePartialBookDepthEventRaw;
     const topic = data.streamName;
     const cmcId = ChannelStore.get(topic);
+
     if (cmcId === undefined) return;
 
     // Throttle the broker per coin; the receiver only needs the latest
     // snapshot each second regardless of how fast binance pushes.
     const now = Date.now();
     const lastSentAt = LastSentAt.get(topic);
+
     if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
         return;
     }
+
     LastSentAt.set(topic, now);
 
     publisher.publish({
@@ -122,7 +136,9 @@ socketClient.on("exception", (error) => {
 
 onCommand((command) => {
     if (command.type === "subscribe") subscribe(command.symbols);
+
     if (command.type === "unsubscribe") unsubscribe(command.symbols);
+
     if (command.type === "shutdown") {
         void publisher.close().finally(() => process.exit(0));
     }

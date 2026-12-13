@@ -7,11 +7,15 @@ import {
     type ReconcileResult,
     reconcile,
 } from "./reconcile";
-import { workerAdapters } from "./registry";
+import { getWorkerAdapter, workerAdapters } from "./registry";
 
 const logger = createLogger("arbitrator/sender/orchestrator");
 
 /** Shape returned by `market.listTransferableCoins`. */
+export type StartResult = { ok: true } | { ok: false; reason: string };
+
+export type StopResult = { ok: true };
+
 export type TransferableCoinsResult = {
     exchanges: Array<{
         id: number;
@@ -70,22 +74,26 @@ export class Orchestrator {
         private readonly debounceMs = 300,
     ) {}
 
-    start(slug: string): { ok: true } | { ok: false; reason: string } {
-        if (!workerAdapters[slug]) {
+    start(slug: string): StartResult {
+        if (!getWorkerAdapter(slug)) {
             return { ok: false, reason: "exchange worker not implemented" };
         }
+
         if (this.started.has(slug)) return { ok: true };
 
         this.started.add(slug);
         this.schedule();
         this.notify();
+
         return { ok: true };
     }
 
-    stop(slug: string): { ok: true } {
+    stop(slug: string): StopResult {
         const had = this.started.delete(slug);
         this.schedule();
+
         if (had) this.notify();
+
         return { ok: true };
     }
 
@@ -122,6 +130,7 @@ export class Orchestrator {
      */
     subscribe(listener: (status: OrchestratorStatus) => void): () => void {
         this.listeners.add(listener);
+
         return () => {
             this.listeners.delete(listener);
         };
@@ -143,8 +152,10 @@ export class Orchestrator {
         this.notifyQueued = true;
         queueMicrotask(() => {
             this.notifyQueued = false;
+
             if (this.listeners.size === 0) return;
             const status = this.status();
+
             for (const listener of this.listeners) listener(status);
             this.scheduleExpiryPush(status);
         });
@@ -153,11 +164,14 @@ export class Orchestrator {
     private scheduleExpiryPush(status: OrchestratorStatus): void {
         if (this.expiryTimer) clearTimeout(this.expiryTimer);
         this.expiryTimer = undefined;
+
         if (Object.keys(status.failures).length === 0) return;
         this.expiryTimer = setTimeout(() => {
             this.expiryTimer = undefined;
+
             if (this.listeners.size === 0) return;
             const next = this.status();
+
             for (const listener of this.listeners) listener(next);
             this.scheduleExpiryPush(next);
         }, 16_000);
@@ -170,10 +184,10 @@ export class Orchestrator {
             // Eden rejects on transport/HTTP errors (the old safe client returned
             // an error tuple), so a lister outage must not become an unhandled
             // rejection that takes the sender down.
-            void this.runReconcile().catch((error: unknown) => {
+            void this.runReconcile().catch((cause: unknown) => {
                 logger.error(
                     `reconcile failed: ${
-                        error instanceof Error ? error.message : String(error)
+                        cause instanceof Error ? cause.message : String(cause)
                     }`,
                 );
             });
@@ -184,10 +198,12 @@ export class Orchestrator {
     async runReconcile(): Promise<void> {
         if (this.running) {
             this.pending = true;
+
             return;
         }
 
         this.running = true;
+
         try {
             do {
                 this.pending = false;
@@ -214,24 +230,32 @@ export class Orchestrator {
             // Nothing is arbitrageable: drop every persisted leg.
             await this.lister.syncOpportunities([]);
             this.notify();
+
             return;
         }
 
         const idBySlug = await this.lister.resolveExchangeIds(started);
+
         const exchangeIds = started
+            .values()
             .map((slug) => idBySlug.get(slug))
-            .filter((id): id is number => id !== undefined);
+            .filter((id): id is number => id !== undefined)
+            .toArray();
 
         const desired: DesiredSubscription[] = [];
+
         if (exchangeIds.length >= 2) {
             const data = await this.lister.listTransferableCoins({
                 exchangeIds,
             });
+
             const slugById = new Map(
                 data.exchanges.map((row) => [row.id, row.slug]),
             );
+
             for (const subscription of data.subscriptions) {
                 const slug = slugById.get(subscription.exchangeId);
+
                 if (slug) {
                     desired.push({
                         exchangeSlug: slug,
@@ -243,6 +267,7 @@ export class Orchestrator {
         }
 
         this.desiredByExchange.clear();
+
         for (const item of desired) {
             this.desiredByExchange.set(
                 item.exchangeSlug,
@@ -268,14 +293,17 @@ export class Orchestrator {
     private apply(result: ReconcileResult): void {
         if (result.commands.length > 0) {
             const counts = new Map<string, number>();
+
             for (const command of result.commands) {
                 const key = `${command.type} ${command.exchangeSlug}`;
                 counts.set(key, (counts.get(key) ?? 0) + 1);
             }
+
             logger.info(
                 `reconcile: ${[...counts].map(([key, n]) => `${key} x${n}`).join(", ")}`,
             );
         }
+
         this.pool.apply(result.commands);
     }
 }

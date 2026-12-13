@@ -17,26 +17,22 @@ const logger = createLogger("arbitrator/sender/orchestrator");
  * `onChanged` forwards every pool mutation to the orchestrator's subscribers.
  */
 export function createOrchestrator(lister: ListerClient): Orchestrator {
-    const holder: { current: Orchestrator | undefined } = {
-        current: undefined,
-    };
+    let current: Orchestrator | undefined;
 
     const pool = new WorkerPool(spawnThreadWorker, {
         // A dead thread can only be recovered by the parent, but never for an
         // exchange the user has since stopped.
-        shouldRespawn: (slug) => holder.current?.isStarted(slug) ?? false,
-        onChanged: () => holder.current?.handlePoolChanged(),
+        shouldRespawn: (slug) => current?.isStarted(slug) ?? false,
+        onChanged: () => current?.handlePoolChanged(),
         onWorkerEvent: (workerId, event) => {
-            if (typeof event !== "object" || event === null) return;
-            const record = event as Record<string, unknown>;
-            if (record.type === "error") {
-                logger.error(
-                    `[${workerId}] worker reported: ${String(record.message)}`,
-                );
+            if (event.type === "error") {
+                logger.error(`[${workerId}] worker reported: ${event.message}`);
+
                 return;
             }
-            if (record.type === "state") {
-                logger.info(`[${workerId}] state=${String(record.state)}`);
+
+            if (event.type === "state") {
+                logger.info(`[${workerId}] state=${event.state}`);
             }
         },
         onWorkerFailure: (workerId, exchangeSlug, code) => {
@@ -47,6 +43,7 @@ export function createOrchestrator(lister: ListerClient): Orchestrator {
     });
 
     const orchestrator = new Orchestrator(pool, createListerGateway(lister));
-    holder.current = orchestrator;
+    current = orchestrator;
+
     return orchestrator;
 }
