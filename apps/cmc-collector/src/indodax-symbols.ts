@@ -56,9 +56,10 @@ export function renderIndodaxSymbolsModule(
     generatedAt: Date = new Date(),
 ): string {
     const generatedOn = generatedAt.toISOString().slice(0, 10);
+
     const rows = [...table]
         .sort(([a], [b]) => a - b)
-        .map(([cmcId, pairId]) => `    ${cmcId}: ${JSON.stringify(pairId)},`)
+        .map(([cmcId, pairId]) => `    [${cmcId}, ${JSON.stringify(pairId)}],`)
         .join("\n");
 
     return `/**
@@ -79,11 +80,10 @@ export function renderIndodaxSymbolsModule(
  * is right whenever the unit matches \`traded_currency\`. The collector's
  * \`INDODAX_CMC_ID_ALIASES\` (3890 MATIC -> 28321 POL) is already applied.
  */
-export const INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID: Readonly<
-    Record<number, string>
-> = {
+export const INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID: ReadonlyMap<number, string> =
+    new Map([
 ${rows}
-};
+    ]);
 `;
 }
 

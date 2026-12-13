@@ -98,8 +98,13 @@ export const MOBEE_EXCHANGE_CMC_ID = 42070;
 export const PLUANG_CRYPTO_INFO_URL =
     "https://api-pluang.pluang.com/api/v4/asset/cryptocurrency/web/cryptoCurrencyInfo";
 
-/** Pluang's favicon (the only logo the site serves keylessly). */
-export const PLUANG_LOGO_URL = "https://pluang.com/favicon.ico";
+/**
+ * Pluang's app icon from its Google Play listing: the square "P" mark at
+ * 512x512 (`=s512`; Play serves no larger). The site itself only has a 16x16
+ * favicon, a 180x180 touch icon and a wide 269x80 wordmark.
+ */
+export const PLUANG_LOGO_URL =
+    "https://play-lh.googleusercontent.com/0l_mZqNNK73G6MJ7TsTwUlLYderIK5n4b1TFTrwT1HFsrEGEwehfn4hlA462eskgcV4EG6ury-LB-oovQX-p-gs=s512";
 
 /**
  * Synthetic lister `exchange.cmcId` for Pluang. It is not registered on CMC;
@@ -111,6 +116,7 @@ export const QuoteCurrency = {
     USDT: 825,
     IDR: 2794,
 } as const;
+
 export type QuoteCurrency = (typeof QuoteCurrency)[keyof typeof QuoteCurrency];
 
 /** Base currency classification used by the lister `exchange` table. */

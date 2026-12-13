@@ -159,6 +159,9 @@ async function fetchPluangJson<T>(url: string, label: string): Promise<T> {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
 
+    // SAFETY: the raw response types are all-optional and every field is read
+    // defensively; a body of another shape throws while it is normalized,
+    // which fails this scan before anything is imported.
     return (await response.json()) as T;
 }
 
@@ -174,6 +177,7 @@ export async function fetchPluangCoins(): Promise<PluangCoinRaw[]> {
     }
 
     const coins = body.data;
+
     if (!Array.isArray(coins)) {
         throw new Error("pluang crypto info: expected a data array");
     }
@@ -199,12 +203,15 @@ export function normalizePluangCoins(
 
     for (const item of raw) {
         const symbol = upper(item.symbol);
+
         if (!symbol) {
             skipped.push({ symbol: "?", reason: "missing ticker" });
             continue;
         }
+
         const quote = upper(item.currencyCode);
         const shortName = upper(item.shortName);
+
         if (quote !== "IDR" && !shortName.endsWith("-IDR")) {
             skipped.push({
                 symbol,
@@ -212,10 +219,12 @@ export function normalizePluangCoins(
             });
             continue;
         }
-        if (typeof item.id !== "number") {
+
+        if (!Number.isFinite(item.id)) {
             skipped.push({ symbol, reason: "missing Pluang crypto id" });
             continue;
         }
+
         if (coins.has(symbol)) {
             skipped.push({ symbol, reason: "duplicate ticker" });
             continue;
@@ -228,7 +237,7 @@ export function normalizePluangCoins(
             logo: item.icon?.trim() || "",
             pluangId: item.id,
             hasOrderBook: item.enableProMode === true,
-            ...(slug ? { cmcSlug: slug } : {}),
+            cmcSlug: slug || undefined,
         });
     }
 
@@ -351,6 +360,7 @@ export function buildPluangReport(
 
 export function renderPluangReport(report: PluangReport): string {
     const { totals } = report;
+
     const lines = [
         `pluang: ${totals.idrCoins} IDR markets ` +
             `(${totals.withOrderBook} with a live order book)`,
@@ -361,6 +371,7 @@ export function renderPluangReport(report: PluangReport): string {
     ];
 
     const fallbacks = report.resolved.filter((item) => item.source !== "cmc");
+
     if (fallbacks.length > 0) {
         lines.push(
             `  ticker-resolved: ${fallbacks
@@ -370,6 +381,7 @@ export function renderPluangReport(report: PluangReport): string {
     }
 
     const noBook = report.resolved.filter((item) => !item.hasOrderBook);
+
     if (noBook.length > 0) {
         lines.push(
             `  no order book: ${noBook.length} markets ` +
@@ -382,10 +394,12 @@ export function renderPluangReport(report: PluangReport): string {
 
     if (report.conflicts.length > 0) {
         lines.push("  conflicts (skipped, resolve manually):");
+
         for (const conflict of report.conflicts) {
             const candidates = conflict.candidates
                 .map((coin) => `${coin.cmcId} ${coin.name} (${coin.slug})`)
                 .join(" | ");
+
             lines.push(
                 `    ${conflict.symbol}: ${candidates || "id already taken"}`,
             );

@@ -104,7 +104,9 @@ describe("renderIndodaxSymbolsModule", () => {
         );
 
         expect(rendered).toContain("on 2026-11-03");
-        expect(rendered).toContain('    1: "btcidr",\n    7278: "lendidr",');
+        expect(rendered).toContain(
+            '    [1, "btcidr"],\n    [7278, "lendidr"],',
+        );
         expect(rendered).toContain(
             "export const INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID",
         );

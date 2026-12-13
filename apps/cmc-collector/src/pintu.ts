@@ -94,20 +94,23 @@ export type NormalizedPintuCoins = {
     skipped: PintuSkippedCoin[];
 };
 
+type PintuCoinFallback = { name: string; slug: string; logo: string };
+
 /**
  * Metadata for Pro-only symbols that neither the retail market list nor the
  * wallet catalogue carries. `MKR` still has a live Pro book (`MKR-IDR`) even
  * though it is hidden from the retail app.
  */
-export const PINTU_COIN_FALLBACKS: Readonly<
-    Record<string, { name: string; slug: string; logo: string }>
-> = {
-    MKR: {
-        name: "Maker",
-        slug: "maker",
-        logo: "https://assets.pintu.co.id/frontend/static/assets/images/logo/circle_MKR.svg",
-    },
-};
+export const PINTU_COIN_FALLBACKS: ReadonlyMap<string, PintuCoinFallback> =
+    new Map(
+        Object.entries({
+            MKR: {
+                name: "Maker",
+                slug: "maker",
+                logo: "https://assets.pintu.co.id/frontend/static/assets/images/logo/circle_MKR.svg",
+            },
+        } satisfies Record<string, PintuCoinFallback>),
+    );
 
 /**
  * Manual disambiguations for tickers shared by several lister coins. These are
@@ -209,6 +212,9 @@ async function fetchPintuJson<T>(url: string, label: string): Promise<T> {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
 
+    // SAFETY: the raw response types are all-optional and every field is read
+    // defensively; a body of another shape throws while it is normalized,
+    // which fails this scan before anything is imported.
     return (await response.json()) as T;
 }
 
@@ -226,6 +232,7 @@ export async function fetchPintuSymbols(): Promise<PintuSymbolReference[]> {
     }
 
     const symbols = body.data?.symbols;
+
     if (!Array.isArray(symbols)) {
         throw new Error("pintu symbols: expected data.symbols array");
     }
@@ -241,6 +248,7 @@ export async function fetchPintuMarkets(): Promise<PintuMarket[]> {
     );
 
     const markets = body.data?.markets;
+
     if (!Array.isArray(markets)) {
         throw new Error("pintu markets: expected data.markets array");
     }
@@ -262,6 +270,7 @@ export async function fetchPintuCurrencies(): Promise<PintuCurrency[]> {
     }
 
     const currencies = body.payload;
+
     if (!Array.isArray(currencies)) {
         throw new Error("pintu currencies: expected payload array");
     }
@@ -277,6 +286,7 @@ export async function fetchPintuCurrencies(): Promise<PintuCurrency[]> {
  */
 export async function fetchPintuCoins(): Promise<NormalizedPintuCoins> {
     const symbols = await fetchPintuSymbols();
+
     const [markets, currencies] = await Promise.allSettled([
         fetchPintuMarkets(),
         fetchPintuCurrencies(),
@@ -287,6 +297,7 @@ export async function fetchPintuCoins(): Promise<NormalizedPintuCoins> {
             `pintu market metadata unavailable: ${describeError(markets.reason)}`,
         );
     }
+
     if (currencies.status === "rejected") {
         console.warn(
             `pintu currency metadata unavailable: ${describeError(currencies.reason)}`,
@@ -300,8 +311,8 @@ export async function fetchPintuCoins(): Promise<NormalizedPintuCoins> {
     );
 }
 
-function describeError(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
+function describeError(cause: unknown): string {
+    return cause instanceof Error ? cause.message : String(cause);
 }
 
 function upper(value: string | undefined): string {
@@ -310,11 +321,13 @@ function upper(value: string | undefined): string {
 
 function marketSlug(market: PintuMarket | undefined): string | undefined {
     const url = market?.market_detail_url?.trim();
+
     if (!url) return undefined;
 
     try {
         const path = new URL(url).pathname.replace(/\/+$/, "");
         const slug = path.split("/").pop()?.trim();
+
         return slug ? slug.toLowerCase() : undefined;
     } catch {
         return undefined;
@@ -323,6 +336,7 @@ function marketSlug(market: PintuMarket | undefined): string | undefined {
 
 function isTradeEnabled(market: PintuMarket | undefined): boolean {
     if (!market) return true;
+
     return (
         market.is_trading_enabled !== false &&
         market.is_market_visible !== false &&
@@ -344,11 +358,14 @@ export function normalizePintuCoins(
 ): NormalizedPintuCoins {
     const marketByGroup = new Map<string, PintuMarket>();
     const marketBySymbol = new Map<string, PintuMarket>();
+
     for (const market of markets) {
         const group = upper(market.currency_group);
         const ticker = upper(market.currency_symbol);
+
         if (group && !marketByGroup.has(group))
             marketByGroup.set(group, market);
+
         if (ticker && !marketBySymbol.has(ticker)) {
             marketBySymbol.set(ticker, market);
         }
@@ -356,12 +373,15 @@ export function normalizePintuCoins(
 
     const currencyByGroup = new Map<string, PintuCurrency>();
     const currencyBySymbol = new Map<string, PintuCurrency>();
+
     for (const currency of currencies) {
         const group = upper(currency.currencyGroup);
         const ticker = upper(currency.currencySymbol);
+
         if (group && !currencyByGroup.has(group)) {
             currencyByGroup.set(group, currency);
         }
+
         if (ticker && !currencyBySymbol.has(ticker)) {
             currencyBySymbol.set(ticker, currency);
         }
@@ -381,23 +401,28 @@ export function normalizePintuCoins(
             });
             continue;
         }
+
         if (!symbol) {
             skipped.push({ symbol: "?", reason: "missing base asset" });
             continue;
         }
+
         if (reference.is_tokenized) {
             skipped.push({ symbol, reason: "tokenized stock" });
             continue;
         }
+
         if (coins.has(symbol)) {
             skipped.push({ symbol, reason: "duplicate base asset" });
             continue;
         }
 
         const market = marketByGroup.get(symbol) ?? marketBySymbol.get(symbol);
+
         const currency =
             currencyByGroup.get(symbol) ?? currencyBySymbol.get(symbol);
-        const fallback = PINTU_COIN_FALLBACKS[symbol];
+
+        const fallback = PINTU_COIN_FALLBACKS.get(symbol);
 
         coins.set(symbol, {
             symbol,
@@ -441,8 +466,10 @@ export function resolvePintuCoins(
     aliases: ReadonlyMap<string, number> = PINTU_SYMBOL_ALIASES,
 ): PintuResolution {
     const bySymbol = new Map<string, PintuDbCoin[]>();
+
     for (const coin of dbCoins) {
         const symbol = upper(coin.symbol);
+
         if (!symbol) continue;
         const bucket = bySymbol.get(symbol) ?? [];
         bucket.push(coin);
@@ -450,9 +477,11 @@ export function resolvePintuCoins(
     }
 
     const byCmcId = new Map(dbCoins.map((coin) => [coin.cmcId, coin]));
+
     const normalizedAliases = new Map(
         [...aliases].map(([symbol, cmcId]) => [upper(symbol), cmcId]),
     );
+
     const used = new Set(dbCoins.map((coin) => coin.cmcId));
     const seen = new Set<number>();
     const resolved: PintuResolvedCoin[] = [];
@@ -496,16 +525,18 @@ export function resolvePintuCoins(
             });
             continue;
         }
+
         seen.add(cmcId);
 
         const entry: PintuResolvedCoin = {
             coin: { ...coin, symbol },
             cmcId,
             source,
-            ...(byCmcId.has(cmcId) ? { dbCoin: byCmcId.get(cmcId)! } : {}),
+            dbCoin: byCmcId.get(cmcId),
         };
 
         resolved.push(entry);
+
         if (source === "synthetic") synthetic.push(entry);
     }
 
@@ -572,6 +603,7 @@ export function buildPintuReport(
     const fromDb = resolution.resolved.filter(
         (item) => item.source === "db",
     ).length;
+
     const fromAlias = resolution.resolved.filter(
         (item) => item.source === "alias",
     ).length;
@@ -628,6 +660,7 @@ export function renderPintuReport(report: PintuReport): string {
                         item.candidates.length > 1
                             ? ` (${item.candidates.length} candidates)`
                             : "";
+
                     return `${item.symbol}->${item.cmcId}${suffix}`;
                 })
                 .join(", ")}`,
@@ -644,10 +677,12 @@ export function renderPintuReport(report: PintuReport): string {
 
     if (report.conflicts.length > 0) {
         lines.push("  conflicts (skipped, resolve manually):");
+
         for (const conflict of report.conflicts) {
             const candidates = conflict.candidates
                 .map((coin) => `${coin.cmcId} ${coin.name} (${coin.slug})`)
                 .join(" | ");
+
             lines.push(`    ${conflict.symbol}: ${candidates}`);
         }
     }

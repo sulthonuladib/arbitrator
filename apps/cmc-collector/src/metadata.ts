@@ -29,11 +29,19 @@ async function fetchCoinMapEntries(): Promise<CoinMapEntry[]> {
     url.searchParams.set("listing_status", COIN_MAP_LISTING_STATUS);
 
     const response = await fetch(url);
+
     if (!response.ok) {
         throw new Error(`coin map failed: HTTP ${response.status}`);
     }
 
+    // SAFETY: the raw response types are all-optional and every field is read
+
+    // defensively; a body of another shape throws while it is normalized,
+
+    // which fails this scan before anything is imported.
+
     const body = (await response.json()) as CoinMapResponse;
+
     if (body.status?.error_code && body.status.error_code !== "0") {
         throw new Error(
             `coin map error: ${body.status.error_message ?? body.status.error_code}`,
@@ -54,9 +62,11 @@ async function fetchCoinMapEntries(): Promise<CoinMapEntry[]> {
  */
 export async function fetchCoinMapBySlug(): Promise<Map<string, CoinMapEntry>> {
     const result = new Map<string, CoinMapEntry>();
+
     for (const coin of await fetchCoinMapEntries()) {
         result.set(coin.slug.toLowerCase(), coin);
     }
+
     return result;
 }
 
@@ -70,8 +80,10 @@ export async function fetchCoinMap(
     ids: ReadonlySet<number>,
 ): Promise<Map<number, CoinMapEntry>> {
     const result = new Map<number, CoinMapEntry>();
+
     for (const coin of await fetchCoinMapEntries()) {
         if (ids.has(coin.id)) result.set(coin.id, coin);
     }
+
     return result;
 }

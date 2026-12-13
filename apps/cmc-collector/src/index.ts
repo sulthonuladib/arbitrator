@@ -28,8 +28,10 @@ type CliOptions = {
 function parseArgs(argv: string[]): CliOptions {
     const wantsHelp = argv.includes("--help") || argv.includes("-h");
     const wantsAll = argv.includes("--all");
+
     const wantsIndodax =
         argv.includes("--indodax") || argv.includes("--indodax-scan");
+
     const wantsSymbols = argv.includes("--indodax-symbols");
     const wantsPintu = argv.includes("--pintu");
     const wantsMobee = argv.includes("--mobee");
@@ -38,6 +40,7 @@ function parseArgs(argv: string[]): CliOptions {
     const wantsImport = argv.includes("--import") || wantsAll;
 
     let mode: Mode = "scrape";
+
     if (wantsPluang) mode = "pluang";
     else if (wantsMobee) mode = "mobee";
     else if (wantsPintu) mode = "pintu";
@@ -47,16 +50,20 @@ function parseArgs(argv: string[]): CliOptions {
     else if (wantsImport) mode = "import";
 
     let dataDir = defaultDataDir();
+
     const dataDirIndex = argv.findIndex(
         (arg) => arg === "--data-dir" || arg === "--dataDir",
     );
+
     if (dataDirIndex !== -1) {
         const value = argv[dataDirIndex + 1];
+
         if (value && !value.startsWith("-")) dataDir = value;
     }
 
     const outIndex = argv.findIndex((arg) => arg === "--out");
     const outValue = outIndex === -1 ? undefined : argv[outIndex + 1];
+
     const outPath =
         outValue && !outValue.startsWith("-") ? outValue : undefined;
 
@@ -79,6 +86,7 @@ function parseArgs(argv: string[]): CliOptions {
         "--help",
         "-h",
     ]);
+
     for (const arg of argv) {
         if (
             arg.startsWith("-") &&
@@ -221,6 +229,7 @@ async function runIndodaxScan(options: {
     await pingLister();
     console.log("scanning indodax...");
     const snapshot = await scrape([INDODAX_TARGET]);
+
     const summary = await importSnapshot(snapshot, {
         pruneOrphanCoins: true,
         dryRun: options.dryRun,
@@ -293,6 +302,7 @@ async function runIndodaxSymbols(options: {
         regenerateIndodaxSymbols,
         renderIndodaxSymbolsModule,
     } = await import("./indodax-symbols");
+
     const { fetchIndodaxPairs } = await import("./indodax");
 
     console.log("fetching indodax pairs...");
@@ -301,6 +311,7 @@ async function runIndodaxSymbols(options: {
     if (options.dryRun) {
         const table = buildIndodaxSubscriptionTable(pairs);
         process.stdout.write(renderIndodaxSymbolsModule(table));
+
         return;
     }
 
@@ -324,12 +335,15 @@ function printSummary(summary: ImportSummary, label: string): void {
     );
     console.log(
         `${prefix}markets:          +${summary.markets.created} ~${summary.markets.updated} ` +
-            `delisted:${summary.markets.delisted}`,
+            `delisted:${summary.markets.delisted} ` +
+            `retired:${summary.markets.retired} ` +
+            `kept-disabled:${summary.markets.keptDisabled}`,
     );
     console.log(
         `${prefix}chain links:      +${summary.chainLinks.created} ` +
             `updated:${summary.chainLinks.updated}`,
     );
+
     if (summary.warnings.length > 0) {
         console.log(`${prefix}warnings: ${summary.warnings.length}`);
     }
@@ -340,6 +354,7 @@ async function main(): Promise<void> {
 
     if (options.help) {
         printHelp();
+
         return;
     }
 
@@ -398,7 +413,7 @@ async function main(): Promise<void> {
 
 main()
     .then(() => process.exit(0))
-    .catch((error: unknown) => {
-        console.error(`cmc-collector failed: ${formatError(error)}`);
+    .catch((cause: unknown) => {
+        console.error(`cmc-collector failed: ${formatError(cause)}`);
         process.exit(1);
     });

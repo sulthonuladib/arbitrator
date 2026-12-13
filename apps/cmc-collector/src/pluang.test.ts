@@ -136,6 +136,7 @@ describe("pluang normalize", () => {
 describe("pluang resolve", () => {
     const { coins } = normalizePluangCoins(RAW);
     const resolution = resolvePluangCoins(coins, COIN_MAP, DB);
+
     const bySymbol = new Map(
         resolution.resolved.map((item) => [item.coin.symbol, item]),
     );

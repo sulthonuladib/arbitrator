@@ -51,11 +51,14 @@ export async function runPluangScan(
         fetchPluangCoins(),
         fetchCoinMapBySlug(),
     ]);
+
     const normalized = normalizePluangCoins(rawCoins);
+
     const dbCoins = must(
         "list cryptocurrencies",
         await lister.cryptocurrency.get({ query: { limit: -1 } }),
     ).data;
+
     const resolution = resolvePluangCoins(normalized.coins, coinMap, dbCoins);
     const report = buildPluangReport(normalized, resolution);
 
@@ -84,5 +87,6 @@ async function writePluangReport(
     await mkdir(dataDir, { recursive: true });
     const filePath = join(dataDir, "pluang-symbols.json");
     await Bun.write(filePath, `${JSON.stringify(report, null, 2)}\n`);
+
     return filePath;
 }

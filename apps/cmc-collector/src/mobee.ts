@@ -158,9 +158,14 @@ async function fetchMobeeJson<T>(url: string, label: string): Promise<T> {
     const response = await fetch(url, {
         headers: { accept: "application/json" },
     });
+
     if (!response.ok) {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
+
+    // SAFETY: the raw response types are all-optional and every field is read
+    // defensively; a body of another shape throws while it is normalized,
+    // which fails this scan before anything is imported.
     return (await response.json()) as T;
 }
 
@@ -170,10 +175,13 @@ export async function fetchMobeeSummary(): Promise<MobeeSummaryCoin[]> {
         MOBEE_MARKET_SUMMARY_URL,
         "mobee market summary",
     );
+
     const all = body.data?.find((tag) => tag.tag_name === "All")?.coins;
+
     if (!Array.isArray(all)) {
         throw new Error("mobee market summary: expected an `All` tag");
     }
+
     return all;
 }
 
@@ -185,9 +193,11 @@ export async function fetchMobeeCoinStats(): Promise<
         MOBEE_COIN_STATS_URL,
         "mobee coin stats",
     );
-    if (typeof body.data !== "object" || body.data === null) {
+
+    if (!(body.data instanceof Object)) {
         throw new Error("mobee coin stats: expected a data object");
     }
+
     return body.data;
 }
 
@@ -204,13 +214,16 @@ export function normalizeMobeeCoins(
 
     for (const item of summary) {
         const symbol = upper(item.exchange_ticker);
+
         if (!symbol) {
             skipped.push({ symbol: "?", reason: "missing ticker" });
             continue;
         }
+
         const quotes = (item.market_summary ?? []).map((pair) =>
             upper(pair.pair_ticker),
         );
+
         if (!quotes.includes("IDR")) {
             skipped.push({
                 symbol,
@@ -218,6 +231,7 @@ export function normalizeMobeeCoins(
             });
             continue;
         }
+
         if (coins.has(symbol)) {
             skipped.push({ symbol, reason: "duplicate ticker" });
             continue;
@@ -232,9 +246,7 @@ export function normalizeMobeeCoins(
             name: item.coin_name?.trim() || stat?.coin_name?.trim() || symbol,
             logo: stat?.image?.trim() || "",
             dataSource,
-            ...(dataSource === "CoinMarketCap" && slug
-                ? { cmcSlug: slug }
-                : {}),
+            cmcSlug: dataSource === "CoinMarketCap" && slug ? slug : undefined,
         });
     }
 
@@ -362,6 +374,7 @@ export function buildMobeeReport(
 
 export function renderMobeeReport(report: MobeeReport): string {
     const { totals } = report;
+
     const lines = [
         `mobee: ${totals.idrCoins} IDR coins`,
         `  resolved: ${totals.resolved} (cmc slug ${totals.fromCmc}, ` +
@@ -371,6 +384,7 @@ export function renderMobeeReport(report: MobeeReport): string {
     ];
 
     const fallbacks = report.resolved.filter((item) => item.source !== "cmc");
+
     if (fallbacks.length > 0) {
         lines.push(
             `  ticker-resolved: ${fallbacks
@@ -381,10 +395,12 @@ export function renderMobeeReport(report: MobeeReport): string {
 
     if (report.conflicts.length > 0) {
         lines.push("  conflicts (skipped, resolve manually):");
+
         for (const conflict of report.conflicts) {
             const candidates = conflict.candidates
                 .map((coin) => `${coin.cmcId} ${coin.name} (${coin.slug})`)
                 .join(" | ");
+
             lines.push(
                 `    ${conflict.symbol}: ${candidates || "id already taken"}`,
             );

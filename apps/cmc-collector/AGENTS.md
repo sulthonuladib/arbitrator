@@ -31,20 +31,26 @@ Import options: `--prune` (Pintu/Mobee/Pluang only: delist absent markets),
   `src/import.ts`.
 - **Existing listings are the user's.** The import diff (`diffMarkets` in
   `src/import.ts`, tested in `src/import.test.ts`) only creates markets lister
-  lacks and only delists markets the exchange dropped. A market that already
-  exists only gets `tradeEnabled` synced (suspended/resumed); its chain links
-  and `exchangeSymbol` are never reset, so replacing `UNMPD` with real chains
-  survives every import. A scraped ticker that differs from the stored one is
-  only a warning.
+  lacks. On a market that already exists the exchange can only **disable**
+  trading (a suspension): an import **never re-enables** a disabled market,
+  because it may have been disabled by hand (it is counted as `kept-disabled`
+  in the summary; re-enable it yourself). Its chain links and `exchangeSymbol`
+  are never reset, so replacing `UNMPD` with real chains survives every
+  import. A scraped ticker that differs from the stored one is only a warning.
 - Only a **new listing** is linked to the placeholder `UNMPD` chain (unless
   `--no-unmapped-chain`, `src/config.ts`). An existing market with no link is
   left without one. The link is posted right after its market is created,
   never in a later pass: an import that died between the two left markets
   that every later run treats as existing, so they never got `UNMPD`.
-- A listing missing from the scrape is **delisted**: the market is deleted,
-  cascading its chain links. This applies only to exchanges present in the
-  snapshot; a venue whose scrape came back empty is skipped entirely. Pintu
-  and Mobee opt out unless `--prune`.
+- A listing missing from the scrape is **delisted** (the market is deleted,
+  cascading its chain links) **only while it has no real chain**. A market
+  mapped to any chain other than `UNMPD` is **retired** instead: kept, with
+  trading disabled (`retired` in the summary). Deleting it would lose the
+  mapping, and a relist would come back as a new market on `UNMPD`; kept, a
+  relist matches it again (still disabled until you re-enable it). This
+  applies only to exchanges present in the snapshot; a venue whose scrape
+  came back empty is skipped entirely. Pintu, Mobee and Pluang opt out of
+  delisting unless `--prune`.
 - Scrape targets are configured in `src/config.ts` `EXCHANGE_TARGETS` — edit
   there, not inline. Each target has a `source`: `cmc` or `indodax`. Pintu,
   Mobee and Pluang are deliberately not in that list because they have no CMC

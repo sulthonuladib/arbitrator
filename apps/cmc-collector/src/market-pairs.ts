@@ -81,13 +81,21 @@ export async function fetchMarketPairs(
         url.searchParams.set("limit", String(MARKET_PAIRS_PAGE_SIZE));
 
         const response = await fetch(url);
+
         if (!response.ok) {
             throw new Error(
                 `market pairs failed for ${slug}: HTTP ${response.status}`,
             );
         }
 
+        // SAFETY: the raw response types are all-optional and every field is read
+
+        // defensively; a body of another shape throws while it is normalized,
+
+        // which fails this scan before anything is imported.
+
         const body = (await response.json()) as DataApiResponse;
+
         if (body.status?.error_code && body.status.error_code !== "0") {
             throw new Error(
                 `market pairs error for ${slug}: ${body.status.error_message ?? body.status.error_code}`,
@@ -100,8 +108,10 @@ export async function fetchMarketPairs(
         exchangeSlug ??= result.slug;
 
         const page = result.marketPairs ?? [];
+
         for (const pair of page) {
             if (pair.category !== "spot") continue;
+
             if (pair.quoteCurrencyId !== quoteCurrencyId) continue;
 
             pairs.push({

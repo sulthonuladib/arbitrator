@@ -47,6 +47,7 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
 
     for (const target of targets) {
         console.log(`scraping ${target.slug}...`);
+
         const result =
             target.source === "indodax"
                 ? await scrapeIndodax(target)
@@ -61,6 +62,7 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
 
         for (const market of result.markets) {
             const key = `${market.exchangeCmcId}:${market.cryptocurrencyCmcId}`;
+
             if (!markets.has(key)) markets.set(key, market);
         }
 
@@ -77,6 +79,7 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
     const coinMap = await fetchCoinMap(new Set(sortedCoinIds));
 
     const cryptocurrencies: CryptocurrencySnapshot[] = [];
+
     for (const id of sortedCoinIds) {
         const meta = coinMap.get(id);
         const fallback = fallbacks.get(id);
@@ -111,7 +114,9 @@ function snapshotSource(targets: ExchangeTarget[]): Snapshot["source"] {
     const indodax = targets.some((target) => target.source === "indodax");
 
     if (cmc && indodax) return "coinmarketcap-public+indodax-public";
+
     if (indodax) return "indodax-public";
+
     return "coinmarketcap-public";
 }
 
@@ -126,6 +131,7 @@ async function scrapeCmc(
             `  ${page.exchangeName}: no ${target.baseCurrency} spot pairs ` +
                 "returned; skipping (existing lister rows stay untouched)",
         );
+
         return undefined;
     }
 
@@ -185,6 +191,7 @@ async function scrapeIndodax(
             "  Indodax: no IDR pairs returned; skipping " +
                 "(existing lister rows stay untouched)",
         );
+
         return undefined;
     }
 

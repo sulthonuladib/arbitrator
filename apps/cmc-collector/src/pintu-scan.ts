@@ -46,10 +46,12 @@ export async function runPintuScan(
     console.log("scanning pintu...");
 
     const normalized = await fetchPintuCoins();
+
     const dbCoins = must(
         "list cryptocurrencies",
         await lister.cryptocurrency.get({ query: { limit: -1 } }),
     ).data;
+
     const resolution = resolvePintuCoins(normalized.coins, dbCoins);
     const report = buildPintuReport(normalized, resolution);
 

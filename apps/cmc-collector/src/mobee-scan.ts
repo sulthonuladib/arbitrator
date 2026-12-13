@@ -52,11 +52,14 @@ export async function runMobeeScan(
         fetchMobeeCoinStats(),
         fetchCoinMapBySlug(),
     ]);
+
     const normalized = normalizeMobeeCoins(summaryCoins, stats);
+
     const dbCoins = must(
         "list cryptocurrencies",
         await lister.cryptocurrency.get({ query: { limit: -1 } }),
     ).data;
+
     const resolution = resolveMobeeCoins(normalized.coins, coinMap, dbCoins);
     const report = buildMobeeReport(normalized, resolution);
 
@@ -85,5 +88,6 @@ async function writeMobeeReport(
     await mkdir(dataDir, { recursive: true });
     const filePath = join(dataDir, "mobee-symbols.json");
     await Bun.write(filePath, `${JSON.stringify(report, null, 2)}\n`);
+
     return filePath;
 }

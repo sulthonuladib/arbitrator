@@ -6,6 +6,7 @@
  */
 
 const COIN_LOGO_BASE = "https://s2.coinmarketcap.com/static/img/coins/64x64";
+
 const EXCHANGE_LOGO_BASE =
     "https://s2.coinmarketcap.com/static/img/exchanges/64x64";
 
@@ -18,14 +19,14 @@ export function exchangeLogoUrl(cmcId: number): string {
 }
 
 /** Best-effort, log-friendly rendering of an error value. */
-export function formatError(error: unknown): string {
-    if (error instanceof Error) {
-        return error.message;
+export function formatError(cause: unknown): string {
+    if (cause instanceof Error) {
+        return cause.message;
     }
 
     try {
-        return JSON.stringify(error);
+        return JSON.stringify(cause);
     } catch {
-        return String(error);
+        return String(cause);
     }
 }

@@ -19,6 +19,12 @@ import { INDODAX_PAIRS_URL } from "./config";
  */
 
 /** The subset of Indodax's pair payload this collector consumes. */
+/** Indodax serializes its flags as booleans, `0`/`1` or `"0"`/`"1"`. */
+type IndodaxFlag = boolean | number | string | null;
+
+const isNumber = (value: number | null | undefined): value is number =>
+    typeof value === "number";
+
 export type IndodaxPair = {
     id: string;
     symbol: string;
@@ -34,9 +40,9 @@ export type IndodaxPair = {
     url_logo?: string;
     url_logo_png?: string;
     coingecko_id?: string;
-    is_maintenance?: unknown;
-    is_market_suspended?: unknown;
-    disable_deposit?: unknown;
+    is_maintenance?: IndodaxFlag;
+    is_market_suspended?: IndodaxFlag;
+    disable_deposit?: IndodaxFlag;
     cmc_id?: number | null;
 };
 
@@ -121,10 +127,13 @@ export async function fetchIndodaxPairs(): Promise<IndodaxPair[]> {
     }
 
     const body: unknown = await response.json();
+
     if (!Array.isArray(body)) {
         throw new Error("indodax pairs: expected a JSON array");
     }
 
+    // SAFETY: `IndodaxPair` is all-optional and `normalizeIndodaxPairs` checks
+    // every field it relies on (an unusable `cmc_id` skips the pair).
     return body as IndodaxPair[];
 }
 
@@ -146,8 +155,9 @@ export function normalizeIndodaxPairs(
         if ((pair.base_currency ?? "").toLowerCase() !== "idr") continue;
 
         const rawCmcId = pair.cmc_id;
+
         if (
-            typeof rawCmcId !== "number" ||
+            !isNumber(rawCmcId) ||
             !Number.isFinite(rawCmcId) ||
             rawCmcId <= 0
         ) {
@@ -156,6 +166,7 @@ export function normalizeIndodaxPairs(
         }
 
         const cmcId = canonicalIndodaxCmcId(rawCmcId);
+
         if (coins.has(cmcId)) {
             skipped.push({
                 id: pair.id,
@@ -165,8 +176,10 @@ export function normalizeIndodaxPairs(
         }
 
         const traded = pair.traded_currency?.trim();
+
         const unit =
             pair.traded_currency_unit?.trim() || traded || pair.symbol?.trim();
+
         const pairId = indodaxSubscriptionPairId(pair);
 
         if (!traded || !unit || !pairId) {
@@ -191,6 +204,6 @@ export function normalizeIndodaxPairs(
 }
 
 /** Indodax serializes booleans as `0`/`1`; accept both shapes. */
-function isFlagSet(value: unknown): boolean {
+function isFlagSet(value: IndodaxFlag | undefined): boolean {
     return value === true || value === 1 || value === "1";
 }

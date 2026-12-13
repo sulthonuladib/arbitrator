@@ -102,16 +102,21 @@ export function resolveCoins<
     const distinct = input.distinct ?? new Set<string>();
 
     const bySymbol = new Map<string, D[]>();
+
     for (const coin of input.dbCoins) {
         const symbol = upper(coin.symbol);
+
         if (!symbol) continue;
         const bucket = bySymbol.get(symbol) ?? [];
         bucket.push(coin);
         bySymbol.set(symbol, bucket);
     }
+
     const byCmcId = new Map(input.dbCoins.map((coin) => [coin.cmcId, coin]));
     const used = new Set(input.dbCoins.map((coin) => coin.cmcId));
+
     for (const coin of input.coinMapBySlug.values()) used.add(coin.id);
+
     const normalizedAliases = new Map(
         [...aliases].map(([symbol, cmcId]) => [upper(symbol), cmcId]),
     );
@@ -128,10 +133,13 @@ export function resolveCoins<
 
     for (const coin of ordered) {
         const symbol = upper(coin.symbol);
+
         const cmc = coin.cmcSlug
             ? input.coinMapBySlug.get(coin.cmcSlug.trim().toLowerCase())
             : undefined;
+
         const alias = normalizedAliases.get(symbol);
+
         // A known-different coin never borrows the lister coin's identity.
         const candidates = distinct.has(symbol)
             ? []
@@ -163,6 +171,7 @@ export function resolveCoins<
             conflicts.push({ symbol, candidates: existing ? [existing] : [] });
             continue;
         }
+
         seen.add(cmcId);
 
         const dbCoin = byCmcId.get(cmcId);
@@ -170,12 +179,13 @@ export function resolveCoins<
             coin: { ...coin, symbol },
             cmcId,
             source,
-            ...(dbCoin ? { dbCoin } : {}),
-            ...(cmc ? { cmc } : {}),
+            dbCoin,
+            cmc: cmc || undefined,
         });
     }
 
     resolved.sort((a, b) => a.coin.symbol.localeCompare(b.coin.symbol));
+
     return { resolved, conflicts };
 }
 

@@ -284,6 +284,7 @@ describe("resolvePintuCoins", () => {
                 slug: "doge-gov",
             }),
         ];
+
         const resolution = resolvePintuCoins(
             [pintuCoin({ symbol: "DOGE", name: "Dogecoin" })],
             candidates,
@@ -321,6 +322,7 @@ describe("resolvePintuCoins", () => {
             [dbCoin()],
             new Map(),
         );
+
         expect(again.resolved[0]?.cmcId).toBe(entry.cmcId);
     });
 
@@ -419,6 +421,7 @@ describe("buildPintuReport", () => {
             ],
             skipped: [{ symbol: "TSLAX", reason: "tokenized stock" }],
         };
+
         const resolution: PintuResolution = {
             resolved: [
                 {

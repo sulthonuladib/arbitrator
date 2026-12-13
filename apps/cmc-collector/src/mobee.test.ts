@@ -7,7 +7,6 @@ import {
     buildMobeeSnapshot,
     normalizeMobeeCoins,
     resolveMobeeCoins,
-    type MobeeCoinStats,
     type MobeeDbCoin,
     type MobeeSummaryCoin,
 } from "./mobee";
@@ -41,7 +40,7 @@ const SUMMARY: MobeeSummaryCoin[] = [
     },
 ];
 
-const STATS: Record<string, MobeeCoinStats> = {
+const STATS = {
     btc: {
         exchange_ticker: "BTC",
         data_source: "CoinMarketCap",
@@ -117,6 +116,7 @@ describe("mobee normalize", () => {
 
 describe("mobee resolve", () => {
     const { coins } = normalizeMobeeCoins(SUMMARY, STATS);
+
     const resolution = resolveMobeeCoins(
         coins,
         COIN_MAP,
@@ -125,6 +125,7 @@ describe("mobee resolve", () => {
         new Map(),
         new Set(),
     );
+
     const bySymbol = new Map(
         resolution.resolved.map((item) => [item.coin.symbol, item]),
     );
@@ -158,6 +159,7 @@ describe("mobee resolve", () => {
             DB,
             new Map([["MGO", 501]]),
         );
+
         expect(
             aliased.resolved.find((item) => item.coin.symbol === "MGO"),
         ).toMatchObject({ cmcId: 501, source: "alias" });
@@ -173,6 +175,7 @@ describe("mobee resolve", () => {
                 slug: "mango-network",
             },
         ];
+
         const shared = resolveMobeeCoins(
             coins,
             COIN_MAP,
@@ -180,6 +183,7 @@ describe("mobee resolve", () => {
             new Map(),
             new Set(),
         );
+
         expect(
             shared.resolved.find((item) => item.coin.symbol === "MGO"),
         ).toMatchObject({ cmcId: 36935, source: "db" });
@@ -191,9 +195,11 @@ describe("mobee resolve", () => {
             new Map(),
             new Set(["MGO"]),
         );
+
         const mgo = distinct.resolved.find(
             (item) => item.coin.symbol === "MGO",
         );
+
         expect(mgo?.source).toBe("synthetic");
         expect(mgo?.cmcId).not.toBe(36935);
         expect(mgo?.dbCoin).toBeUndefined();
@@ -220,6 +226,7 @@ describe("mobee resolve", () => {
             COIN_MAP,
             DB,
         );
+
         expect(twin.resolved.map((item) => item.coin.symbol)).toEqual(["BTC"]);
         expect(twin.conflicts.map((item) => item.symbol)).toEqual(["XBT"]);
     });
@@ -277,6 +284,7 @@ describe("mobee resolve", () => {
             resolution,
             new Date("2026-12-01T00:00:00Z"),
         );
+
         expect(report.totals).toEqual({
             idrCoins: 4,
             resolved: 3,
