@@ -14,6 +14,7 @@ export const workerCommandSchema = t.Union([
     }),
     t.Object({ type: t.Literal("shutdown") }),
 ]);
+
 export type WorkerCommand = Static<typeof workerCommandSchema>;
 
 /** Worker -> parent messages (state/acks/errors; never orderbook data). */
@@ -38,4 +39,5 @@ export const workerEventSchema = t.Union([
         cmcIds: t.Optional(t.Array(t.Number())),
     }),
 ]);
+
 export type WorkerEvent = Static<typeof workerEventSchema>;

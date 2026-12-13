@@ -107,8 +107,10 @@ export const chainLinkRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const result = await ChainLink.getById(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return chainLinkNotFound;
             }
 
@@ -129,6 +131,7 @@ export const chainLinkRoutes = new Elysia({
         async ({ body, events, set }) => {
             if (await ChainLink.exists(body)) {
                 set.status = 409;
+
                 return {
                     message:
                         "exchange-cryptocurrency-chain assignment already exists",
@@ -136,8 +139,10 @@ export const chainLinkRoutes = new Elysia({
             }
 
             const result = await ChainLink.add(body);
+
             if (!result) {
                 set.status = 500;
+
                 return {
                     message:
                         "something wrong when adding exchange-cryptocurrency-chain",
@@ -168,14 +173,18 @@ export const chainLinkRoutes = new Elysia({
         },
         async ({ params, body, events, set }) => {
             const target = await ChainLink.getById(params.id);
+
             if (!target) {
                 set.status = 404;
+
                 return chainLinkNotFound;
             }
 
             const result = await ChainLink.update(params.id, body);
+
             if (!result) {
                 set.status = 500;
+
                 return {
                     message:
                         "something wrong when updating exchange-cryptocurrency-chain",
@@ -201,8 +210,10 @@ export const chainLinkRoutes = new Elysia({
         },
         async ({ params, events, set }) => {
             const result = await ChainLink.remove(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return chainLinkNotFound;
             }
 

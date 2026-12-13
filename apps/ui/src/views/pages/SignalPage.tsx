@@ -60,9 +60,11 @@ export function isSignalRoute(value: string): value is SignalRoute {
  */
 export function parseRoutes(values: string[]): SignalRoute[] {
     const selected = new Set(values.filter(isSignalRoute));
-    return SIGNAL_ROUTES.map((route) => route.key).filter((key) =>
-        selected.has(key),
-    );
+
+    return SIGNAL_ROUTES.values()
+        .map((route) => route.key)
+        .filter((key) => selected.has(key))
+        .toArray();
 }
 
 /**
@@ -353,12 +355,13 @@ export const SignalPage = ({
     exchanges: ExchangeSelect[];
 }) => {
     const params = new URLSearchParams({ orderBy: query.orderBy });
+
     // All four routes is the same channel as no filter: keep the URL canonical.
     if (query.routes.length !== SIGNAL_ROUTES.length) {
         for (const route of query.routes) params.append("route", route);
     }
 
-    const wsAttributes: Record<string, string> = {
+    const wsAttributes = {
         "hx-ws:connect": `/signals/ws?${params.toString()}`,
         "hx-swap": "none",
         "hx-trigger": "load",

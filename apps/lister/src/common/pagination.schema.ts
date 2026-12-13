@@ -1,5 +1,4 @@
 import { t } from "elysia";
-import type { Static } from "typebox";
 
 import { literalUnion, typedSchema, type TypedSchema } from "./typebox";
 
@@ -79,7 +78,7 @@ export function createPaginationInputSchema(filter: {
     );
 }
 
-interface PaginationMetadataShape {
+export interface PaginationMetadata {
     items: number;
     pages: number;
     page: number;
@@ -101,7 +100,7 @@ interface PaginationMetadataShape {
  * side, so a coercing member would surface `meta.items: unknown` to every Eden
  * client.
  */
-export const paginationMetadataSchema = typedSchema<PaginationMetadataShape>(
+export const paginationMetadataSchema = typedSchema<PaginationMetadata>(
     t.Object({
         items: t.Integer(),
         pages: t.Integer(),
@@ -117,8 +116,6 @@ export const paginationMetadataSchema = typedSchema<PaginationMetadataShape>(
         orderBy: t.String(),
     }),
 );
-
-export type PaginationMetadata = Static<typeof paginationMetadataSchema>;
 
 export function createPaginatedOutputSchema<T>(itemSchema: TypedSchema<T>) {
     return typedSchema<{ data: T[]; meta: PaginationMetadata }>(

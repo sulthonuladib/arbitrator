@@ -32,10 +32,12 @@ import {
 } from "../views/components/MarketChains";
 
 const idParam = t.Object({ id: t.Integer() });
+
 const marketParam = t.Object({
     id: t.Integer(),
     marketId: t.Integer(),
 });
+
 const chainLinkParam = t.Object({
     id: t.Integer(),
     marketId: t.Integer(),
@@ -59,12 +61,15 @@ async function renderAssignmentEmptyPartial(
     const { data: markets, error } = await lister.market.detailed.get({
         query: { cryptocurrencyId: coinId },
     });
+
     if (error || !markets) {
         console.error(
             `Unable to verify assignments for coin ${coinId}; leaving the empty state untouched.`,
         );
+
         return null;
     }
+
     const hasMarkets = markets.length > 0;
 
     return (
@@ -82,12 +87,15 @@ async function renderChainEmptyPartial(
     const { data: links, error } = await lister["chain-link"].detailed.get({
         query: { marketId },
     });
+
     if (error || !links) {
         console.error(
             `Unable to verify chains for market ${marketId}; leaving the empty state untouched.`,
         );
+
         return null;
     }
+
     const hasLinks = links.length > 0;
 
     return (
@@ -137,6 +145,7 @@ export const AssignmentController = new Elysia({
             const { data: coin, error: coinError } = await lister
                 .cryptocurrency({ id: params.id })
                 .get();
+
             if (coinError || !coin) {
                 if (!hx.isHTMX)
                     return redirect(
@@ -150,6 +159,7 @@ export const AssignmentController = new Elysia({
                         message: "Coin not found.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -157,6 +167,7 @@ export const AssignmentController = new Elysia({
                 await lister.market.detailed.get({
                     query: { cryptocurrencyId: params.id },
                 });
+
             if (marketsError || !markets) {
                 if (!hx.isHTMX) return redirect("/internal-server-error");
                 hx.triggerEvent({
@@ -165,6 +176,7 @@ export const AssignmentController = new Elysia({
                         message: "Unable to load assignments. Try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -189,6 +201,7 @@ export const AssignmentController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/coins");
             }
+
             const { data, error } = await lister.market[
                 "available-exchanges"
             ].get({
@@ -199,6 +212,7 @@ export const AssignmentController = new Elysia({
                     order: "asc",
                 },
             });
+
             if (error || !data)
                 return (
                     <div class="alert alert-error" role="alert">
@@ -206,6 +220,7 @@ export const AssignmentController = new Elysia({
                         again.
                     </div>
                 );
+
             return <ExchangePicker coinId={params.id} data={data} />;
         },
     )
@@ -259,9 +274,11 @@ export const AssignmentController = new Elysia({
             const { data: coin, error: coinError } = await lister
                 .cryptocurrency({ id: params.id })
                 .get();
+
             const { data: exchange, error: exchangeError } = await lister
                 .exchange({ id: query.exchangeId })
                 .get();
+
             if (coinError || !coin || exchangeError || !exchange) {
                 hx.triggerEvent({
                     "make-toast": {
@@ -270,6 +287,7 @@ export const AssignmentController = new Elysia({
                             "That exchange is no longer available. Choose another.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -297,8 +315,10 @@ export const AssignmentController = new Elysia({
         async ({ params, body, hx, lister }) => {
             const tradeEnabled = toBoolean(body.tradeEnabled);
             let exchangeSymbol: string | undefined;
+
             if (body.exchangeSymbol !== undefined) {
                 const trimmed = body.exchangeSymbol.trim();
+
                 if (trimmed.length > 255) {
                     return status(
                         422,
@@ -318,6 +338,7 @@ export const AssignmentController = new Elysia({
                         </>,
                     );
                 }
+
                 // An empty/whitespace symbol means "use the coin symbol",
                 // matching the confirm step's prefill. Only a non-empty
                 // out-of-range value is a validation error.
@@ -329,8 +350,9 @@ export const AssignmentController = new Elysia({
             const { data: market, error } = await lister.market.assign.post({
                 cryptocurrencyId: params.id,
                 exchangeId: body.exchangeId,
-                ...(exchangeSymbol !== undefined ? { exchangeSymbol } : {}),
-                ...(tradeEnabled !== undefined ? { tradeEnabled } : {}),
+                // Undefined keys are dropped from the JSON body.
+                exchangeSymbol,
+                tradeEnabled,
             });
 
             if (error || !market) {
@@ -340,6 +362,7 @@ export const AssignmentController = new Elysia({
                         <AssignmentError message="That exchange is already assigned. Choose another exchange." />,
                     );
                 }
+
                 hx.reswap("none");
                 hx.triggerEvent({
                     "make-toast": {
@@ -347,6 +370,7 @@ export const AssignmentController = new Elysia({
                         message: "Unable to assign the exchange. Try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -354,7 +378,9 @@ export const AssignmentController = new Elysia({
                 await lister.market.detailed.get({
                     query: { cryptocurrencyId: params.id },
                 });
+
             const created = markets?.find((item) => item.id === market.id);
+
             if (listError || !created) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -364,6 +390,7 @@ export const AssignmentController = new Elysia({
                             "Exchange assigned, but its card could not load. Reopen the assignments.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -405,6 +432,7 @@ export const AssignmentController = new Elysia({
             const { data: market, error: findError } = await lister
                 .market({ id: params.marketId })
                 .get();
+
             if (findError || !market || market.cryptocurrencyId !== params.id) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -414,12 +442,14 @@ export const AssignmentController = new Elysia({
                             "Assignment not found. Reopen the assignments.",
                     },
                 });
+
                 return status("No Content");
             }
 
             if (body.exchangeSymbol !== undefined) {
                 const rawSymbol = body.exchangeSymbol;
                 const trimmed = rawSymbol.trim();
+
                 if (trimmed.length === 0 || trimmed.length > 255) {
                     return status(
                         422,
@@ -446,6 +476,7 @@ export const AssignmentController = new Elysia({
                     tradeEnabled: market.tradeEnabled,
                     exchangeSymbol: trimmed,
                 });
+
                 if (error) {
                     hx.reswap("none");
                     hx.triggerEvent({
@@ -454,6 +485,7 @@ export const AssignmentController = new Elysia({
                             message: "Unable to save the symbol. Try again.",
                         },
                     });
+
                     return status("No Content");
                 }
 
@@ -461,9 +493,11 @@ export const AssignmentController = new Elysia({
                     await lister.market.detailed.get({
                         query: { cryptocurrencyId: params.id },
                     });
+
                 const updated = markets?.find(
                     (item) => item.id === params.marketId,
                 );
+
                 if (listError || !updated) {
                     hx.reswap("none");
                     hx.triggerEvent({
@@ -473,6 +507,7 @@ export const AssignmentController = new Elysia({
                                 "Symbol saved, but the card could not load. Reopen the assignments.",
                         },
                     });
+
                     return status("No Content");
                 }
 
@@ -480,6 +515,7 @@ export const AssignmentController = new Elysia({
                     "make-toast": { level: "success", message: "Symbol saved" },
                     "assignment-symbol-saved": { marketId: params.marketId },
                 });
+
                 return (
                     <ExchangeAssignmentCard
                         coinId={params.id}
@@ -493,6 +529,7 @@ export const AssignmentController = new Elysia({
                 cryptocurrencyId: market.cryptocurrencyId,
                 tradeEnabled: toBoolean(body.tradeEnabled),
             });
+
             if (error) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -505,6 +542,7 @@ export const AssignmentController = new Elysia({
                         tradeEnabled: market.tradeEnabled,
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -521,6 +559,7 @@ export const AssignmentController = new Elysia({
             const { data: market, error: findError } = await lister
                 .market({ id: params.marketId })
                 .get();
+
             if (findError || !market || market.cryptocurrencyId !== params.id) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -529,6 +568,7 @@ export const AssignmentController = new Elysia({
                         message: "Assignment not found.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -536,6 +576,7 @@ export const AssignmentController = new Elysia({
                 exchangeId: market.exchangeId,
                 cryptocurrencyId: market.cryptocurrencyId,
             });
+
             if (error) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -544,6 +585,7 @@ export const AssignmentController = new Elysia({
                         message: "Unable to unassign the exchange. Try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -558,6 +600,7 @@ export const AssignmentController = new Elysia({
                     marketId: params.marketId,
                 },
             });
+
             return (
                 (await renderAssignmentEmptyPartial(lister, params.id)) ?? ""
             );
@@ -572,6 +615,7 @@ export const AssignmentController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/coins");
             }
+
             return await renderMarketChains(lister, params.id, params.marketId);
         },
     )
@@ -584,6 +628,7 @@ export const AssignmentController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/coins");
             }
+
             const { data, error } = await lister["chain-link"][
                 "available-chains"
             ].get({
@@ -594,12 +639,14 @@ export const AssignmentController = new Elysia({
                     order: "asc",
                 },
             });
+
             if (error || !data)
                 return (
                     <div class="alert alert-error" role="alert">
                         Unable to load chains. Close this picker and try again.
                     </div>
                 );
+
             return (
                 <ChainPicker
                     coinId={params.id}
@@ -625,6 +672,7 @@ export const AssignmentController = new Elysia({
             const { data: chain, error } = await lister
                 .chain({ id: query.chainId })
                 .get();
+
             if (error || !chain) {
                 hx.triggerEvent({
                     "make-toast": {
@@ -633,6 +681,7 @@ export const AssignmentController = new Elysia({
                             "That chain is no longer available. Choose another.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -706,6 +755,7 @@ export const AssignmentController = new Elysia({
                         <ChainError message="That chain is already assigned to this market. Choose another." />,
                     );
                 }
+
                 hx.reswap("none");
                 hx.triggerEvent({
                     "make-toast": {
@@ -713,6 +763,7 @@ export const AssignmentController = new Elysia({
                         message: "Unable to assign the chain. Try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -721,7 +772,9 @@ export const AssignmentController = new Elysia({
             ].detailed.get({
                 query: { marketId: params.marketId },
             });
+
             const created = links?.find((item) => item.id === link.id);
+
             if (listError || !created) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -731,6 +784,7 @@ export const AssignmentController = new Elysia({
                             "Chain assigned, but its row could not load. Reopen the chains.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -798,6 +852,7 @@ export const AssignmentController = new Elysia({
                                 : undefined,
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -822,6 +877,7 @@ export const AssignmentController = new Elysia({
                         message: "Unable to unassign the chain. Try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -837,6 +893,7 @@ export const AssignmentController = new Elysia({
                     chainLinkId: params.chainLinkId,
                 },
             });
+
             return (
                 (await renderChainEmptyPartial(lister, params.marketId)) ?? ""
             );

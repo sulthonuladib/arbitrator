@@ -52,23 +52,28 @@ export const mexcAdapter: ExchangeAdapter = {
         }
 
         const query = `timestamp=${Date.now()}`;
+
         const signature = createHmac("sha256", apiSecret)
             .update(query)
             .digest("hex");
+
         const url = `${MEXC_WALLET_CONFIG_URL}?${query}&signature=${signature}`;
 
         const body = await fetchJson<MexcCoin[] | { data?: MexcCoin[] }>(url, {
             headers: { "X-MEXC-APIKEY": apiKey },
         });
+
         const coins = Array.isArray(body) ? body : (body.data ?? []);
         const networks: RawCoinNetwork[] = [];
 
         for (const coin of coins) {
             const exchangeSymbol = coin.coin?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             for (const network of coin.networkList ?? []) {
                 const label = network.network?.trim();
+
                 if (!label) continue;
 
                 networks.push({

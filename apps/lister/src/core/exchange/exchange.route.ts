@@ -56,12 +56,15 @@ export const exchangeRoutes = new Elysia({
         async ({ body, events, set }) => {
             if (await Exchange.cmcIdExists(body.cmcId)) {
                 set.status = 409;
+
                 return { message: "exchange with this cmcId already exists" };
             }
 
             const result = await Exchange.add(body);
+
             if (!result) {
                 set.status = 500;
+
                 return { message: "something wrong when adding exchange" };
             }
 
@@ -90,8 +93,10 @@ export const exchangeRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const target = await Exchange.getById(params.id);
+
             if (!target) {
                 set.status = 404;
+
                 return exchangeNotFound;
             }
 
@@ -119,8 +124,10 @@ export const exchangeRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const result = await Exchange.getById(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return exchangeNotFound;
             }
 
@@ -141,22 +148,28 @@ export const exchangeRoutes = new Elysia({
         },
         async ({ params, body, events, set }) => {
             const target = await Exchange.getById(params.id);
+
             if (!target) {
                 set.status = 404;
+
                 return exchangeNotFound;
             }
 
             if (body.cmcId) {
                 const byCmcId = await Exchange.getByCmcId(body.cmcId);
+
                 if (byCmcId && byCmcId.id !== params.id) {
                     set.status = 409;
+
                     return { message: "cmcId is already in use" };
                 }
             }
 
             const data = await Exchange.update(params.id, body);
+
             if (!data) {
                 set.status = 404;
+
                 return exchangeNotFound;
             }
 
@@ -178,8 +191,10 @@ export const exchangeRoutes = new Elysia({
         },
         async ({ params, events, set }) => {
             const result = await Exchange.remove(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return exchangeNotFound;
             }
 

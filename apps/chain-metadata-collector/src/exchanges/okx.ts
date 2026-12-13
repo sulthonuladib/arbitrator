@@ -65,9 +65,11 @@ function okxSignature(
 function chainLabel(chain: string, ccy: string): string {
     const prefix = `${ccy}-`;
     const trimmed = chain.trim();
+
     if (trimmed.toUpperCase().startsWith(prefix.toUpperCase())) {
         return trimmed.slice(prefix.length).trim();
     }
+
     return trimmed;
 }
 
@@ -89,6 +91,7 @@ export const okxAdapter: ExchangeAdapter = {
         }
 
         const timestamp = new Date().toISOString();
+
         const body = await fetchJson<OkxResponse>(OKX_CURRENCIES_URL, {
             headers: {
                 "OK-ACCESS-KEY": apiKey,
@@ -112,12 +115,15 @@ export const okxAdapter: ExchangeAdapter = {
 
         for (const currency of body.data ?? []) {
             const exchangeSymbol = currency.ccy?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             const rawChain = currency.chain?.trim();
+
             if (!rawChain) continue;
 
             const label = chainLabel(rawChain, exchangeSymbol);
+
             if (!label) continue;
 
             networks.push({

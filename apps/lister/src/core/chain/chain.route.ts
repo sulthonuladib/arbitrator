@@ -54,12 +54,15 @@ export const chainRoutes = new Elysia({
         async ({ body, events, set }) => {
             if (await Chain.codeExists(body.code)) {
                 set.status = 409;
+
                 return { message: "chain with this code already exists" };
             }
 
             const result = await Chain.add(body);
+
             if (!result) {
                 set.status = 500;
+
                 return { message: "something wrong when adding chain" };
             }
 
@@ -81,8 +84,10 @@ export const chainRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const result = await Chain.getById(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return chainNotFound;
             }
 
@@ -103,22 +108,28 @@ export const chainRoutes = new Elysia({
         },
         async ({ params, body, events, set }) => {
             const target = await Chain.getById(params.id);
+
             if (!target) {
                 set.status = 404;
+
                 return chainNotFound;
             }
 
             if (body.code) {
                 const byCode = await Chain.getByCode(body.code);
+
                 if (byCode && byCode.id !== params.id) {
                     set.status = 409;
+
                     return { message: "code is already in use" };
                 }
             }
 
             const result = await Chain.update(params.id, body);
+
             if (!result) {
                 set.status = 404;
+
                 return chainNotFound;
             }
 
@@ -140,8 +151,10 @@ export const chainRoutes = new Elysia({
         },
         async ({ params, events, set }) => {
             const result = await Chain.remove(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return chainNotFound;
             }
 

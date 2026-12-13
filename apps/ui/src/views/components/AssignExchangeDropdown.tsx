@@ -12,8 +12,10 @@ function candidatePageUrl(
     page: number,
 ): string {
     const params = new URLSearchParams();
+
     if (search) params.set("search", search);
     params.set("page", String(page));
+
     return `/coins/${coinId}/available-exchanges?${params.toString()}`;
 }
 

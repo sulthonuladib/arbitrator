@@ -14,12 +14,14 @@ class Toast {
         toastNotificationContainer.addEventListener("click", () =>
             toastNotificationContainer.remove(),
         );
+
         return toastNotificationContainer;
     }
 
     private makeToastContentElement() {
         const messageContainer = document.createElement("span");
         messageContainer.textContent = this.message;
+
         return messageContainer;
     }
 

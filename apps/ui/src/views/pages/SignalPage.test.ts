@@ -56,7 +56,9 @@ describe("isSignalRoute", () => {
             "usdt-usdt",
             "idr-idr",
         ];
+
         for (const key of keys) expect(isSignalRoute(key)).toBe(true);
+
         for (const other of ["IDR-USDT", "idr_usdt", "usdt", ""]) {
             expect(isSignalRoute(other)).toBe(false);
         }

@@ -48,6 +48,7 @@ describe("resolveChain", () => {
             ["ZETACHAIN", "ZETA"],
             ["AB Core", "ABCORE"],
         ];
+
         for (const [label, expected] of cases) {
             expect(resolveChain(label).code).toBe(expected);
         }
@@ -62,6 +63,7 @@ describe("resolveChain", () => {
             "FRAXTAL", // not FRAX
             "MOVEMENT", // not MOVE
         ];
+
         for (const label of distinct) {
             expect(resolveChain(label).canonical).toBe(false);
             expect(resolveChain(label).code).toBe(label.toUpperCase());

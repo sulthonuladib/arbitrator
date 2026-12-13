@@ -48,8 +48,10 @@ export const SortableHeader = ({
     children,
 }: Props) => {
     const isActive = orderBy === field;
+
     const nextOrder: SortDirection =
         isActive && order === "asc" ? "desc" : "asc";
+
     const ariaSort = isActive
         ? order === "asc"
             ? "ascending"

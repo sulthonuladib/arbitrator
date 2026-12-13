@@ -4,6 +4,7 @@ import {
     format,
     transports,
 } from "winston";
+
 const { label, printf, combine, colorize, timestamp, metadata } = format;
 
 export function createLogger(title: string) {
@@ -20,7 +21,11 @@ export function createLogger(title: string) {
                     }),
                     printf(({ level, message, label, timestamp, metadata }) => {
                         const result = `${timestamp} [${label}] ${level}: ${message}`;
-                        if (Object.values(metadata as any).length > 0) {
+
+                        if (
+                            metadata instanceof Object &&
+                            Object.keys(metadata).length > 0
+                        ) {
                             return `${result} \n\t${JSON.stringify(metadata)}`;
                         }
 

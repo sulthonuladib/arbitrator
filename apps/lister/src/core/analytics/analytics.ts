@@ -210,6 +210,7 @@ function filterConditions(query: TransferGapQuery): SQL[] {
     const conditions: SQL[] = [];
 
     const search = query.search?.trim();
+
     if (search) {
         const pattern = `%${search}%`;
         conditions.push(sql`(
@@ -221,9 +222,11 @@ function filterConditions(query: TransferGapQuery): SQL[] {
             or "chainCode" ilike ${pattern}
         )`);
     }
+
     if (query.exchangeId !== undefined) {
         conditions.push(sql`"exchangeId" = ${query.exchangeId}`);
     }
+
     if (query.chainId !== undefined) {
         conditions.push(sql`"chainId" = ${query.chainId}`);
     }
@@ -283,6 +286,7 @@ function toGap(row: GapRow): TransferGap {
 /** Raw `execute` bypasses drizzle's column mapping, so normalise here. */
 function toDate(value: Date | string | null): Date | null {
     if (value === null) return null;
+
     return value instanceof Date ? value : new Date(value);
 }
 
@@ -302,6 +306,7 @@ export namespace Analytics {
         const issues = query.issue?.length ? query.issue : undefined;
 
         const shared = filterConditions(query);
+
         const listConditions = issues
             ? [
                   ...shared,
@@ -340,9 +345,12 @@ export namespace Analytics {
             `),
         ]);
 
+        // SAFETY: `fromEntries` loses the key type; the keys are exactly
+        // `transferGapIssues`, every `TransferGapIssue` once.
         const counts = Object.fromEntries(
             transferGapIssues.map((issue) => [issue, 0]),
         ) as Record<TransferGapIssue, number>;
+
         for (const row of countRows) {
             counts[row.issue] = Number(row.count);
         }
@@ -351,10 +359,12 @@ export namespace Analytics {
         // is the sum over the selected issues: no second count query.
         const selected: readonly TransferGapIssue[] =
             issues ?? transferGapIssues;
+
         const total = selected.reduce<number>(
             (sum, issue) => sum + counts[issue],
             0,
         );
+
         const pages = isAll ? 1 : Math.ceil(total / limit);
 
         return {

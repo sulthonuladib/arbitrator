@@ -47,6 +47,7 @@ function writeStorage(key: string, value: string) {
 
 function clampVolume(value: number): number {
     if (!Number.isFinite(value)) return DEFAULT_VOLUME;
+
     return Math.min(100, Math.max(0, Math.round(value)));
 }
 
@@ -82,13 +83,16 @@ function renderControls() {
     const slider = document.querySelector<HTMLInputElement>(
         "#signal-audio-volume",
     );
+
     const value = document.querySelector<HTMLOutputElement>(
         "#signal-audio-volume-value",
     );
+
     const toggle =
         document.querySelector<HTMLButtonElement>("#signal-audio-mute");
 
     if (slider) slider.value = String(volume);
+
     if (value) value.textContent = `${volume}%`;
 
     if (toggle) {
@@ -114,6 +118,7 @@ function play(track: number) {
     const alarm = document.querySelector<HTMLAudioElement>(
         `audio[data-signal-alarm="${track}"]`,
     );
+
     if (!alarm) return;
 
     // The board updates every tick; restarting the clip that is already
@@ -125,6 +130,7 @@ function play(track: number) {
         playing.pause();
         playing.currentTime = 0;
     }
+
     alarm.currentTime = 0;
     void alarm.play().catch(() => {
         // Autoplay blocked: the first click/keypress on the page unlocks it.
@@ -137,9 +143,13 @@ function play(track: number) {
  * carries the raw ratio; the thresholds below are percentages.
  */
 function onBoardApplied(event: Event) {
-    const top = (event as CustomEvent<BoardAppliedDetail | undefined>).detail
-        ?.top;
+    const detail: BoardAppliedDetail | undefined =
+        event instanceof CustomEvent ? event.detail : undefined;
+
+    const top = detail?.top;
+
     const percentage = (top?.profitPercentage ?? 0) * PERCENT;
+
     if (!top || percentage < MIN_PERCENTAGE) return;
 
     play(Math.min(MAX_TRACK, Math.floor(percentage)));
@@ -148,6 +158,7 @@ function onBoardApplied(event: Event) {
 /** Detach the current alarm when the board (and its audio) leaves the DOM. */
 function stopWhenBoardGone() {
     if (document.querySelector("audio[data-signal-alarm]")) return;
+
     if (playing) {
         playing.pause();
         playing.currentTime = 0;
@@ -160,10 +171,13 @@ document.addEventListener(BOARD_APPLIED_EVENT, onBoardApplied);
 // Delegated so the controls keep working across htmx page swaps.
 document.addEventListener("input", (event) => {
     const target = event.target;
+
     if (!(target instanceof HTMLInputElement)) return;
+
     if (target.id !== "signal-audio-volume") return;
 
     volume = clampVolume(Number(target.value));
+
     if (volume > 0) muted = false;
     writeStorage(VOLUME_KEY, String(volume));
     writeStorage(MUTED_KEY, String(muted));
@@ -173,15 +187,19 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("click", (event) => {
     const target = event.target;
+
     if (!(target instanceof Element)) return;
+
     if (!target.closest("#signal-audio-mute")) return;
 
     if (muted || volume === 0) {
         muted = false;
+
         if (volume === 0) volume = DEFAULT_VOLUME;
     } else {
         muted = true;
     }
+
     writeStorage(VOLUME_KEY, String(volume));
     writeStorage(MUTED_KEY, String(muted));
     applyVolume();

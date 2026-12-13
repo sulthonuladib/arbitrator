@@ -93,15 +93,18 @@ class DisjointSet {
 
     find(key: string): string {
         const parent = this.parent.get(key) ?? key;
+
         if (parent === key) return key;
         const root = this.find(parent);
         this.parent.set(key, root);
+
         return root;
     }
 
     union(a: string, b: string): void {
         const rootA = this.find(a);
         const rootB = this.find(b);
+
         if (rootA !== rootB) this.parent.set(rootA, rootB);
     }
 }
@@ -112,6 +115,7 @@ function buildMembers(snapshot: Snapshot): Map<string, Member> {
     for (const row of snapshot.networks) {
         const key = memberKey(row.exchangeSlug, row.network, row.networkHint);
         let member = members.get(key);
+
         if (!member) {
             member = {
                 key,
@@ -126,7 +130,9 @@ function buildMembers(snapshot: Snapshot): Map<string, Member> {
         }
 
         member.rows += 1;
+
         if (row.exchangeSymbol) member.coins.add(row.exchangeSymbol);
+
         if (row.contractAddress) {
             member.contracts.add(row.contractAddress.toLowerCase());
         }
@@ -143,12 +149,15 @@ function collectCoverage(snapshot: Snapshot): Analysis["coverage"] {
 
     for (const row of snapshot.networks) {
         let entry = perSlug.get(row.exchangeSlug);
+
         if (!entry) {
             entry = { coins: new Set(), networks: 0, withContract: 0 };
             perSlug.set(row.exchangeSlug, entry);
         }
+
         entry.coins.add(row.exchangeSymbol);
         entry.networks += 1;
+
         if (row.contractAddress) entry.withContract += 1;
     }
 
@@ -169,8 +178,10 @@ function linkGroup(
 ): void {
     if (keys.length < 2) return;
     const first = keys[0]!;
+
     for (let i = 1; i < keys.length; i += 1) {
         const other = keys[i]!;
+
         if (dsu.find(first) === dsu.find(other)) continue;
         dsu.union(first, other);
         edges.push({ type, a: first, b: other });
@@ -192,35 +203,46 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
     // known chain (ZKSERA -> ZKSYNC) without chaining labels together, which is
     // what previously let BSC and MONAD transitively merge.
     const byContract = new Map<string, string[]>();
+
     for (const row of snapshot.networks) {
         if (!row.contractAddress) continue;
         const key = memberKey(row.exchangeSlug, row.network, row.networkHint);
         const bucketKey = `${squash(row.exchangeSymbol)}${SEP}${row.contractAddress.toLowerCase()}`;
         const bucket = byContract.get(bucketKey);
+
         if (bucket) bucket.push(key);
         else byContract.set(bucketKey, [key]);
     }
 
     const anchorCodes = new Map<string, Set<string>>();
+
     for (const keys of byContract.values()) {
         const unique = [...new Set(keys)];
+
         if (unique.length < 2) continue;
 
         const known = new Set<string>();
+
         for (const key of unique) {
             const member = members.get(key);
+
             if (!member) continue;
             const resolved = resolveChain(member.label, member.hint);
+
             if (resolved.canonical) known.add(resolved.code);
         }
+
         // Omnichain deployment (ETH vs BSC) or no known chain: cannot anchor.
         if (known.size !== 1) continue;
 
         const code = [...known][0]!;
+
         for (const key of unique) {
             const member = members.get(key);
+
             if (!member) continue;
             const resolved = resolveChain(member.label, member.hint);
+
             if (resolved.canonical && resolved.code === code) continue;
             const set = anchorCodes.get(key) ?? new Set<string>();
             set.add(code);
@@ -229,54 +251,68 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
     }
 
     const representative = new Map<string, string>();
+
     for (const member of members.values()) {
         const resolved = resolveChain(member.label, member.hint);
+
         if (resolved.canonical && !representative.has(resolved.code)) {
             representative.set(resolved.code, member.key);
         }
     }
+
     for (const [key, codes] of anchorCodes) {
         if (codes.size !== 1) continue;
         const rep = representative.get([...codes][0]!);
+
         if (rep && rep !== key) linkGroup(dsu, edges, "contract", [key, rep]);
     }
 
     // --- Signal 2: deterministic canonical code -------------------------------
     const byCanonicalCode = new Map<string, string[]>();
+
     for (const member of members.values()) {
         const resolved = resolveChain(member.label, member.hint);
         const bucket = byCanonicalCode.get(resolved.code);
+
         if (bucket) bucket.push(member.key);
         else byCanonicalCode.set(resolved.code, [member.key]);
     }
+
     for (const keys of byCanonicalCode.values()) {
         linkGroup(dsu, edges, "canonical", keys);
     }
 
     // --- Signal 3: name equality (case/punctuation-insensitive) ---------------
     const byName = new Map<string, string[]>();
+
     for (const member of members.values()) {
         const name = squash(member.label);
         const bucket = byName.get(name);
+
         if (bucket) bucket.push(member.key);
         else byName.set(name, [member.key]);
     }
+
     for (const keys of byName.values()) {
         linkGroup(dsu, edges, "name", keys);
     }
 
     // --- Group into components ------------------------------------------------
     const byRoot = new Map<string, Member[]>();
+
     for (const member of members.values()) {
         const root = dsu.find(member.key);
         const bucket = byRoot.get(root);
+
         if (bucket) bucket.push(member);
         else byRoot.set(root, [member]);
     }
 
     const components: Component[] = [];
+
     for (const group of byRoot.values()) {
         const set = new Set(group.map((member) => member.key));
+
         const evidence = {
             contract: edges.some(
                 (e) => e.type === "contract" && set.has(e.a) && set.has(e.b),
@@ -292,23 +328,29 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
         const resolved = group.map((member) =>
             resolveChain(member.label, member.hint),
         );
+
         const canonical = resolved.filter((item) => item.canonical);
 
         let code: string;
         let name: string;
+
         if (canonical.length > 0) {
             const counts = new Map<string, { count: number; name: string }>();
+
             for (const item of canonical) {
                 const entry = counts.get(item.code);
+
                 if (entry) entry.count += 1;
                 else counts.set(item.code, { count: 1, name: item.name });
             }
+
             const best = [...counts.entries()].sort(
                 (a, b) =>
                     b[1].count - a[1].count ||
                     a[0].length - b[0].length ||
                     a[0].localeCompare(b[0]),
             )[0]!;
+
             code = best[0];
             name = best[1].name;
         } else {
@@ -319,6 +361,7 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
 
         const labels = [...new Set(group.map((member) => member.label))];
         const exchanges = [...new Set(group.map((m) => m.exchangeSlug))].sort();
+
         const canonicalCodes = [
             ...new Set(canonical.map((item) => item.code)),
         ].sort();
@@ -353,15 +396,18 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
     // Alias entries for labels that currently resolve elsewhere: the merges the
     // operator can fold into `CHAIN_ALIASES`.
     const proposedAliases: ProposedAlias[] = [];
+
     for (const component of components) {
         for (const member of component.members) {
             const resolved = resolveChain(member.label, member.hint);
+
             if (resolved.canonical && resolved.code === component.code)
                 continue;
+
             if (resolved.code === component.code) continue;
             proposedAliases.push({
                 label: member.label,
-                ...(member.hint ? { hint: member.hint } : {}),
+                hint: member.hint || undefined,
                 code: component.code,
                 name: component.name,
                 evidence: component.evidence,
@@ -378,26 +424,35 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
     };
 }
 
-export function analyzeSummary(analysis: Analysis): {
+export type AnalysisSummary = {
     merges: Component[];
     namingOnly: Component[];
     singletons: number;
-} {
+};
+
+export function analyzeSummary(analysis: Analysis): AnalysisSummary {
     const merges = analysis.components.filter((c) => c.distinctLabels > 1);
+
     const namingOnly = merges.filter(
         (c) => !c.evidence.contract && !c.evidence.canonical,
     );
+
     const singletons = analysis.components.filter(
         (c) => c.distinctLabels === 1,
     ).length;
+
     return { merges, namingOnly, singletons };
 }
 
 function evidenceTag(component: Component): string {
     const tags: string[] = [];
+
     if (component.evidence.contract) tags.push("contract");
+
     if (component.evidence.canonical) tags.push("canonical");
+
     if (component.evidence.name) tags.push("name");
+
     return tags.join("+") || "none";
 }
 
@@ -409,6 +464,7 @@ export function printAnalysis(analysis: Analysis): void {
     );
 
     console.log("coverage:");
+
     for (const row of analysis.coverage) {
         console.log(
             `  ${row.slug.padEnd(9)} coins:${String(row.coins).padStart(5)} networks:${String(row.networks).padStart(5)} with-contract:${String(row.withContract).padStart(5)}`,
@@ -422,10 +478,12 @@ export function printAnalysis(analysis: Analysis): void {
     const conflicts = analysis.components.filter(
         (c) => c.canonicalCodes.length > 1,
     );
+
     if (conflicts.length > 0) {
         console.log(
             `\nCONFLICTS (a component mixes different canonical chains — investigate): ${conflicts.length}`,
         );
+
         for (const component of conflicts.slice(0, 20)) {
             console.log(
                 `  ${component.code.padEnd(12)} ${component.canonicalCodes.join(" vs ")}  labels: ${component.labels.slice(0, 8).join(", ")}`,
@@ -436,17 +494,21 @@ export function printAnalysis(analysis: Analysis): void {
     console.log(`\nproposed aliases: ${analysis.proposedAliases.length}`);
 
     const top = merges.slice(0, 30);
+
     if (top.length > 0) {
         console.log("\ntop merges (proposed chain <- labels):");
+
         for (const component of top) {
             const labels = component.labels
                 .slice(0, 8)
                 .map((label) => label.trim() || "<empty>")
                 .join(", ");
+
             const more =
                 component.labels.length > 8
                     ? ` …+${component.labels.length - 8}`
                     : "";
+
             console.log(
                 `  ${component.code.padEnd(12)} [${evidenceTag(component)}] {${component.exchanges.join(",")}}  ${labels}${more}`,
             );
@@ -455,6 +517,7 @@ export function printAnalysis(analysis: Analysis): void {
 
     if (namingOnly.length > 0) {
         console.log("\nnaming-only merges (no contract/canonical proof):");
+
         for (const component of namingOnly.slice(0, 30)) {
             console.log(
                 `  ${component.code.padEnd(12)} {${component.exchanges.join(",")}}  ${component.labels.slice(0, 8).join(", ")}`,

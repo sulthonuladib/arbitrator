@@ -25,6 +25,7 @@ import { type ExchangeAdapter, MissingCredentialsError } from "./types";
 const BYBIT_COIN_INFO_URL = "https://api.bybit.com/v5/asset/coin/query-info";
 const BYBIT_API_KEY_ENV = "BYBIT_API_KEY";
 const BYBIT_API_SECRET_ENV = "BYBIT_API_SECRET";
+
 /** Echoed in the `X-BAPI-RECV-WINDOW` header and part of the signature. */
 const BYBIT_RECV_WINDOW = "5000";
 
@@ -70,6 +71,7 @@ export const bybitAdapter: ExchangeAdapter = {
         // No query parameters, so the queryString is empty: the signing
         // payload is just timestamp + apiKey + recvWindow.
         const timestamp = Date.now().toString();
+
         const signature = createHmac("sha256", apiSecret)
             .update(`${timestamp}${apiKey}${BYBIT_RECV_WINDOW}`)
             .digest("hex");
@@ -94,10 +96,12 @@ export const bybitAdapter: ExchangeAdapter = {
 
         for (const coin of body.result?.rows ?? []) {
             const exchangeSymbol = coin.coin?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             for (const chain of coin.chains ?? []) {
                 const label = chain.chain?.trim();
+
                 if (!label) continue;
 
                 networks.push({

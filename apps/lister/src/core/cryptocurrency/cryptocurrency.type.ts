@@ -13,17 +13,25 @@ import type {
 import { cryptocurrency } from "./cryptocurrency.sql";
 
 export type Cryptocurrency = typeof cryptocurrency.$inferSelect;
+
 export type CryptocurrencySelect = Static<typeof cryptocurrencySelectSchema>;
+
 export type CryptocurrencyInsert = Static<typeof cryptocurrencyInsertSchema>;
+
 export type CryptocurrencyUpdate = Static<typeof cryptocurrencyUpdateSchema>;
+
 export type ListCryptocurrencyInput = Static<
     typeof listCryptocurrencySelectSchema
 >;
+
 export type PaginatedCryptocurrencyList = Static<
     typeof paginatedCryptocurrencySelectSchema
 >;
+
 export type CryptocurrencyRoute = Static<typeof cryptocurrencyRouteSchema>;
+
 export type CryptocurrencyRouteEndpoint = Static<
     typeof cryptocurrencyRouteEndpointSchema
 >;
+
 export type CryptocurrencyRoutes = Static<typeof cryptocurrencyRoutesSchema>;

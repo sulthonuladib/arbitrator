@@ -54,11 +54,7 @@ export type PaginatedResult<T> = {
 
 /** Resolve a column by name from a Drizzle table, independent of the table type. */
 function columnOf(table: Table, key: string): AnyColumn {
-    const columns = getTableColumns(table) as unknown as Record<
-        string,
-        AnyColumn | undefined
-    >;
-    const column = columns[key];
+    const column = new Map(Object.entries(getTableColumns(table))).get(key);
 
     if (!column) {
         throw new Error(`Unknown column "${key}"`);
@@ -115,15 +111,18 @@ export async function paginate<TTable extends PgTable>(options: {
 }): Promise<PaginatedResult<InferSelectModel<TTable>>> {
     const { table } = options;
     const input = withPaginationDefaults(options.input);
+
     const searchCondition = defaultSearchCondition(
         table,
         input.searchBy,
         input.search,
     );
+
     const where = and(options.condition, searchCondition);
 
-    // Drizzle's `.from()` uses a conditional type that cannot be resolved for a
-    // generic table, so narrow to the concrete base type for the query only.
+    // SAFETY: every table here is a Postgres table; drizzle's `.from()` uses a
+    // conditional type that cannot be resolved for a generic table, so narrow
+    // to the concrete base type for the query only.
     const source = table as PgTable;
 
     const items = await database
@@ -138,6 +137,9 @@ export async function paginate<TTable extends PgTable>(options: {
     const pages = isAll ? 1 : Math.ceil(items / input.limit);
 
     const orderBy = columnOf(table, input.orderBy);
+
+    // SAFETY: `select()` from `source` (which is `table`) returns that table's
+    // rows; the cast only re-attaches the generic row type lost above.
     const data = (await database
         .select()
         .from(source)

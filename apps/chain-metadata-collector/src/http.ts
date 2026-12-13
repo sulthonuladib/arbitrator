@@ -28,12 +28,15 @@ function backoffMs(attempt: number): number {
 /** Honor `Retry-After` when the server sends it, else exponential backoff. */
 function retryDelayMs(response: Response, attempt: number): number {
     const header = response.headers.get("retry-after");
+
     if (header) {
         const seconds = Number(header);
+
         if (Number.isFinite(seconds) && seconds >= 0) {
             return Math.min(seconds * 1_000, MAX_BACKOFF_MS);
         }
     }
+
     return backoffMs(attempt);
 }
 
@@ -64,10 +67,14 @@ export async function fetchJson<T>(
         }
 
         if (response.ok) {
+            // SAFETY: each exchange's raw response type is all-optional and read
+            // defensively; a body of another shape throws inside that exchange's
+            // crawl, which `scrape.ts` records as a failed exchange.
             return (await response.json()) as T;
         }
 
         const retryable = response.status === 429 || response.status >= 500;
+
         if (!retryable || attempt >= retries) {
             const body = await response.text().catch(() => "");
             const detail = body ? `: ${body.slice(0, 200)}` : "";
@@ -81,14 +88,14 @@ export async function fetchJson<T>(
 }
 
 /** Best-effort, log-friendly rendering of an error value. */
-export function formatError(error: unknown): string {
-    if (error instanceof Error) {
-        return error.message;
+export function formatError(cause: unknown): string {
+    if (cause instanceof Error) {
+        return cause.message;
     }
 
     try {
-        return JSON.stringify(error);
+        return JSON.stringify(cause);
     } catch {
-        return String(error);
+        return String(cause);
     }
 }

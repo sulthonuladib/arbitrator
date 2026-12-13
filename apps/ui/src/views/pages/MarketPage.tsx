@@ -3,6 +3,7 @@ import type { ListExchangeInput } from "@arbitrator/lister/types";
 
 /** Elysia fills every pagination default before the handler runs. */
 type Resolved<T> = { [K in keyof T]-?: NonNullable<T[K]> };
+
 import { lister } from "@arbitrator/sdk";
 
 import { apiErrorMessage, fieldLabel } from "../../utils";
@@ -105,6 +106,7 @@ export const MarketResults = async (props: Resolved<ListExchangeInput>) => {
 
     if (error || !data) {
         const message = apiErrorMessage(error);
+
         return (
             <div id="market-list-results" class="flex flex-col gap-2">
                 <div class="alert alert-error" role="alert">

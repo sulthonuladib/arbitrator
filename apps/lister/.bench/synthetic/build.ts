@@ -12,6 +12,7 @@ if (!(await Bun.file("./.bench/synthetic/app.ts").exists())) {
 }
 
 const started = performance.now();
+
 const result = await Bun.build({
     entrypoints: ["./.bench/synthetic/serve.ts"],
     outdir: "./.bench/synthetic/dist",
@@ -25,6 +26,7 @@ if (!result.success) {
 }
 
 const size = result.outputs.reduce((total, output) => total + output.size, 0);
+
 console.log(
     JSON.stringify({
         buildMs: Math.round(performance.now() - started),
@@ -32,4 +34,5 @@ console.log(
         outputs: result.outputs.length,
     }),
 );
+
 process.exit(0);

@@ -43,10 +43,12 @@ export const kucoinAdapter: ExchangeAdapter = {
 
         for (const currency of body.data ?? []) {
             const exchangeSymbol = currency.currency?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             for (const chain of currency.chains ?? []) {
                 const label = (chain.chainName ?? chain.chainId ?? "").trim();
+
                 if (!label) continue;
 
                 networks.push({

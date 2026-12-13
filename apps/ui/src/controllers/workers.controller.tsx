@@ -6,6 +6,7 @@ import { BaseLayout } from "../helpers/BaseLayout";
 import { type AppClients, clientsPlugin } from "../plugins/clients";
 import { htmx } from "../plugins/htmx";
 import { getLastSenderStatus, subscribeToSenderStatus } from "../sender-stream";
+import { apiErrorMessage } from "../utils";
 import { PageHeading } from "../views/components/PageHeading";
 import {
     renderWorkerRow,
@@ -26,19 +27,7 @@ type SenderCallError = { status: unknown; value: unknown } | null | undefined;
 
 /** Sender failures arrive as `{ message }` (501) or a validation body. */
 function senderErrorMessage(error: SenderCallError, fallback: string): string {
-    if (!error) return fallback;
-    const value = error.value;
-    if (typeof value === "string" && value.length > 0) return value;
-    if (value && typeof value === "object") {
-        const record = value as { message?: unknown; summary?: unknown };
-        if (typeof record.message === "string" && record.message.length > 0) {
-            return record.message;
-        }
-        if (typeof record.summary === "string" && record.summary.length > 0) {
-            return record.summary;
-        }
-    }
-    return fallback;
+    return apiErrorMessage(error) ?? fallback;
 }
 
 async function loadWorkersData({
@@ -46,6 +35,7 @@ async function loadWorkersData({
     sender,
 }: AppClients): Promise<WorkersData> {
     const { data, error } = await sender.exchanges.get();
+
     if (error || !data) {
         return {
             ok: false,
@@ -65,17 +55,19 @@ async function loadWorkersData({
             order: "asc",
         },
     });
+
     if (listError || !list) {
         return { ok: false, message: "Unable to load exchanges." };
     }
 
     cacheExchanges(list.data);
+
     return { ok: true, status: data, exchanges: list.data };
 }
 
 type BrowserSocket = {
     readyState: number;
-    send(data: unknown): unknown;
+    send(data: string): void;
 };
 
 /**
@@ -109,6 +101,7 @@ function buildRowState(status: OrchestratorStatus): Map<string, string> {
 
 function resetLastPushedRows(next: Map<string, string>): void {
     lastPushedRows.clear();
+
     for (const [slug, html] of next) lastPushedRows.set(slug, html);
 }
 
@@ -126,14 +119,17 @@ function broadcast(status: OrchestratorStatus): void {
 
     const changed: string[] = [];
     const present = new Set<string>();
+
     for (const exchange of cachedExchanges) {
         present.add(exchange.slug);
         const html = renderWorkerRow(status, exchange);
+
         if (lastPushedRows.get(exchange.slug) !== html) {
             lastPushedRows.set(exchange.slug, html);
             changed.push(wrapWorkerRowPartial(exchange.slug, html));
         }
     }
+
     // An exchange removed from the lister list no longer has a row to push.
     for (const slug of lastPushedRows.keys()) {
         if (!present.has(slug)) lastPushedRows.delete(slug);
@@ -141,17 +137,20 @@ function broadcast(status: OrchestratorStatus): void {
 
     if (changed.length === 0) {
         console.log("[workers-ws] push skipped: no changed rows");
+
         return;
     }
 
     const payload = changed.join("");
     let sent = 0;
+
     for (const ws of browserSockets) {
         if (ws.readyState === 1) {
             ws.send(payload);
             sent += 1;
         }
     }
+
     console.log(
         `[workers-ws] pushed ${changed.length} changed row(s) of ${cachedExchanges.length} to ${sent}/${browserSockets.size} sockets`,
     );
@@ -177,7 +176,9 @@ async function freshSenderStatus(
     sender: AppClients["sender"],
 ): Promise<OrchestratorStatus | undefined> {
     const { data, error } = await sender.exchanges.get();
+
     if (error || !data) return getLastSenderStatus();
+
     return data;
 }
 
@@ -187,12 +188,15 @@ async function oneRowResponse(
     slug: string,
 ): Promise<string> {
     const status = await freshSenderStatus(sender);
+
     const exchange = cachedExchanges.find(
         (candidate) => candidate.slug === slug,
     );
+
     if (!status || !exchange) return "";
     const html = renderWorkerRow(status, exchange);
     lastPushedRows.set(slug, html);
+
     return wrapWorkerRowPartial(slug, html);
 }
 
@@ -201,15 +205,19 @@ async function changedRowsResponse(
     sender: AppClients["sender"],
 ): Promise<string> {
     const status = await freshSenderStatus(sender);
+
     if (!status) return "";
     const parts: string[] = [];
+
     for (const exchange of cachedExchanges) {
         const html = renderWorkerRow(status, exchange);
+
         if (lastPushedRows.get(exchange.slug) !== html) {
             lastPushedRows.set(exchange.slug, html);
             parts.push(wrapWorkerRowPartial(exchange.slug, html));
         }
     }
+
     return parts.join("");
 }
 
@@ -230,6 +238,7 @@ export const WorkersController = new Elysia({
                 </BaseLayout>
             );
         }
+
         return (
             <>
                 <PageHeading heading="Workers" oob />
@@ -243,6 +252,7 @@ export const WorkersController = new Elysia({
         if (!hx.isHTMX) {
             return redirect("/workers");
         }
+
         return (
             <WorkersResults data={await loadWorkersData({ lister, sender })} />
         );
@@ -255,6 +265,7 @@ export const WorkersController = new Elysia({
      */
     .post("/workers/reconcile", async ({ hx, sender }) => {
         const { error } = await sender.reconcile.post();
+
         if (error) {
             hx.triggerEvent({
                 "make-toast": {
@@ -270,7 +281,9 @@ export const WorkersController = new Elysia({
                 },
             });
         }
+
         hx.reswap("none");
+
         return changedRowsResponse(sender);
     })
 
@@ -302,6 +315,7 @@ export const WorkersController = new Elysia({
             }
 
             hx.reswap("none");
+
             return oneRowResponse(sender, params.slug);
         },
     )
@@ -334,6 +348,7 @@ export const WorkersController = new Elysia({
             }
 
             hx.reswap("none");
+
             return oneRowResponse(sender, params.slug);
         },
     )
@@ -345,7 +360,7 @@ export const WorkersController = new Elysia({
      */
     .ws("/workers/ws", {
         async open(ws) {
-            const socket = ws as unknown as BrowserSocket;
+            const socket: BrowserSocket = ws;
             browserSockets.add(socket);
             ensureSenderSubscription();
             console.log(
@@ -368,29 +383,36 @@ export const WorkersController = new Elysia({
             }
 
             const status = getLastSenderStatus();
+
             if (!status) {
                 console.log(
                     "[workers-ws] initial sync deferred: no sender status yet",
                 );
+
                 return;
             }
+
             if (cachedExchanges.length === 0) {
                 console.log(
                     "[workers-ws] initial sync skipped: no exchanges cached",
                 );
+
                 return;
             }
 
             const rows = buildRowState(status);
             resetLastPushedRows(rows);
+
             const payload = [...rows.entries()]
                 .map(([slug, html]) => wrapWorkerRowPartial(slug, html))
                 .join("");
+
             if (socket.readyState === 1) socket.send(payload);
             console.log(`[workers-ws] initial sync rows=${rows.size}`);
         },
         close(ws) {
-            browserSockets.delete(ws as unknown as BrowserSocket);
+            const socket: BrowserSocket = ws;
+            browserSockets.delete(socket);
             console.log(
                 `[workers-ws] browser disconnected (${browserSockets.size} sockets)`,
             );

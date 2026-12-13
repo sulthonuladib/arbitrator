@@ -1,22 +1,4 @@
-import { lister } from "@arbitrator/sdk";
-
-/** Eden reports a failure as `{ status, value }`; render it readably. */
-export function formatEdenError(error: unknown): string {
-    if (error && typeof error === "object" && "value" in error) {
-        const value = (error as { value?: unknown }).value;
-        if (value !== undefined && value !== null) {
-            if (
-                typeof value === "object" &&
-                "message" in value &&
-                typeof (value as { message?: unknown }).message === "string"
-            ) {
-                return (value as { message: string }).message;
-            }
-            return typeof value === "string" ? value : JSON.stringify(value);
-        }
-    }
-    return String(error);
-}
+import { formatEdenError, lister } from "@arbitrator/sdk";
 
 /**
  * Every lister call resolves to Eden's `{ data, error }` result. `must` unwraps
@@ -28,9 +10,11 @@ export function must<T>(label: string, result: Outcome<T>): T {
     if (result.error) {
         throw new Error(`${label}: ${formatEdenError(result.error)}`);
     }
+
     if (result.data === null) {
         throw new Error(`${label}: lister returned no data`);
     }
+
     return result.data;
 }
 

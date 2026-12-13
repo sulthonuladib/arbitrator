@@ -127,16 +127,21 @@ export const CoinRoutePanel = ({ data }: PanelProps) => {
 
     // from marketId -> to marketId -> the chains that connect them.
     const byFrom = new Map<number, Map<number, string[]>>();
+
     for (const route of routes) {
         let row = byFrom.get(route.from.marketId);
+
         if (!row) {
             row = new Map();
             byFrom.set(route.from.marketId, row);
         }
+
         const chains = row.get(route.to.marketId) ?? [];
+
         if (!chains.includes(route.chain.name)) {
             chains.push(route.chain.name);
         }
+
         row.set(route.to.marketId, chains);
     }
 

@@ -18,6 +18,7 @@ async function build_css() {
  */
 async function bundle_dir(dirs: string) {
     const files = await readdir(dirs);
+
     const result = await Bun.build({
         entrypoints: files.map((file) => `${dirs}/${file}`),
         root: dirs,

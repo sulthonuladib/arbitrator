@@ -39,16 +39,25 @@ const ORDER_ATTRS: Record<OrderBy, string> = {
     profitVolume: "data-profit-volume",
 };
 
-function readState(): {
+type ControlsState = {
     orderBy: OrderBy;
     hide: Set<string>;
     routes: Set<string>;
     routeCount: number;
-} {
+};
+
+const isOrderBy = (value: string | undefined): value is OrderBy =>
+    value === "profitPercentage" || value === "profitVolume";
+
+function readState(): ControlsState {
     const form = document.querySelector<HTMLFormElement>("#signal-controls");
-    const orderBy =
-        (form?.querySelector<HTMLSelectElement>('select[name="orderBy"]')
-            ?.value as OrderBy | undefined) ?? "profitPercentage";
+
+    const selected = form?.querySelector<HTMLSelectElement>(
+        'select[name="orderBy"]',
+    )?.value;
+
+    const orderBy = isOrderBy(selected) ? selected : "profitPercentage";
+
     const hide = new Set(
         Array.from(
             form?.querySelectorAll<HTMLInputElement>(
@@ -60,6 +69,7 @@ function readState(): {
     const routeInputs = Array.from(
         form?.querySelectorAll<HTMLInputElement>('input[name="route"]') ?? [],
     );
+
     const routes = new Set(
         routeInputs
             .filter((input) => input.checked)
@@ -85,11 +95,14 @@ function syncUrl(state: BoardState) {
     else params.set("orderBy", state.orderBy);
 
     params.delete("hide");
+
     for (const slug of [...state.hide].sort()) params.append("hide", slug);
 
     params.delete("route");
+
     const routeFilterActive =
         state.routes.size > 0 && state.routes.size < state.routeCount;
+
     if (routeFilterActive) {
         for (const route of [...state.routes].sort()) {
             params.append("route", route);
@@ -99,6 +112,7 @@ function syncUrl(state: BoardState) {
     const query = params.toString();
     const next = `${url.pathname}${query ? `?${query}` : ""}`;
     const current = `${window.location.pathname}${window.location.search}`;
+
     if (next === current) return;
 
     window.history.replaceState(window.history.state, "", next);
@@ -114,9 +128,11 @@ function applyState(emit = false) {
 
     // Keep the badges in sync even when the board is empty (no grid to walk).
     const count = document.querySelector("#signal-hide-count");
+
     if (count) count.textContent = hide.size > 0 ? ` (${hide.size})` : "";
 
     const routeLabel = document.querySelector("#signal-route-count");
+
     if (routeLabel) {
         routeLabel.textContent = filterByRoute
             ? ` (${routes.size}/${routeCount})`
@@ -124,6 +140,7 @@ function applyState(emit = false) {
     }
 
     const list = document.querySelector<HTMLElement>("[data-signal-list]");
+
     if (!list) return;
 
     const attr = ORDER_ATTRS[orderBy];
@@ -133,18 +150,22 @@ function applyState(emit = false) {
     );
 
     let visible = 0;
+
     for (const node of nodes) {
         const hidden =
             hide.has(node.dataset.buySlug ?? "") ||
             hide.has(node.dataset.sellSlug ?? "") ||
             (filterByRoute && !routes.has(node.dataset.route ?? ""));
+
         node.style.display = hidden ? "none" : "";
+
         if (!hidden) visible += 1;
     }
 
     nodes.sort((a, b) => {
         const av = Number(a.getAttribute(attr) ?? 0);
         const bv = Number(b.getAttribute(attr) ?? 0);
+
         return bv - av;
     });
 
@@ -155,6 +176,7 @@ function applyState(emit = false) {
     // The server only renders the empty state when there are no signals at
     // all; local filters hiding every card needs its own message.
     const filterEmpty = document.querySelector("#signal-filter-empty");
+
     if (filterEmpty) {
         filterEmpty.classList.toggle("hidden", visible > 0);
     }
@@ -182,6 +204,7 @@ function applyState(emit = false) {
 
 function init() {
     const form = document.querySelector("#signal-controls");
+
     if (!form) return;
 
     form.addEventListener("change", () => applyState());

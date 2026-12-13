@@ -17,7 +17,7 @@ export function defaultDataDir(): string {
     return resolve(import.meta.dir, "..", "data");
 }
 
-async function writeJson(filePath: string, value: unknown): Promise<void> {
+async function writeJson<T>(filePath: string, value: T): Promise<void> {
     await Bun.write(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
@@ -30,6 +30,7 @@ async function readJson<T>(filePath: string): Promise<T> {
         );
     }
 
+    // SAFETY: these files are written by `writeSnapshot` with the same types.
     return (await file.json()) as T;
 }
 

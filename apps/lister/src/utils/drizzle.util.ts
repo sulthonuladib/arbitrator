@@ -26,5 +26,6 @@ export function disabledAtFor(
     column?: pg.PgColumn,
 ): SQL | null {
     if (enabled) return null;
+
     return column ? sql`coalesce(${column}, now())` : sql`now()`;
 }

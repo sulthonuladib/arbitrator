@@ -44,6 +44,18 @@ there.** This root file covers only cross-cutting facts.
 Run lint → typecheck (in the changed app/package) → test before declaring work
 done.
 
+- Lint is `oxlint` plus the vendored **anti-slop** ruleset
+  (`tools/oxlint/anti-slop/`, loaded via `jsPlugins` in `.oxlintrc.json`;
+  provenance in its `UPSTREAM.md`). `oxlint` and `@oxlint/plugins` must stay
+  pinned to the **same exact** version. Every rule is an error and the repo is
+  clean. Untrusted data (JSON, socket frames, worker messages, REST bodies) is
+  checked at the boundary with a TypeBox schema + `Value.Check`, which narrows
+  it; `typeof` is only allowed inside `x is T` type guards; a cast needs a
+  `// SAFETY:` comment stating the invariant that makes it true; untyped JSON is
+  `JsonValue` (`@arbitrator/contracts`), never `unknown`/`Record<string,
+unknown>`; computed-key lookups use a `Map`. Order after a big change:
+  `bun run lint:fix`, `bun run format`, `bun run lint`.
+
 ## Repo map
 
 - `apps/lister` — source of truth. Elysia v2 API `:3001` (OpenAPI at

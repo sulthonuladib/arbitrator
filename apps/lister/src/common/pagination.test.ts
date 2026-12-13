@@ -21,6 +21,7 @@ function query(
     search: string,
 ) {
     const condition = defaultSearchCondition(table, searchBy, search);
+
     return condition ? dialect.sqlToQuery(condition) : undefined;
 }
 

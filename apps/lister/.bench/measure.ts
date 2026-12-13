@@ -20,8 +20,10 @@ type Args = {
 };
 
 const argv = process.argv.slice(2);
+
 const arg = (name: string, fallback: string): string => {
     const i = argv.indexOf(`--${name}`);
+
     return i === -1 ? fallback : (argv[i + 1] ?? fallback);
 };
 
@@ -44,29 +46,37 @@ const rssOf = async (pid: number): Promise<number> => {
     const proc = Bun.spawn(["ps", "-o", "rss=", "-p", String(pid)], {
         stdout: "pipe",
     });
+
     const text = await new Response(proc.stdout).text();
+
     return Math.round(Number(text.trim()) / 1024);
 };
 
 const waitForReady = async () => {
     const started = performance.now();
     let lastError = "";
+
     while (performance.now() - started < 30_000) {
         try {
             const res = await fetch(`${base}${args.path}`, {
                 method: args.method,
             });
+
             if (res.ok || res.status === 422) {
                 await res.arrayBuffer();
+
                 return Math.round(performance.now() - started);
             }
+
             lastError = `status ${res.status}`;
             await res.arrayBuffer();
         } catch (error) {
             lastError = String(error);
         }
+
         await Bun.sleep(20);
     }
+
     throw new Error(`server did not become ready: ${lastError}`);
 };
 
@@ -78,6 +88,7 @@ const server = Bun.spawn(["bash", "-lc", args.cmd], {
 });
 
 const stderrChunks: string[] = [];
+
 void (async () => {
     for await (const chunk of server.stderr) {
         stderrChunks.push(new TextDecoder().decode(chunk));
@@ -107,14 +118,19 @@ const load = Bun.spawn(
     ],
     { stdout: "pipe", stderr: "pipe" },
 );
+
 const loadOut = await new Response(load.stdout).text();
+
 await load.exited;
+
 const rssEnd = await rssOf(server.pid);
 
 server.kill();
+
 await server.exited;
 
 let report: any;
+
 try {
     report = JSON.parse(loadOut);
 } catch {

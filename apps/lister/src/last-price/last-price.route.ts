@@ -24,8 +24,10 @@ export const lastPriceRoutes = new Elysia({
             const symbol = params.symbol.toLowerCase();
             const value = await redis.get(lastPriceKey(symbol));
             const price = value === null ? Number.NaN : Number(value);
+
             if (!Number.isFinite(price)) {
                 set.status = 404;
+
                 return { message: `no last price for symbol: ${symbol}` };
             }
 

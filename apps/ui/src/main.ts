@@ -5,6 +5,8 @@ import { staticPlugin } from "@elysia/static";
 import { faker } from "@faker-js/faker";
 import { Elysia, inAotBuild, redirect } from "elysia";
 import { websocket } from "elysia/websocket";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 
 import { bundleClientSideResources } from "./bundler";
 import {
@@ -20,6 +22,9 @@ import { ErrorPageController } from "./controllers/error-page.controller";
 import { HomeController } from "./controllers/home.controller";
 import { clientsPlugin } from "./plugins/clients";
 import { htmx } from "./plugins/htmx";
+
+/** Elysia v2 errors carry their token (`not-found`, `validation`, …) as `code`. */
+const ErrorCodeSchema = Type.Object({ code: Type.String() });
 
 /**
  * Browser assets (CSS, scripts) are generated at boot. An AOT build evaluates
@@ -51,7 +56,9 @@ const app = new Elysia()
     .onError(({ error, request, set }) => {
         // Elysia v2 drops the `code` context member: the token now lives on the
         // error itself (`not-found`, `validation`, `parse`, `internal-server-error`).
-        const code = (error as { code?: string }).code ?? "unknown";
+        const code = Value.Check(ErrorCodeSchema, error)
+            ? error.code
+            : "unknown";
 
         if (code === "not-found") {
             // Browsers silently probe paths we don't define (e.g. Chrome's
@@ -60,6 +67,7 @@ const app = new Elysia()
             // `/not-found` just floods the logs with requests the user never made.
             // Only send real navigations and htmx swaps to the not-found page.
             const isHTMX = request.headers.get("hx-request") === "true";
+
             const isDocumentNavigation =
                 request.headers.get("sec-fetch-dest") === "document";
 
@@ -68,11 +76,14 @@ const app = new Elysia()
             }
 
             set.status = 404;
+
             return "Not Found";
         }
+
         if (code === "validation") {
             console.log(error);
         }
+
         if (code === "internal-server-error" || code === "unknown") {
             console.error(`Unhandled error (${code}):`, error);
 
@@ -95,6 +106,7 @@ const app = new Elysia()
                         message: "Something went wrong. Try again.",
                     },
                 });
+
                 return "";
             }
 
@@ -104,6 +116,7 @@ const app = new Elysia()
     .use(htmx())
     .onBeforeHandle(({ set, request }) => {
         console.log(request.url);
+
         // Static assets carry their own content-type from the static plugin;
         // stamping text/html on them makes browsers refuse the stylesheet.
         if (request.url.includes("/public/")) return;
@@ -135,6 +148,7 @@ const app = new Elysia()
                 },
             });
             set.status = "No Content";
+
             return;
         },
     );
@@ -145,6 +159,7 @@ const app = new Elysia()
  * handlers, and binding the port during a build would poison it.
  */
 export default app;
+
 export { app };
 
 if (!inAotBuild()) {

@@ -51,10 +51,12 @@ export const binanceAdapter: ExchangeAdapter = {
 
         for (const coin of body.data ?? []) {
             const exchangeSymbol = coin.coin?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             for (const network of coin.networkList ?? []) {
                 const label = network.network?.trim();
+
                 if (!label) continue;
 
                 networks.push({

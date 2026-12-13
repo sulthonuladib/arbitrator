@@ -1,5 +1,22 @@
 import { Elysia } from "elysia";
 
+/** An `HX-Trigger` detail value; `undefined` fields are dropped by JSON. */
+type EventDetail =
+    | string
+    | number
+    | boolean
+    | null
+    | undefined
+    | EventDetail[]
+    | { [key: string]: EventDetail };
+
+/** `HX-Trigger` takes a bare event name, or event names mapped to details. */
+export type TriggerEvent = string | { [event: string]: EventDetail };
+
+/** A bare event name is sent as is; event details go as JSON. */
+const isEventName = (event: TriggerEvent): event is string =>
+    typeof event === "string";
+
 /**
  * htmx request context, vendored from `@gtramontina.com/elysia-htmx` (v2.0.0,
  * MIT) because its peer range is still `elysia ^1.0.0`. Behaviour is identical:
@@ -48,11 +65,10 @@ export const htmx = ({ disableCache }: Options = {}) => {
                     reselect(elementSelector: string) {
                         set.headers["HX-Reselect"] = elementSelector;
                     },
-                    triggerEvent(event: string | Record<string, unknown>) {
-                        set.headers["HX-Trigger"] =
-                            typeof event === "string"
-                                ? event
-                                : JSON.stringify(event);
+                    triggerEvent(event: TriggerEvent) {
+                        set.headers["HX-Trigger"] = isEventName(event)
+                            ? event
+                            : JSON.stringify(event);
                     },
                     triggerEventAfterSettle() {
                         set.headers["HX-Trigger-After-Settle"] = "true";
@@ -147,7 +163,7 @@ export type HtmxContext = {
         reselect(elementSelector: string): void;
 
         // allows you to trigger client side events, see the documentation for more info
-        triggerEvent(event: string | Record<string, unknown>): void;
+        triggerEvent(event: TriggerEvent): void;
 
         // allows you to trigger client side events, see the documentation for more info
         triggerEventAfterSettle(): void;

@@ -6,4 +6,5 @@ export const app = new Elysia({ name: "probe1" })
     .use(cors({ origin: "*" }))
     .use(openapi({ documentation: { info: { title: "p", version: "0" } } }))
     .get("/ping", { response: { 200: t.String() } }, () => "OK");
+
 export default app;

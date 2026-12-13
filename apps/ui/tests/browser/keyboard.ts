@@ -10,10 +10,22 @@ import type {
 import { staticPlugin } from "@elysia/static";
 import { Elysia } from "elysia";
 import { chromium } from "playwright";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 
 import { bundleClientSideResources } from "../../src/bundler";
 import { AssignmentController } from "../../src/controllers/assignment.controller";
 import { CryptocurrencyController } from "../../src/controllers/coin.controller";
+
+/** The fake upstream only reads JSON request bodies. */
+const isTextBody = (body: BodyInit | null | undefined): body is string =>
+    typeof body === "string";
+
+/** The PATCH fields the fake upstream applies. */
+const NameBody = Type.Object({ name: Type.String() });
+const ExchangeSymbolBody = Type.Object({ exchangeSymbol: Type.String() });
+const DepositBody = Type.Object({ depositEnabled: Type.Boolean() });
+const WithdrawBody = Type.Object({ withdrawEnabled: Type.Boolean() });
 
 // Exercise real controllers, fragments and browser events with an in-memory
 // upstream. Every fetch is intercepted: these tests cannot mutate a catalog.
@@ -21,6 +33,7 @@ const timestamps = {
     createdAt: new Date("2026-11-01"),
     updatedAt: new Date("2026-11-01"),
 };
+
 const coin: CryptocurrencySelect = {
     id: 1,
     cmcId: 1,
@@ -30,6 +43,7 @@ const coin: CryptocurrencySelect = {
     logo: "",
     ...timestamps,
 };
+
 const exchange: ExchangeSelect = {
     id: 2,
     cmcId: 270,
@@ -40,6 +54,7 @@ const exchange: ExchangeSelect = {
     registeredOnCmc: true,
     ...timestamps,
 };
+
 const market: MarketWithRelations = {
     id: 4,
     cryptocurrencyId: 1,
@@ -51,25 +66,30 @@ const market: MarketWithRelations = {
     exchange,
     ...timestamps,
 };
+
 const availableExchange: ExchangeSelect = {
     ...exchange,
     id: 3,
     name: "Test second exchange",
     slug: "test-second-exchange",
 };
+
 const markets = [market];
+
 const chain: ChainSelect = {
     id: 6,
     name: "Test Bitcoin network",
     code: "BTC",
     ...timestamps,
 };
+
 const availableChain: ChainSelect = {
     id: 7,
     name: "Test Ethereum network",
     code: "ERC20",
     ...timestamps,
 };
+
 const links: ChainLinkWithChain[] = [
     {
         id: 5,
@@ -83,7 +103,9 @@ const links: ChainLinkWithChain[] = [
         ...timestamps,
     },
 ];
+
 let rejectWrite = false;
+
 const meta = {
     items: 1,
     pages: 1,
@@ -100,30 +122,40 @@ const meta = {
 };
 
 await bundleClientSideResources();
+
 const originalFetch = globalThis.fetch;
+
 globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
         const url = new URL(
             input instanceof Request ? input.url : String(input),
         );
+
         const path = url.pathname;
-        const body: Record<string, unknown> =
-            typeof init?.body === "string" ? JSON.parse(init.body) : {};
+
+        const body = isTextBody(init?.body) ? JSON.parse(init.body) : {};
+
         if (rejectWrite && init?.method && init.method !== "GET")
             return Response.json(
                 { message: "Test upstream unavailable" },
                 { status: 500 },
             );
+
         if (path === "/cryptocurrency")
             return Response.json({ data: [coin], meta });
+
         if (path === "/cryptocurrency/1") {
-            if (init?.method === "PATCH" && typeof body.name === "string")
+            if (init?.method === "PATCH" && Value.Check(NameBody, body))
                 coin.name = body.name;
+
             return Response.json(coin);
         }
+
         if (path === "/market/detailed") return Response.json(markets);
+
         if (path === "/market/available-exchanges") {
             const search = url.searchParams.get("search") ?? "";
+
             const data =
                 markets.some(
                     (item) => item.exchangeId === availableExchange.id,
@@ -133,12 +165,15 @@ globalThis.fetch = Object.assign(
                     .includes(search.toLowerCase())
                     ? []
                     : [availableExchange];
+
             return Response.json({
                 data,
                 meta: { ...meta, search, items: data.length },
             });
         }
+
         if (path === "/exchange/3") return Response.json(availableExchange);
+
         if (path === "/market/assign") {
             const created = {
                 ...market,
@@ -148,15 +183,21 @@ globalThis.fetch = Object.assign(
                 exchangeSymbol: String(body.exchangeSymbol ?? coin.symbol),
                 tradeEnabled: body.tradeEnabled === true,
             };
+
             markets.push(created);
+
             return Response.json(created);
         }
+
         if (path === "/market/4") return Response.json(market);
+
         if (path === "/market" && init?.method === "PATCH") {
-            if (typeof body.exchangeSymbol === "string")
+            if (Value.Check(ExchangeSymbolBody, body))
                 market.exchangeSymbol = body.exchangeSymbol;
+
             return Response.json(market);
         }
+
         if (path === "/chain-link/detailed")
             return Response.json(
                 links.filter(
@@ -165,8 +206,10 @@ globalThis.fetch = Object.assign(
                         Number(url.searchParams.get("marketId")),
                 ),
             );
+
         if (path === "/chain-link/available-chains") {
             const search = url.searchParams.get("search") ?? "";
+
             const data =
                 links.some((link) => link.chainId === availableChain.id) ||
                 !availableChain.name
@@ -174,12 +217,15 @@ globalThis.fetch = Object.assign(
                     .includes(search.toLowerCase())
                     ? []
                     : [availableChain];
+
             return Response.json({
                 data,
                 meta: { ...meta, search, items: data.length },
             });
         }
+
         if (path === "/chain/7") return Response.json(availableChain);
+
         if (path === "/chain-link" && init?.method === "POST") {
             const created = {
                 id: 8,
@@ -192,17 +238,24 @@ globalThis.fetch = Object.assign(
                 withdrawDisabledAt: null,
                 ...timestamps,
             };
+
             links.push(created);
+
             return Response.json(created);
         }
+
         if (path === "/chain-link/5" && init?.method === "PATCH") {
             const link = links.find((item) => item.id === 5)!;
-            if (typeof body.depositEnabled === "boolean")
+
+            if (Value.Check(DepositBody, body))
                 link.depositEnabled = body.depositEnabled;
-            if (typeof body.withdrawEnabled === "boolean")
+
+            if (Value.Check(WithdrawBody, body))
                 link.withdrawEnabled = body.withdrawEnabled;
+
             return Response.json(link);
         }
+
         throw new Error(`Unexpected browser-test upstream request: ${path}`);
     },
     { preconnect: originalFetch.preconnect },
@@ -217,9 +270,12 @@ const app = new Elysia()
     .use(CryptocurrencyController)
     .use(AssignmentController)
     .listen({ hostname: "127.0.0.1", port: 0 });
+
 const executableArg = Bun.argv.indexOf("--executable-path");
+
 const executablePath =
     executableArg === -1 ? undefined : Bun.argv[executableArg + 1];
+
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 
 try {
@@ -228,10 +284,12 @@ try {
         headless: true,
         args: ["--no-sandbox"],
     });
+
     const page = await browser.newPage({
         viewport: { width: 1440, height: 1000 },
         reducedMotion: "reduce",
     });
+
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(10000);
@@ -280,6 +338,7 @@ try {
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
+
         const openSymbol = async () => {
             await page
                 .getByRole("button", {
@@ -288,6 +347,7 @@ try {
                 })
                 .click();
         };
+
         const focusedSymbolControl = () =>
             page.waitForFunction(
                 () => document.activeElement?.id === "edit-symbol-button-4",
@@ -339,6 +399,7 @@ try {
                 .getAttribute("aria-expanded"),
             "true",
         );
+
         // Native dialogs can visit browser chrome, but never background controls.
         for (let tab = 0; tab < 8; tab++) {
             await page.keyboard.press("Shift+Tab");
@@ -351,6 +412,7 @@ try {
                 true,
             );
         }
+
         await page.locator("#exchange-search").focus();
         await page.keyboard.press("Escape");
         await page.waitForFunction(
@@ -414,10 +476,12 @@ try {
     await page.waitForFunction(
         () => document.activeElement?.id === "exchange-search",
     );
+
     const searchResponse = page.waitForResponse(
         (response) =>
             new URL(response.url()).pathname === "/coins/1/available-exchanges",
     );
+
     await page.locator("#exchange-search").fill("no matching exchange");
     assert.equal(
         new URL((await searchResponse).url()).searchParams.get("search"),
@@ -506,10 +570,12 @@ try {
     await page.waitForFunction(
         () => document.activeElement?.id === "add-chain-button-4",
     );
+
     const deposit = page.getByRole("switch", {
         name: "Deposits on Test Bitcoin network",
         exact: true,
     });
+
     await deposit.uncheck();
     await page.waitForFunction(
         () =>

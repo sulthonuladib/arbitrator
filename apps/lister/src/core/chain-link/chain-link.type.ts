@@ -10,6 +10,7 @@ import type {
 import { chainLink } from "./chain-link.sql";
 
 export type ChainLink = typeof chainLink.$inferSelect;
+
 export type ChainLinkInsert = Static<typeof chainLinkInsertSchema>;
 
 export type ChainLinkUpdate = Static<typeof chainLinkUpdateSchema>;

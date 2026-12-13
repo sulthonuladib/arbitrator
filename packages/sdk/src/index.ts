@@ -10,3 +10,5 @@ import { treaty } from "@elysia/eden";
  * a new lister route shows up here with no codegen.
  */
 export const lister = treaty<App>(env.LISTER_URL);
+
+export { formatEdenError } from "./errors";

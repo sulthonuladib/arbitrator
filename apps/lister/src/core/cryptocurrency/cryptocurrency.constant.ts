@@ -6,6 +6,7 @@ import {
 export const CryptocurrencySearchByOptions: string[] = [
     ...cryptocurrencySearchByKeys,
 ];
+
 export const CryptocurrencyOrderByOptions: string[] = [
     ...cryptocurrencyOrderByKeys,
 ];

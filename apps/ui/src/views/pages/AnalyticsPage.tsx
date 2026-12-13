@@ -46,6 +46,7 @@ export type TransferGapFilterInput = {
 
 function positiveInteger(value: string | number | undefined) {
     const number = Number(value);
+
     return Number.isInteger(number) && number > 0 ? number : undefined;
 }
 
@@ -58,6 +59,7 @@ export function parseTransferGapFilter(
 ): TransferGapFilter {
     const issues = [input.issue ?? []].flat();
     const limit = positiveInteger(input.limit);
+
     const orderBy = TransferGapOrderByOptions.find(
         (key) => key === input.orderBy,
     );
@@ -82,6 +84,7 @@ export function transferGapURL(path: string, filter: TransferGapFilter) {
     params.set("page", String(filter.page));
     params.set("limit", String(filter.limit));
     params.set("search", filter.search);
+
     for (const issue of filter.issue) params.append("issue", issue);
     params.set(
         "exchangeId",
@@ -90,6 +93,7 @@ export function transferGapURL(path: string, filter: TransferGapFilter) {
     params.set("chainId", filter.chainId ? String(filter.chainId) : "");
     params.set("orderBy", filter.orderBy);
     params.set("order", filter.order);
+
     return `${path}?${params.toString()}`;
 }
 
@@ -113,11 +117,13 @@ export async function loadTransferGaps(
             search: filter.search,
             orderBy: filter.orderBy,
             order: filter.order,
-            ...(filter.issue.length > 0 ? { issue: filter.issue } : {}),
-            ...(filter.exchangeId ? { exchangeId: filter.exchangeId } : {}),
-            ...(filter.chainId ? { chainId: filter.chainId } : {}),
+            // Eden drops undefined query values; an empty array adds nothing.
+            issue: filter.issue,
+            exchangeId: filter.exchangeId || undefined,
+            chainId: filter.chainId || undefined,
         },
     });
+
     return { data: data ?? null, error };
 }
 
@@ -285,6 +291,7 @@ export const TransferGapResults = ({
 
     if (error || !data) {
         const message = apiErrorMessage(error);
+
         return (
             <div id={RESULTS} class="flex flex-col gap-2">
                 <div class="alert alert-error" role="alert">
@@ -296,11 +303,13 @@ export const TransferGapResults = ({
     }
 
     const hasRows = data.data.length > 0;
+
     const filtered =
         filter.search !== "" ||
         filter.issue.length > 0 ||
         filter.exchangeId !== undefined ||
         filter.chainId !== undefined;
+
     const header = {
         form: FORM,
         url: "/analytics/list",

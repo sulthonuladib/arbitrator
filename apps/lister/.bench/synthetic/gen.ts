@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 const count = Number(process.argv[2] ?? "200");
 
 const routes: string[] = [];
+
 for (let i = 0; i < count; i++) {
     routes.push(`    .post(
         "/r${i}",
@@ -30,4 +31,5 @@ ${routes.join("\n")};
 `;
 
 writeFileSync(new URL("./app.ts", import.meta.url), source);
+
 console.log(`wrote ${count} routes`);

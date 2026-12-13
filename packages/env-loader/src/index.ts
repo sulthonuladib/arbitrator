@@ -15,9 +15,11 @@ import z from "zod";
 
 /** A trimmed string that collapses a blank value to `undefined`. */
 const optionalString = z.preprocess(
-    (value) =>
-        typeof value === "string" && value.trim() === "" ? undefined : value,
-    z.string().trim().optional(),
+    (value) => (value === "" ? undefined : value),
+    z
+        .string()
+        .optional()
+        .transform((text) => text?.trim() || undefined),
 );
 
 const envSchema = z.object({
@@ -71,15 +73,19 @@ export type Env = z.infer<typeof envSchema>;
 
 function loadEnv(): Env {
     const parsed = envSchema.safeParse(process.env);
+
     if (!parsed.success) {
         const issues = parsed.error.issues
             .map((issue) => {
                 const path = issue.path.join(".") || "(root)";
+
                 return `  - ${path}: ${issue.message}`;
             })
             .join("\n");
+
         throw new Error(`Invalid environment variables:\n${issues}`);
     }
+
     return parsed.data;
 }
 

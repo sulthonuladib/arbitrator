@@ -19,6 +19,7 @@ export const ErrorPageController = new Elysia({
                 </>
             );
         }
+
         return (
             <BaseLayout title="Not Found" heading="Not Found">
                 <NotFoundPage />
@@ -34,6 +35,7 @@ export const ErrorPageController = new Elysia({
                 </>
             );
         }
+
         return (
             <BaseLayout
                 title="Internal Server Error"

@@ -48,9 +48,11 @@ const SYNC_CHUNK = 500;
 
 function chunks<T>(rows: readonly T[], size: number): T[][] {
     const batched: T[][] = [];
+
     for (let start = 0; start < rows.length; start += size) {
         batched.push(rows.slice(start, start + size));
     }
+
     return batched;
 }
 
@@ -81,10 +83,12 @@ export namespace Opportunity {
         const cryptocurrencyIds = [
             ...new Set(markets.map((row) => row.cryptocurrencyId)),
         ];
+
         const coins = await database
             .select({ id: cryptocurrency.id, cmcId: cryptocurrency.cmcId })
             .from(cryptocurrency)
             .where(inArray(cryptocurrency.id, cryptocurrencyIds));
+
         const cmcById = new Map(coins.map((row) => [row.id, row.cmcId]));
 
         const links = await database
@@ -98,6 +102,7 @@ export namespace Opportunity {
             );
 
         const linksByMarket = new Map<number, ChainLinkSide[]>();
+
         for (const link of links) {
             const bucket = linksByMarket.get(link.marketId) ?? [];
             bucket.push({
@@ -109,6 +114,7 @@ export namespace Opportunity {
         }
 
         const byCryptocurrency = new Map<number, typeof markets>();
+
         for (const row of markets) {
             const bucket = byCryptocurrency.get(row.cryptocurrencyId) ?? [];
             bucket.push(row);
@@ -124,9 +130,11 @@ export namespace Opportunity {
                     const b = group[j]!;
 
                     if (a.exchangeId === b.exchangeId) continue;
+
                     if (!a.tradeEnabled || !b.tradeEnabled) continue;
 
                     const cmcId = cmcById.get(a.cryptocurrencyId);
+
                     if (cmcId === undefined) continue;
 
                     const bByChain = new Map(
@@ -138,6 +146,7 @@ export namespace Opportunity {
 
                     for (const aLink of linksByMarket.get(a.id) ?? []) {
                         const bLink = bByChain.get(aLink.chainId);
+
                         if (!bLink) continue;
 
                         // a → b: withdraw on a, deposit on b.
@@ -149,6 +158,7 @@ export namespace Opportunity {
                                 buyExchangeSymbol: a.exchangeSymbol,
                                 sellExchangeSymbol: b.exchangeSymbol,
                             };
+
                             routes.set(routeKey(route), route);
                         }
 
@@ -161,6 +171,7 @@ export namespace Opportunity {
                                 buyExchangeSymbol: b.exchangeSymbol,
                                 sellExchangeSymbol: a.exchangeSymbol,
                             };
+
                             routes.set(routeKey(route), route);
                         }
                     }
@@ -204,20 +215,25 @@ export namespace Opportunity {
 
             const existingByKey = new Map<string, (typeof existing)[number]>();
             const staleIds: number[] = [];
+
             for (const row of existing) {
                 const key = routeKey(row);
                 existingByKey.set(key, row);
+
                 if (!desiredKeys.has(key)) staleIds.push(row.id);
             }
 
             const missing: OpportunityRoute[] = [];
             const renamed: Array<{ id: number; route: OpportunityRoute }> = [];
+
             for (const route of desired) {
                 const row = existingByKey.get(routeKey(route));
+
                 if (!row) {
                     missing.push(route);
                     continue;
                 }
+
                 if (
                     row.buyExchangeSymbol !== route.buyExchangeSymbol ||
                     row.sellExchangeSymbol !== route.sellExchangeSymbol
@@ -300,6 +316,7 @@ export namespace Opportunity {
                 ? or(
                       ...routes.map((route) => {
                           const pair = OPPORTUNITY_ROUTES[route];
+
                           return and(
                               eq(buyExchange.baseCurrency, pair.buy),
                               eq(sellExchange.baseCurrency, pair.sell),
@@ -371,12 +388,17 @@ export namespace Opportunity {
 
         // The generated columns are typed nullable by drizzle, but their SQL is
         // `COALESCE(..., 0)`, so they are always present.
-        return rows.map((row) => ({
-            ...row,
-            route: `${row.buyExchange.baseCurrency}-${row.sellExchange.baseCurrency}` as OpportunityRouteKey,
-            profitPercentage: row.profitPercentage ?? 0,
-            profitVolume: row.profitVolume ?? 0,
-        }));
+        return rows.map((row) => {
+            // Both sides are `usdt | idr`, so this is one of the four routes.
+            const route: OpportunityRouteKey = `${row.buyExchange.baseCurrency}-${row.sellExchange.baseCurrency}`;
+
+            return {
+                ...row,
+                route,
+                profitPercentage: row.profitPercentage ?? 0,
+                profitVolume: row.profitVolume ?? 0,
+            };
+        });
     }
 
     /**

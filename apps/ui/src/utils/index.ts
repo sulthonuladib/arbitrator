@@ -1,5 +1,5 @@
 import { t } from "elysia";
-import type { Static, TSchema } from "typebox";
+import { IsObject, type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 
 export const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -46,17 +46,17 @@ export function capitalizeFirstLetter(str: string) {
  * `RegisteredOnCmc`; the filter bars should name the field the way the table
  * does.
  */
-const FIELD_LABELS: Record<string, string> = {
-    id: "ID",
-    cmcId: "CMC ID",
-    baseCurrency: "Base currency",
-    registeredOnCmc: "Registered on CMC",
-    createdAt: "Created at",
-    updatedAt: "Updated at",
-};
+const FIELD_LABELS = new Map([
+    ["id", "ID"],
+    ["cmcId", "CMC ID"],
+    ["baseCurrency", "Base currency"],
+    ["registeredOnCmc", "Registered on CMC"],
+    ["createdAt", "Created at"],
+    ["updatedAt", "Updated at"],
+]);
 
 export function fieldLabel(key: string): string {
-    return FIELD_LABELS[key] ?? capitalizeFirstLetter(key);
+    return FIELD_LABELS.get(key) ?? capitalizeFirstLetter(key);
 }
 
 export function createPushURL<
@@ -72,6 +72,7 @@ export function createPushURL<
 export function timeAgo(date: Date) {
     const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
     const seconds = (date.getTime() - new Date().getTime()) / 1000;
+
     const units: [Intl.RelativeTimeFormatUnit, number][] = [
         ["year", 60 * 60 * 24 * 365],
         ["month", 60 * 60 * 24 * 30],
@@ -118,6 +119,7 @@ const volumeFormatter = new Intl.NumberFormat("id-ID", {
 export function formatPrice(value: number): string {
     const formatter =
         Math.abs(value) < 1 ? precisePriceFormatter : priceFormatter;
+
     return formatter.format(value);
 }
 
@@ -149,9 +151,17 @@ export type ValidationMessage = { field: string; message: string };
  * renders, so the rule and its message are declared once and the same option
  * documents the field in OpenAPI.
  */
+/** A form field as the loose route schemas let it through. */
+type FormValue = string | number | boolean | undefined;
+
+const isText = (value: FormValue): value is string => typeof value === "string";
+
+/** The `error` copy a form schema property declares. */
+const FieldCopySchema = Type.Object({ error: Type.String() });
+
 export function formParse<T extends TSchema>(
     schema: T,
-    body: Record<string, unknown>,
+    body: { [field: string]: FormValue },
 ):
     | { ok: true; value: Static<T> }
     | { ok: false; messages: ValidationMessage[] } {
@@ -160,29 +170,32 @@ export function formParse<T extends TSchema>(
         Object.fromEntries(
             Object.entries(body).map(([key, value]) => [
                 key,
-                typeof value === "string" ? value.trim() : value,
+                isText(value) ? value.trim() : value,
             ]),
         ),
     );
-    const errors = Value.Errors(schema, value);
-    if (errors.length === 0) return { ok: true, value: value as Static<T> };
 
-    const properties =
-        (schema as { properties?: Record<string, { error?: unknown }> })
-            .properties ?? {};
+    if (Value.Check(schema, value)) return { ok: true, value };
+
+    const errors = Value.Errors(schema, value);
+    const properties = IsObject(schema) ? schema.properties : {};
 
     // A union reports one error per member (plus the `anyOf` summary), so keep
     // the first failure per field: one line of copy per invalid field.
     const seen = new Set<string>();
     const messages: ValidationMessage[] = [];
+
     for (const error of errors) {
         const field = error.instancePath.replace(/^\//, "");
+
         if (seen.has(field)) continue;
         seen.add(field);
-        const copy = properties[field]?.error;
+        const property = properties[field];
         messages.push({
             field,
-            message: typeof copy === "string" ? copy : error.message,
+            message: Value.Check(FieldCopySchema, property)
+                ? property.error
+                : error.message,
         });
     }
 
@@ -198,6 +211,7 @@ export function toBoolean(
     value: string | boolean | undefined,
 ): boolean | undefined {
     if (value === undefined) return undefined;
+
     return value === true || value === "true";
 }
 
@@ -215,6 +229,7 @@ export const formBoolean = t.Union([
 /** A repeated query param arrives as a string, an array, or nothing. */
 export function toStringArray(value: string | string[] | undefined): string[] {
     if (value === undefined) return [];
+
     return Array.isArray(value) ? value : [value];
 }
 
@@ -226,21 +241,26 @@ export function toStringArray(value: string | string[] | undefined): string[] {
 export type ApiError = { status: number; value: unknown } | null | undefined;
 
 /** The upstream message of an Eden error, when it carries one. */
-export function apiErrorMessage(error: ApiError): string | undefined {
+/** `{ message }` from lister, or a validation body with a `summary`. */
+const ErrorBodySchema = Type.Object({
+    message: Type.Optional(Type.String()),
+    summary: Type.Optional(Type.String()),
+});
+
+/**
+ * Only `value` is read: Eden widens `status` to `unknown` when a route declares
+ * several statuses, so this also takes the sender client's errors.
+ */
+export function apiErrorMessage(
+    error: Pick<NonNullable<ApiError>, "value"> | null | undefined,
+): string | undefined {
     const value = error?.value;
-    if (typeof value === "string") {
-        return value.length > 0 ? value : undefined;
-    }
-    if (value && typeof value === "object") {
-        const record = value as { message?: unknown; summary?: unknown };
-        if (typeof record.message === "string" && record.message.length > 0) {
-            return record.message;
-        }
-        if (typeof record.summary === "string" && record.summary.length > 0) {
-            return record.summary;
-        }
-    }
-    return undefined;
+
+    if (Value.Check(Type.String(), value)) return value || undefined;
+
+    if (!Value.Check(ErrorBodySchema, value)) return undefined;
+
+    return value.message || value.summary || undefined;
 }
 
 /**
@@ -255,6 +275,7 @@ export function addErrorMessage(
     action: "add" | "save" = "add",
 ): ValidationMessage {
     const raw = apiErrorMessage(error) ?? "";
+
     if (/cmc\s*id/i.test(raw)) {
         return {
             field: "cmcId",
@@ -262,6 +283,7 @@ export function addErrorMessage(
                 "That CMC ID is already in use. Check the ID and try again.",
         };
     }
+
     if (/\bslug\b/i.test(raw)) {
         return {
             field: "slug",
@@ -269,6 +291,7 @@ export function addErrorMessage(
                 "That slug is already in use. Pick another slug and try again.",
         };
     }
+
     if (/\bcode\b/i.test(raw)) {
         return {
             field: "code",
@@ -276,6 +299,7 @@ export function addErrorMessage(
                 "That code is already in use. Pick another code and try again.",
         };
     }
+
     return {
         field: "",
         message: `Could not ${action} the ${entity}. Check the details are unique, then try again.`,
@@ -289,5 +313,6 @@ export function addErrorMessage(
  * This is the one place that asserts what the framework already guarantees.
  */
 export function resolvedQuery<T extends object>(query: T): Required<T> {
+    // SAFETY: Elysia applies every pagination default before the handler runs.
     return query as Required<T>;
 }

@@ -56,7 +56,7 @@ model {
     operator = actor 'Operator' 'Starts and stops exchanges, watches worker health, reads opportunities'
 
     // Adapters actually registered in orchestrator/registry.ts. Anything else
-    // in the SDK catalog (bitget, bitmart, okx) is unused debt.
+    // in the SDK catalog is unused debt.
     exchangeApis = external 'Exchange APIs' 'Binance, Gate.io, Indodax, KuCoin, MEXC'
     cmcApi = external 'CoinMarketCap API'
     indodaxApi = external 'Indodax' 'REST tickers and websocket orderbooks'

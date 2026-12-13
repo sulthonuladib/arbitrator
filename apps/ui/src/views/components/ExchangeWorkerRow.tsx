@@ -45,6 +45,7 @@ function statusView(
             reason: "No worker adapter is implemented for this exchange yet.",
         };
     }
+
     if (waiting) {
         return {
             label: "Waiting for pair",
@@ -52,6 +53,7 @@ function statusView(
             reason: "Started, but idle until a second exchange is started.",
         };
     }
+
     if (started) {
         return {
             label: "Running",
@@ -59,6 +61,7 @@ function statusView(
             reason: "Streaming order books for this exchange.",
         };
     }
+
     return {
         label: "Stopped",
         className: "badge badge-outline badge-xs opacity-70 sm:badge-sm",
@@ -86,6 +89,7 @@ export const WorkerStatusCell = ({
 }) => {
     const status = statusView(started, supported, waiting);
     const live = tally.connected + tally.reconnecting + tally.errored > 0;
+
     return (
         <td id={`worker-status-${slug}`}>
             <span
@@ -136,6 +140,7 @@ export const WorkerCountsCell = ({
     workers: WorkerDetail[];
 }) => {
     const understaffed = expectedWorkers > 0 && workerCount < expectedWorkers;
+
     return (
         <td
             id={`worker-counts-${slug}`}
@@ -312,8 +317,10 @@ export const ExchangeWorkerRow = ({
     workers,
 }: Props) => {
     const tally = tallyWorkerStates(states);
+
     const idle =
         workerCount === 0 && expectedWorkers === 0 && tally.errored === 0;
+
     return (
         <tr id={`worker-row-${exchange.slug}`}>
             <th scope="row" class="font-normal">

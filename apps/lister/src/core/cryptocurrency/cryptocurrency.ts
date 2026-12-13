@@ -60,6 +60,7 @@ export namespace Cryptocurrency {
                     bucket.push(market);
                     withdrawers.set(link.chainId, bucket);
                 }
+
                 if (link.depositEnabled) {
                     const bucket = depositors.get(link.chainId) ?? [];
                     bucket.push(market);
@@ -69,9 +70,11 @@ export namespace Cryptocurrency {
         }
 
         const routes: CryptocurrencyRoute[] = [];
+
         for (const [chainId, fromMarkets] of withdrawers) {
             for (const from of fromMarkets) {
                 const link = from.chainLinks.find((l) => l.chainId === chainId);
+
                 if (!link?.chain || !from.exchange) continue;
 
                 for (const to of depositors.get(chainId) ?? []) {
@@ -104,6 +107,7 @@ export namespace Cryptocurrency {
             .where(eq(cryptocurrency.id, id))
             .then((result) => result.at(0));
     }
+
     Array.from("");
 
     export async function getByCmcId(cmcId: number) {

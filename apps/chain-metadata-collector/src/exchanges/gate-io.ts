@@ -41,7 +41,9 @@ export const gateIoAdapter: ExchangeAdapter = {
 
         for (const currency of currencies) {
             const exchangeSymbol = currency.currency?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
+
             if (currency.delisted) continue;
 
             const chains: GateChain[] =
@@ -53,6 +55,7 @@ export const gateIoAdapter: ExchangeAdapter = {
 
             for (const chain of chains) {
                 const label = chain.name?.trim();
+
                 if (!label) continue;
 
                 networks.push({

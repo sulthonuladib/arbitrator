@@ -1,29 +1,41 @@
 import { t } from "elysia";
+import type { TProperties, TSchema } from "typebox";
 
 /**
  * Structural shape of a TypeBox 0.34 schema, which is what
  * `drizzle-typebox` emits. It is *not* the `typebox@1` shape Elysia v2 accepts
  * (`~kind` vs the old `Symbol(TypeBox.Kind)`), so it must be converted.
  */
+/** A JSON Schema literal value (`const`, `enum` members, `default`). */
+export type JsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | JsonValue[]
+    | { [key: string]: JsonValue };
+
 export interface LegacyTypeBoxSchema {
     type?: string;
-    properties?: Record<string, LegacyTypeBoxSchema>;
+    properties?: { [key: string]: LegacyTypeBoxSchema };
     required?: readonly string[];
     items?: LegacyTypeBoxSchema;
     anyOf?: LegacyTypeBoxSchema[];
     oneOf?: LegacyTypeBoxSchema[];
-    const?: unknown;
-    enum?: readonly unknown[];
+    const?: JsonValue;
+    enum?: readonly JsonValue[];
     format?: string;
     pattern?: string;
     minLength?: number;
     maxLength?: number;
     minimum?: number;
     maximum?: number;
-    default?: unknown;
+    exclusiveMinimum?: number;
+    exclusiveMaximum?: number;
+    multipleOf?: number;
+    default?: JsonValue;
     description?: string;
-    additionalProperties?: boolean;
-    [key: string]: unknown;
+    additionalProperties?: boolean | LegacyTypeBoxSchema;
 }
 
 const passthroughOptions = [
@@ -40,12 +52,41 @@ const passthroughOptions = [
     "multipleOf",
 ] as const;
 
-function optionsOf(schema: LegacyTypeBoxSchema): Record<string, unknown> {
-    const options: Record<string, unknown> = {};
-    for (const key of passthroughOptions) {
-        if (schema[key] !== undefined) options[key] = schema[key];
-    }
+type PassthroughKey = (typeof passthroughOptions)[number];
+
+/** The validation/documentation options carried over to the new schema. */
+type SchemaOptions = Pick<LegacyTypeBoxSchema, PassthroughKey>;
+
+function copyOption<K extends PassthroughKey>(
+    to: SchemaOptions,
+    from: LegacyTypeBoxSchema,
+    key: K,
+): void {
+    if (from[key] !== undefined) to[key] = from[key];
+}
+
+function optionsOf(schema: LegacyTypeBoxSchema): SchemaOptions {
+    const options: SchemaOptions = {};
+
+    for (const key of passthroughOptions) copyOption(options, schema, key);
+
     return options;
+}
+
+type LiteralValue = string | number | boolean;
+
+/** `const` values `t.Literal` can express (not null, objects or arrays). */
+function isLiteralValue(value: JsonValue | undefined): value is LiteralValue {
+    return (
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+    );
+}
+
+/** Enum members `t.UnionEnum` accepts. */
+function isEnumValue(value: JsonValue): value is string | number {
+    return typeof value === "string" || typeof value === "number";
 }
 
 /**
@@ -70,19 +111,25 @@ function optionsOf(schema: LegacyTypeBoxSchema): Record<string, unknown> {
  * The values of `anyOf`/`oneOf` when every member is a single constant, which
  * is how pgEnums and TypeBox 0.34 unions of literals arrive.
  */
-function literalValues(members: LegacyTypeBoxSchema[]): unknown[] | undefined {
-    const values: unknown[] = [];
+function literalValues(
+    members: LegacyTypeBoxSchema[],
+): JsonValue[] | undefined {
+    const values: JsonValue[] = [];
+
     for (const member of members) {
-        if ("const" in member) {
+        if (member.const !== undefined) {
             values.push(member.const);
             continue;
         }
+
         if (Array.isArray(member.enum) && member.enum.length === 1) {
             values.push(member.enum[0]);
             continue;
         }
+
         return undefined;
     }
+
     return values.length > 0 ? values : undefined;
 }
 
@@ -97,32 +144,37 @@ function literalValues(members: LegacyTypeBoxSchema[]): unknown[] | undefined {
  * emits a cleaner JSON Schema `enum`. Unions wider than a constant set still fall
  * back to `t.Union`.
  */
-function enumSchema(values: readonly unknown[]): any {
-    if (values.length === 0) return t.Never();
-    return t.UnionEnum(values as unknown as [never, ...never[]]);
+function enumSchema(values: readonly JsonValue[]): TSchema {
+    const [first, ...rest] = values.filter(isEnumValue);
+
+    if (first === undefined) return t.Never();
+
+    return t.UnionEnum([first, ...rest]);
 }
 
-export function toElysiaSchema(schema: LegacyTypeBoxSchema): any {
-    if (!schema || typeof schema !== "object") return t.Any();
-
+export function toElysiaSchema(schema: LegacyTypeBoxSchema): TSchema {
     if (Array.isArray(schema.anyOf) || Array.isArray(schema.oneOf)) {
         const members = (schema.anyOf ?? schema.oneOf)!;
         const values = literalValues(members);
+
         if (values) return enumSchema(values);
+
         return t.Union(members.map((member) => toElysiaSchema(member)));
     }
+
     if (Array.isArray(schema.enum)) return enumSchema(schema.enum);
-    if ("const" in schema)
-        return schema.const === null
-            ? t.Null()
-            : t.Literal(schema.const as string | number | boolean);
+
+    if (schema.const === null) return t.Null();
+
+    if (isLiteralValue(schema.const)) return t.Literal(schema.const);
 
     const options = optionsOf(schema);
 
     switch (schema.type) {
         case "object": {
             const required = new Set(schema.required ?? []);
-            const properties: Record<string, any> = {};
+            const properties: TProperties = {};
+
             for (const [key, value] of Object.entries(
                 schema.properties ?? {},
             )) {
@@ -131,10 +183,15 @@ export function toElysiaSchema(schema: LegacyTypeBoxSchema): any {
                     ? converted
                     : t.Optional(converted);
             }
-            if (schema.additionalProperties === false)
-                options.additionalProperties = false;
-            return t.Object(properties, options);
+
+            const closed = schema.additionalProperties === false;
+
+            return t.Object(
+                properties,
+                closed ? { ...options, additionalProperties: false } : options,
+            );
         }
+
         case "array":
             return t.Array(
                 schema.items ? toElysiaSchema(schema.items) : t.Unknown(),

@@ -38,6 +38,7 @@ export const AnalyticsController = new Elysia({
     .get("/analytics", { query: analyticsQuery }, ({ query, hx }) => {
         const filter = parseTransferGapFilter(query);
         hx.pushURL(transferGapURL("/analytics", filter));
+
         if (!hx.isHTMX) {
             return (
                 <BaseLayout title="Arbitrator - Analytics" heading="Analytics">
@@ -45,6 +46,7 @@ export const AnalyticsController = new Elysia({
                 </BaseLayout>
             );
         }
+
         return (
             <>
                 <PageHeading heading="Analytics" oob />
@@ -60,10 +62,13 @@ export const AnalyticsController = new Elysia({
         async ({ query, hx }) => {
             const filter = parseTransferGapFilter(query);
             hx.pushURL(transferGapURL("/analytics", filter));
+
             if (!hx.isHTMX) {
                 return redirect(transferGapURL("/analytics", filter));
             }
+
             const result = await loadTransferGaps(filter);
+
             return (
                 <>
                     <TransferGapResults filter={filter} result={result} />

@@ -3,6 +3,7 @@ import {
     type OrchestratorStatus,
 } from "@arbitrator/contracts";
 import { env } from "@arbitrator/env-loader";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 
 const senderHttpUrl = () => env.SENDER_URL;
@@ -15,6 +16,7 @@ type StatusListener = (status: OrchestratorStatus) => void;
 const listeners = new Set<StatusListener>();
 let socket: WebSocket | null = null;
 let reconnectDelayMs = 500;
+
 /** Last status pushed by the sender; served to browsers that connect mid-idle. */
 let lastStatus: OrchestratorStatus | undefined;
 
@@ -27,14 +29,17 @@ let lastStatus: OrchestratorStatus | undefined;
 export function subscribeToSenderStatus(listener: StatusListener): () => void {
     listeners.add(listener);
     ensureConnected();
+
     return () => {
         listeners.delete(listener);
+
         if (listeners.size === 0) {
             try {
                 socket?.close();
             } catch {
                 // Closing a dead socket is a no-op.
             }
+
             socket = null;
             reconnectDelayMs = 500;
         }
@@ -54,6 +59,7 @@ function ensureConnected(): void {
 function connect(): void {
     const url = senderWsUrl();
     let next: WebSocket;
+
     try {
         next = new WebSocket(url);
     } catch (error) {
@@ -61,8 +67,10 @@ function connect(): void {
             `[sender-stream] connect to ${url} failed: ${error instanceof Error ? error.message : String(error)}`,
         );
         scheduleReconnect(url);
+
         return;
     }
+
     socket = next;
 
     next.addEventListener("open", () => {
@@ -71,23 +79,30 @@ function connect(): void {
     });
 
     next.addEventListener("message", (event) => {
-        if (typeof event.data !== "string") return;
+        // Status frames are JSON text; a binary frame is not one.
+        if (!Value.Check(Type.String(), event.data)) return;
         let json: unknown;
+
         try {
             json = JSON.parse(event.data);
         } catch {
             console.warn("[sender-stream] dropped non-JSON frame");
+
             return;
         }
+
         // The contracts schemas are Elysia `t` (TypeBox); `Value.Check` is the
         // type guard, so `json` narrows to `SenderStatusEvent` below.
         if (!Value.Check(senderStatusEventSchema, json)) {
             console.warn(
                 `[sender-stream] dropped invalid frame: ${event.data.slice(0, 160)}`,
             );
+
             return;
         }
+
         lastStatus = json.status;
+
         for (const listener of listeners) {
             listener(json.status);
         }

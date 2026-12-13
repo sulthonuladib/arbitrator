@@ -17,6 +17,7 @@ export const ExchangeAssignmentCard = ({
     const editSymbol = `const r=document.getElementById('symbol-editor-${market.id}');r.hidden=false;document.querySelectorAll('[data-symbol-trigger="${market.id}"]').forEach(b=>b.setAttribute('aria-expanded','true'));r.querySelector('input').focus()`;
     const closeSymbol = `document.getElementById('symbol-editor-${market.id}').hidden=true;const edit=[...document.querySelectorAll('[data-symbol-trigger="${market.id}"]')].find(b=>b.getClientRects().length);document.querySelectorAll('[data-symbol-trigger="${market.id}"]').forEach(b=>b.setAttribute('aria-expanded','false'));edit?.focus()`;
     const cancelSymbol = `this.form.reset();document.getElementById('symbol-error-${market.id}').replaceChildren();this.form.querySelector('input').removeAttribute('aria-invalid');${closeSymbol}`;
+
     return (
         <tbody
             id={`market-card-${market.id}`}

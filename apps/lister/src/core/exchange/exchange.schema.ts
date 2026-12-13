@@ -18,10 +18,12 @@ import { exchange } from "./exchange.sql";
  * agrees with the columns the repository reads and writes.
  */
 type ExchangeRow = typeof exchange.$inferSelect;
+
 type ExchangeInsertRow = Omit<
     typeof exchange.$inferInsert,
     "createdAt" | "updatedAt"
 >;
+
 type ExchangeUpdateRow = Partial<ExchangeInsertRow>;
 
 const exchangeInsertColumns = fromDrizzle(createInsertSchema(exchange));
@@ -30,9 +32,11 @@ const exchangeUpdateColumns = fromDrizzle(createUpdateSchema(exchange));
 export const exchangeInsertSchema = typedSchema<ExchangeInsertRow>(
     t.Omit(exchangeInsertColumns, ["createdAt", "updatedAt"]),
 );
+
 export const exchangeUpdateSchema = typedSchema<ExchangeUpdateRow>(
     t.Omit(exchangeUpdateColumns, ["createdAt", "updatedAt"]),
 );
+
 export const exchangeSelectSchema = fromDrizzle<ExchangeRow>(
     createSelectSchema(exchange),
 );

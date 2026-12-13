@@ -49,10 +49,12 @@ export const bitgetAdapter: ExchangeAdapter = {
 
         for (const coin of body.data ?? []) {
             const exchangeSymbol = coin.coin?.trim().toUpperCase();
+
             if (!exchangeSymbol) continue;
 
             for (const chain of coin.chains ?? []) {
                 const label = chain.chain?.trim();
+
                 if (!label) continue;
 
                 networks.push({

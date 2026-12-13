@@ -18,6 +18,7 @@ const DESKTOP_QUERY = "(min-width: 64rem)";
 
 function initDrawerState() {
     const toggle = document.querySelector<HTMLInputElement>("#left-drawer");
+
     if (!toggle) return;
 
     const button = document.querySelector<HTMLButtonElement>("#sidebar-toggle");
@@ -66,7 +67,8 @@ function closeOverlayOnNavigate(toggle: HTMLInputElement) {
     document.addEventListener("click", (event) => {
         if (window.matchMedia(DESKTOP_QUERY).matches) return;
 
-        const target = event.target as Element | null;
+        const target = event.target instanceof Element ? event.target : null;
+
         if (!target?.closest(".drawer-side a[hx-get]")) return;
 
         toggle.checked = false;

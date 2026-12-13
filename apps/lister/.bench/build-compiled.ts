@@ -10,10 +10,13 @@
 import { aot } from "elysia/plugin/aot/bun";
 
 const started = performance.now();
+
 const result = await Bun.build({
     entrypoints: ["./src/index.ts"],
     outdir: "./.bench/bin",
     target: "bun",
+    // SAFETY: `compile.aot` is newer than the installed Bun typings; this
+    // bench only runs on a Bun build that has the AOT compiler.
     compile: {
         aot: true,
         outfile: "./.bench/bin/lister-aot",
@@ -34,4 +37,5 @@ console.log(
         ),
     }),
 );
+
 process.exit(0);

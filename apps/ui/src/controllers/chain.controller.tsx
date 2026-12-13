@@ -44,6 +44,7 @@ export const ChainController = new Elysia({
         },
         ({ query, hx }) => {
             hx.pushURL(createPushURL("/chain", query));
+
             if (!hx.isHTMX) {
                 return (
                     <BaseLayout title="Arbitrator - Chains" heading="Chains">
@@ -51,6 +52,7 @@ export const ChainController = new Elysia({
                     </BaseLayout>
                 );
             }
+
             return (
                 <>
                     <PageHeading heading="Chains" oob />
@@ -68,9 +70,11 @@ export const ChainController = new Elysia({
         },
         async ({ query, hx }) => {
             hx.pushURL(createPushURL("/chain", query));
+
             if (!hx.isHTMX) {
                 return redirect(createPushURL("/chain", query));
             }
+
             return <ChainResults {...resolvedQuery(query)} />;
         },
     )
@@ -84,7 +88,9 @@ export const ChainController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/chain");
             }
+
             const { data, error } = await lister.chain({ id: params.id }).get();
+
             if (!data || error) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -93,6 +99,7 @@ export const ChainController = new Elysia({
                         message: "chain not found",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -108,20 +115,24 @@ export const ChainController = new Elysia({
         },
         async ({ params, body, hx, lister }) => {
             const parsed = formParse(chainUpdateBody, body);
+
             if (!parsed.ok) {
                 hx.triggerEvent({
                     "chain-validation-error": {
                         fields: parsed.messages.map(({ field }) => field),
                     },
                 });
+
                 return status(
                     422,
                     <ValidationErrorList messages={parsed.messages} />,
                 );
             }
+
             const { data, error } = await lister
                 .chain({ id: params.id })
                 .patch(parsed.value);
+
             if (error || !data) {
                 if (error && error.status < 500) {
                     const messages =
@@ -134,16 +145,19 @@ export const ChainController = new Elysia({
                                   },
                               ]
                             : [addErrorMessage("chain", error, "save")];
+
                     hx.triggerEvent({
                         "chain-validation-error": {
                             fields: messages.map(({ field }) => field),
                         },
                     });
+
                     return status(
                         422,
                         <ValidationErrorList messages={messages} />,
                     );
                 }
+
                 hx.reswap("none");
                 hx.triggerEvent({
                     "make-toast": {
@@ -152,6 +166,7 @@ export const ChainController = new Elysia({
                             "Unable to save the chain. Your changes are still here. Try again.",
                     },
                 });
+
                 return status(502, "");
             }
 
@@ -162,6 +177,7 @@ export const ChainController = new Elysia({
                 },
                 "chain-updated": {},
             });
+
             return <ChainTableRow {...data} />;
         },
     )
@@ -175,6 +191,7 @@ export const ChainController = new Elysia({
             const { data, error } = await lister
                 .chain({ id: params.id })
                 .delete();
+
             if (error || !data) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -184,6 +201,7 @@ export const ChainController = new Elysia({
                             "Unable to delete the chain. Refresh the list and try again.",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -195,6 +213,7 @@ export const ChainController = new Elysia({
                 },
                 "chain-deleted": { target: "body", id: data.id },
             });
+
             return "";
         },
     )
@@ -206,6 +225,7 @@ export const ChainController = new Elysia({
         },
         async ({ body, hx, lister }) => {
             const parsed = formParse(chainBody, body);
+
             if (!parsed.ok) {
                 const messages = parsed.messages;
                 hx.triggerEvent({
@@ -213,10 +233,12 @@ export const ChainController = new Elysia({
                         fields: messages.map(({ field }) => field),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
             const { data, error } = await lister.chain.post(parsed.value);
+
             if (error || !data) {
                 const messages = [addErrorMessage("chain", error)];
                 hx.triggerEvent({
@@ -226,10 +248,13 @@ export const ChainController = new Elysia({
                     },
                     "chain-validation-error": {
                         fields: messages
+                            .values()
                             .map(({ field }) => field)
-                            .filter(Boolean),
+                            .filter(Boolean)
+                            .toArray(),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
@@ -237,6 +262,7 @@ export const ChainController = new Elysia({
                 "make-toast": { level: "success", message: "Chain added" },
                 "chain-created": { id: data.id },
             });
+
             return (
                 <>
                     <ChainTableRow {...data} />

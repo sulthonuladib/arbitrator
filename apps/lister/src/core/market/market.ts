@@ -35,10 +35,12 @@ function findTransferableChain(
 
     for (const b of bLinks) {
         const a = aByChain.get(b.chainId);
+
         if (!a) continue;
 
         const aToB = a.withdrawEnabled && b.depositEnabled;
         const bToA = b.withdrawEnabled && a.depositEnabled;
+
         if (aToB || bToA) return b.chainId;
     }
 
@@ -52,10 +54,14 @@ function addSubscription(
     symbol: string,
 ) {
     const key = `${exchangeId}:${cmcId}`;
+
     if (!map.has(key)) {
         map.set(key, { exchangeId, cmcId, symbol });
     }
 }
+
+/** The relational-query filter `getAllWithRelations` builds. */
+type MarketWhere = { exchangeId?: number; cryptocurrencyId?: number };
 
 export namespace Market {
     export async function exists(filter: MarketFilterExists): Promise<boolean> {
@@ -79,14 +85,17 @@ export namespace Market {
     }): Promise<MarketSelect[]> {
         if (filter) {
             const conditions = [];
+
             if (filter.exchangeId) {
                 conditions.push(eq(market.exchangeId, filter.exchangeId));
             }
+
             if (filter.cryptocurrencyId) {
                 conditions.push(
                     eq(market.cryptocurrencyId, filter.cryptocurrencyId),
                 );
             }
+
             if (conditions.length > 0) {
                 return await database
                     .select()
@@ -107,16 +116,18 @@ export namespace Market {
         exchangeId?: number;
         cryptocurrencyId?: number;
     }): Promise<MarketWithRelations[]> {
-        const where: { exchangeId?: number; cryptocurrencyId?: number } = {};
+        const where: MarketWhere = {};
+
         if (filter?.exchangeId) where.exchangeId = filter.exchangeId;
+
         if (filter?.cryptocurrencyId) {
             where.cryptocurrencyId = filter.cryptocurrencyId;
         }
 
-        // Drizzle v1 throws on an explicit `where: undefined`, so the key is
-        // only present when there is a filter.
+        // Drizzle v1 throws on `where: undefined`; an empty filter object
+        // builds no condition.
         const rows = await database.query.market.findMany({
-            ...(Object.keys(where).length > 0 ? { where } : {}),
+            where,
             with: { exchange: true, cryptocurrency: true },
             orderBy: { id: "asc" },
         });
@@ -136,6 +147,7 @@ export namespace Market {
         const values: Partial<
             Pick<MarketSelect, "tradeEnabled" | "exchangeSymbol">
         > & { tradeDisabledAt?: SQL | null } = {};
+
         if (payload.tradeEnabled !== undefined) {
             values.tradeEnabled = payload.tradeEnabled;
             values.tradeDisabledAt = disabledAtFor(
@@ -143,6 +155,7 @@ export namespace Market {
                 market.tradeDisabledAt,
             );
         }
+
         if (payload.exchangeSymbol !== undefined) {
             values.exchangeSymbol = payload.exchangeSymbol;
         }
@@ -194,6 +207,7 @@ export namespace Market {
         }
 
         const marketIds = markets.map((item) => item.id);
+
         const links = await database
             .select()
             .from(chainLink)
@@ -207,17 +221,20 @@ export namespace Market {
         const cryptocurrencyIds = [
             ...new Set(markets.map((item) => item.cryptocurrencyId)),
         ];
+
         const cryptocurrencyRows = await database
             .select()
             .from(cryptocurrency)
             .where(inArray(cryptocurrency.id, cryptocurrencyIds));
 
         const exchangeById = new Map(exchangeRows.map((row) => [row.id, row]));
+
         const cryptocurrencyById = new Map(
             cryptocurrencyRows.map((row) => [row.id, row]),
         );
 
         const linksByMarket = new Map<number, typeof links>();
+
         for (const link of links) {
             const bucket = linksByMarket.get(link.marketId) ?? [];
             bucket.push(link);
@@ -225,6 +242,7 @@ export namespace Market {
         }
 
         const byCryptocurrency = new Map<number, typeof markets>();
+
         for (const item of markets) {
             const bucket = byCryptocurrency.get(item.cryptocurrencyId) ?? [];
             bucket.push(item);
@@ -236,6 +254,7 @@ export namespace Market {
 
         for (const [cryptocurrencyId, group] of byCryptocurrency) {
             const coin = cryptocurrencyById.get(cryptocurrencyId);
+
             if (!coin) continue;
 
             for (let i = 0; i < group.length; i += 1) {
@@ -244,12 +263,14 @@ export namespace Market {
                     const b = group[j]!;
 
                     if (a.exchangeId === b.exchangeId) continue;
+
                     if (!a.tradeEnabled || !b.tradeEnabled) continue;
 
                     const chainId = findTransferableChain(
                         linksByMarket.get(a.id) ?? [],
                         linksByMarket.get(b.id) ?? [],
                     );
+
                     if (chainId === undefined) continue;
 
                     addSubscription(
@@ -278,8 +299,10 @@ export namespace Market {
         const presentExchangeIds = new Set(
             markets.map((item) => item.exchangeId),
         );
+
         const exchanges = [...presentExchangeIds].flatMap((id) => {
             const row = exchangeById.get(id);
+
             return row
                 ? [
                       {

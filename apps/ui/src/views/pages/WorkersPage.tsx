@@ -20,14 +20,17 @@ export function workerRowProps(status: SenderStatus, exchange: ExchangeSelect) {
     const own = status.workers.filter(
         (worker) => worker.exchangeSlug === exchange.slug,
     );
+
     const states = countWorkerStates(own);
     states.exited =
         (states.exited ?? 0) + (status.failures[exchange.slug] ?? 0);
 
     const desired = status.desired[exchange.slug] ?? 0;
     const capacity = status.capacity[exchange.slug] ?? 0;
+
     const expectedWorkers =
         capacity > 0 && desired > 0 ? Math.ceil(desired / capacity) : 0;
+
     const started = status.started.includes(exchange.slug);
 
     return {
@@ -178,7 +181,7 @@ export const WorkersResults = ({ data }: { data: WorkersData }) => {
  * a row partial.
  */
 export const WorkersPage = ({ data }: { data: WorkersData }) => {
-    const wsAttributes: Record<string, string> = {
+    const wsAttributes = {
         "hx-ws:connect": "/workers/ws",
         "hx-target": "#workers-results",
         "hx-swap": "none",

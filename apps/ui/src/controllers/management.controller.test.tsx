@@ -13,10 +13,15 @@ import { ChainController } from "./chain.controller";
 import { CryptocurrencyController } from "./coin.controller";
 import { ExchangeController } from "./market.controller";
 
+/** The fake upstream only reads JSON request bodies. */
+const isTextBody = (body: BodyInit | null | undefined): body is string =>
+    typeof body === "string";
+
 const timestamps = {
     createdAt: new Date("2026-11-01"),
     updatedAt: new Date("2026-11-01"),
 };
+
 const coin: CryptocurrencySelect = {
     id: 1,
     cmcId: 1,
@@ -26,6 +31,7 @@ const coin: CryptocurrencySelect = {
     logo: "https://example.com/coin.png",
     ...timestamps,
 };
+
 const exchange: ExchangeSelect = {
     id: 2,
     cmcId: 270,
@@ -36,12 +42,14 @@ const exchange: ExchangeSelect = {
     registeredOnCmc: true,
     ...timestamps,
 };
+
 const chain: ChainSelect = {
     id: 3,
     name: "Bitcoin",
     code: "BTC",
     ...timestamps,
 };
+
 const market: MarketWithRelations = {
     id: 4,
     exchangeId: 2,
@@ -68,11 +76,13 @@ const meta = {
     hasNextPage: false,
     hasPreviousPage: false,
 };
+
 const app = new Elysia()
     .use(CryptocurrencyController)
     .use(ExchangeController)
     .use(ChainController)
     .use(AssignmentController);
+
 let calls: Array<{ path: string; method: string; body: unknown }> = [];
 let failure: { status: number; message: string } | undefined;
 let fetchMock: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
@@ -83,47 +93,59 @@ beforeAll(() => {
             const url = new URL(
                 input instanceof Request ? input.url : String(input),
             );
+
             const method = init?.method ?? "GET";
-            const body =
-                typeof init?.body === "string"
-                    ? JSON.parse(init.body)
-                    : undefined;
+
+            const body = isTextBody(init?.body)
+                ? JSON.parse(init.body)
+                : undefined;
+
             calls.push({ path: url.pathname, method, body });
+
             if (failure && method !== "GET")
                 return Response.json(
                     { message: failure.message },
                     { status: failure.status },
                 );
+
             if (url.pathname === "/market/available-exchanges")
                 return Response.json({ data: [exchange], meta });
+
             if (url.pathname === "/chain-link/available-chains")
                 return Response.json({ data: [chain], meta });
+
             if (url.pathname === "/market/detailed")
                 return Response.json([market]);
+
             if (url.pathname === "/chain-link/detailed")
                 return Response.json([]);
+
             if (url.pathname === "/market/4") return Response.json(market);
+
             if (url.pathname === "/cryptocurrency/1/routes")
                 return Response.json({ exchanges: [], routes: [] });
+
             if (url.pathname === "/market" || url.pathname === "/market/assign")
                 return Response.json(market);
+
             if (url.pathname === "/market/unassign")
                 return Response.json(market);
+
             if (url.pathname === "/cryptocurrency/1")
-                return Response.json({
-                    ...coin,
-                    ...(method === "PATCH" ? body : {}),
-                });
+                return Response.json(
+                    method === "PATCH" ? { ...coin, ...body } : coin,
+                );
+
             if (url.pathname === "/exchange/2")
-                return Response.json({
-                    ...exchange,
-                    ...(method === "PATCH" ? body : {}),
-                });
+                return Response.json(
+                    method === "PATCH" ? { ...exchange, ...body } : exchange,
+                );
+
             if (url.pathname === "/chain/3")
-                return Response.json({
-                    ...chain,
-                    ...(method === "PATCH" ? body : {}),
-                });
+                return Response.json(
+                    method === "PATCH" ? { ...chain, ...body } : chain,
+                );
+
             if (url.pathname === "/chain-link/5")
                 return Response.json({
                     id: 5,
@@ -141,6 +163,7 @@ beforeAll(() => {
         },
         { preconnect: fetch.preconnect },
     );
+
     fetchMock = spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
 });
 
@@ -148,6 +171,7 @@ beforeEach(() => {
     calls = [];
     failure = undefined;
 });
+
 afterAll(() => fetchMock.mockRestore());
 
 function request(
@@ -155,20 +179,18 @@ function request(
     method = "GET",
     values?: Record<string, string>,
 ) {
-    return app.handle(
-        new Request(`http://localhost${path}`, {
-            method,
-            headers: {
-                "HX-Request": "true",
-                ...(values
-                    ? { "content-type": "application/x-www-form-urlencoded" }
-                    : {}),
-            },
-            ...(values && method !== "GET" && method !== "DELETE"
-                ? { body: new URLSearchParams(values) }
-                : {}),
-        }),
-    );
+    const headers = new Headers({ "HX-Request": "true" });
+    const init: RequestInit = { method, headers };
+
+    if (values) {
+        headers.set("content-type", "application/x-www-form-urlencoded");
+    }
+
+    if (values && method !== "GET" && method !== "DELETE") {
+        init.body = new URLSearchParams(values);
+    }
+
+    return app.handle(new Request(`http://localhost${path}`, init));
 }
 
 test("coin edits validate inline without writing or announcing success", async () => {
@@ -176,6 +198,7 @@ test("coin edits validate inline without writing or announcing success", async (
         name: "   ",
         cmcId: "0",
     });
+
     expect(response.status).toBe(422);
     expect(await response.text()).toContain("Enter the coin name.");
     expect(response.headers.get("HX-Trigger")).toContain(
@@ -190,6 +213,7 @@ test("successful coin edits coerce form numbers and return only the updated row"
         name: " Bitcoin ",
         cmcId: "1",
     });
+
     expect(response.status).toBe(200);
     expect(calls).toEqual([
         {
@@ -212,9 +236,11 @@ test("duplicate values stay in the editor with a field-specific error", async ()
 
 test("upstream save failures never close the editor or replace its row", async () => {
     failure = { status: 500, message: "Internal server error" };
+
     const response = await request("/coins/1/edit", "PATCH", {
         name: "Bitcoin",
     });
+
     expect(response.status).toBe(502);
     expect(response.headers.get("HX-Reswap")).toBe("none");
     expect(response.headers.get("HX-Trigger")).not.toContain("coin-updated");
@@ -226,6 +252,7 @@ test("exchange editing preserves an explicit false CoinMarketCap setting", async
         registeredOnCmc: "false",
         cmcId: "270",
     });
+
     expect(response.status).toBe(200);
     expect(calls[0]?.body).toEqual({ registeredOnCmc: false, cmcId: 270 });
     expect(await response.text()).toContain('id="market-table-row-2"');
@@ -244,6 +271,7 @@ const deletionCases: Array<[string, string, string]> = [
     ["/markets/2", "/exchange/2", "exchange-deleted"],
     ["/chain/3", "/chain/3", "chain-deleted"],
 ];
+
 for (const [path, upstream, event] of deletionCases) {
     test(`${path}: deletion uses the existing service operation and refreshes list state`, async () => {
         const response = await request(path, "DELETE");
@@ -291,6 +319,7 @@ test("an exchange symbol save keeps the chain panel independent", async () => {
     const response = await request("/coins/1/assignments/4", "PATCH", {
         exchangeSymbol: " XBT ",
     });
+
     expect(response.status).toBe(200);
     expect(calls.find(({ method }) => method === "PATCH")?.body).toEqual({
         exchangeId: 2,
@@ -309,6 +338,7 @@ test("an invalid symbol reports a field error without saving", async () => {
     const response = await request("/coins/1/assignments/4", "PATCH", {
         exchangeSymbol: " ",
     });
+
     expect(response.status).toBe(422);
     expect(await response.text()).toContain('aria-invalid="true"');
     expect(calls.every(({ method }) => method === "GET")).toBe(true);
@@ -316,9 +346,11 @@ test("an invalid symbol reports a field error without saving", async () => {
 
 test("a failed trade switch restores its saved value", async () => {
     failure = { status: 500, message: "Unavailable" };
+
     const response = await request("/coins/1/assignments/4", "PATCH", {
         tradeEnabled: "false",
     });
+
     expect(response.headers.get("HX-Reswap")).toBe("none");
     expect(response.headers.get("HX-Trigger")).toContain('"tradeEnabled":true');
 });
@@ -333,6 +365,7 @@ test("assignment workspaces have reloadable URLs and both navigation destination
     const response = await app.handle(
         new Request("http://localhost/coins/1/assignment"),
     );
+
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('id="coin-workspace-identity"');
@@ -351,9 +384,11 @@ test("workspace editing updates its identity rather than targeting an absent tab
     expect(await editor.text()).toContain(
         'hx-target="#coin-workspace-identity"',
     );
+
     const response = await request("/coins/1/edit?view=workspace", "PATCH", {
         name: "New coin name",
     });
+
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('id="coin-workspace-identity"');
@@ -365,6 +400,7 @@ test("transfer routes are a reloadable workspace destination", async () => {
     const response = await app.handle(
         new Request("http://localhost/coins/1/routes"),
     );
+
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('aria-label="Coin workspace"');

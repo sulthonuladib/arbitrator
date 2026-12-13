@@ -11,6 +11,7 @@ function signal(
     sellExchangeId = 2,
     route: OpportunitySignal["route"] = "usdt-usdt",
 ): OpportunitySignal {
+    // SAFETY: every route is `<buy>-<sell>` of two base currencies.
     const [buyCurrency, sellCurrency] = route.split("-") as [
         OpportunitySignal["buyExchange"]["baseCurrency"],
         OpportunitySignal["sellExchange"]["baseCurrency"],
@@ -64,26 +65,32 @@ beforeAll(() => {
             const url = new URL(
                 input instanceof Request ? input.url : String(input),
             );
+
             if (url.pathname === "/opportunity") {
                 // Mirror the real lister: route filter first, then the global
                 // limit (60 by default).
                 const routes = url.searchParams.getAll("route");
                 const limit = Number(url.searchParams.get("limit") ?? 60);
+
                 const filtered =
                     routes.length === 0
                         ? signals
                         : signals.filter((signal) =>
                               routes.includes(signal.route),
                           );
+
                 return Response.json(filtered.slice(0, limit));
             }
+
             if (url.pathname === "/exchange")
                 return Response.json({ data: [] });
             throw new Error(`Unexpected test request: ${url.pathname}`);
         },
         { preconnect: fetch.preconnect },
     );
+
     fetchMock = spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
+
     return new Promise<void>((resolve) => {
         app.listen({ hostname: "127.0.0.1", port: 0 }, () => resolve());
     });
@@ -99,6 +106,7 @@ function connect(query = "orderBy=profitPercentage") {
     const ws = new WebSocket(
         `ws://127.0.0.1:${app.server!.port}/signals/ws?${query}`,
     );
+
     const messages: string[] = [];
     let notify: (() => void) | undefined;
     ws.addEventListener("message", (event) => {
@@ -118,6 +126,7 @@ function connect(query = "orderBy=profitPercentage") {
                             ),
                         2000,
                     );
+
                     notify = () => {
                         clearTimeout(timer);
                         notify = undefined;
@@ -125,13 +134,16 @@ function connect(query = "orderBy=profitPercentage") {
                     };
                 });
             }
+
             return messages.shift()!;
         },
         async close() {
             if (ws.readyState === WebSocket.CLOSED) return;
+
             const closed = new Promise<void>((resolve) => {
                 ws.addEventListener("close", () => resolve(), { once: true });
             });
+
             ws.close();
             await closed;
         },
@@ -141,6 +153,7 @@ function connect(query = "orderBy=profitPercentage") {
 test("live updates insert newly profitable signals without reloading", async () => {
     signals = [signal(1)];
     const client = connect();
+
     try {
         const snapshot = await client.next();
         expect(snapshot).toContain('id="signal-list"');
@@ -216,6 +229,7 @@ test("live updates insert newly profitable signals without reloading", async () 
 test("joining, reconnecting and switching streams resync the full board", async () => {
     signals = [signal(5)];
     const first = connect();
+
     try {
         const snapshot = await first.next();
         expect(snapshot).toContain(
@@ -224,6 +238,7 @@ test("joining, reconnecting and switching streams resync the full board", async 
         expect(snapshot).toContain('id="signal-card-5-1-2"');
 
         const second = connect();
+
         try {
             expect(await second.next()).toBe(snapshot);
         } finally {
@@ -243,8 +258,10 @@ test("route subscriptions only stream the selected routes", async () => {
     signals = [signal(10, 2, "idr-usdt"), signal(11, 2, "usdt-usdt")];
 
     const routeA = connect("orderBy=profitPercentage&route=idr-usdt");
+
     try {
         let frame = await routeA.next();
+
         // The first frame can still be the previous test's cache; wait for the
         // routed refresh to carry the route-A card.
         for (
@@ -262,8 +279,10 @@ test("route subscriptions only stream the selected routes", async () => {
     }
 
     const all = connect();
+
     try {
         let frame = await all.next();
+
         for (
             let attempt = 0;
             attempt < 5 && !frame.includes('id="signal-card-11-1-2"');
@@ -299,6 +318,7 @@ test("route subscriptions only stream the selected routes", async () => {
         .filter((url) => url.pathname === "/opportunity");
 
     expect(opportunityUrls.length).toBeGreaterThan(0);
+
     for (const url of opportunityUrls) {
         expect(url.searchParams.get("limit")).toBe("60");
     }

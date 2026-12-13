@@ -4,6 +4,9 @@ import { UNMAPPED_CHAIN } from "./config";
 import { must } from "./lister";
 import type { Snapshot } from "./types";
 
+/** The chain-link flags an import run updates. */
+type LinkFlagChanges = { withdrawEnabled?: boolean; depositEnabled?: boolean };
+
 export type ImportOptions = {
     /** Log the diff without writing anything. */
     dryRun?: boolean;
@@ -52,6 +55,7 @@ export async function importSnapshot(
     options: ImportOptions = {},
 ): Promise<ImportSummary> {
     const { dryRun = false, replaceUnmapped = false } = options;
+
     const only =
         options.only && options.only.length > 0
             ? new Set(options.only)
@@ -67,8 +71,10 @@ export async function importSnapshot(
     };
 
     let warningBudget = 25;
+
     const warn = (message: string): void => {
         summary.warnings.push(message);
+
         if (warningBudget > 0) {
             warningBudget -= 1;
             console.warn(`warn: ${message}`);
@@ -79,26 +85,31 @@ export async function importSnapshot(
         "list exchanges",
         await lister.exchange.get({ query: { limit: -1 } }),
     ).data;
+
     const exchangeBySlug = new Map(exchanges.map((e) => [e.slug, e]));
 
     const cryptocurrencies = must(
         "list cryptocurrencies",
         await lister.cryptocurrency.get({ query: { limit: -1 } }),
     ).data;
+
     const coinById = new Map(cryptocurrencies.map((c) => [c.id, c]));
 
     const markets = must(
         "list markets",
         await lister.market.get({ query: {} }),
     );
+
     const marketByExchangeSymbol = new Map<string, (typeof markets)[number]>();
     const marketByCoinSymbol = new Map<string, (typeof markets)[number]>();
+
     for (const market of markets) {
         marketByExchangeSymbol.set(
             `${market.exchangeId}:${market.exchangeSymbol.toUpperCase()}`,
             market,
         );
         const coin = coinById.get(market.cryptocurrencyId);
+
         if (coin) {
             marketByCoinSymbol.set(
                 `${market.exchangeId}:${coin.symbol.toUpperCase()}`,
@@ -111,9 +122,11 @@ export async function importSnapshot(
         "list chains",
         await lister.chain.get({ query: { limit: -1 } }),
     ).data;
+
     const chainIdByCode = new Map<string, number>(
         chains.map((chain) => [chain.code.toUpperCase(), chain.id]),
     );
+
     const unmappedChainId = chainIdByCode.get(
         UNMAPPED_CHAIN.code.toUpperCase(),
     );
@@ -122,13 +135,17 @@ export async function importSnapshot(
         "list chain links",
         await lister["chain-link"].get({ query: {} }),
     );
+
     const linkByMarketChain = new Map<string, (typeof links)[number]>();
+
     const unmappedLinksByMarket = new Map<
         number,
         Array<(typeof links)[number]>
     >();
+
     for (const link of links) {
         linkByMarketChain.set(`${link.marketId}:${link.chainId}`, link);
+
         if (unmappedChainId !== undefined && link.chainId === unmappedChainId) {
             const bucket = unmappedLinksByMarket.get(link.marketId) ?? [];
             bucket.push(link);
@@ -145,6 +162,7 @@ export async function importSnapshot(
         referencedChainCodes.add(key);
 
         const existing = chainIdByCode.get(key);
+
         if (existing !== undefined) return existing;
 
         createdChainCodes.add(key);
@@ -153,6 +171,7 @@ export async function importSnapshot(
             const id = syntheticId--;
             chainIdByCode.set(key, id);
             console.log(`+ chain ${code} (${name})`);
+
             return id;
         }
 
@@ -160,8 +179,10 @@ export async function importSnapshot(
             `add chain ${code}`,
             await lister.chain.post({ name, code }),
         );
+
         chainIdByCode.set(created.code.toUpperCase(), created.id);
         console.log(`+ chain ${created.code} (${created.name})`);
+
         return created.id;
     };
 
@@ -171,6 +192,7 @@ export async function importSnapshot(
         if (only && !only.has(row.exchangeSlug)) continue;
 
         const exchange = exchangeBySlug.get(row.exchangeSlug);
+
         if (!exchange) {
             summary.skipped.exchange += 1;
             warn(
@@ -180,9 +202,11 @@ export async function importSnapshot(
         }
 
         const lookupKey = `${exchange.id}:${row.exchangeSymbol.toUpperCase()}`;
+
         const market =
             marketByExchangeSymbol.get(lookupKey) ??
             marketByCoinSymbol.get(lookupKey);
+
         if (!market) {
             summary.skipped.market += 1;
             continue;
@@ -196,6 +220,7 @@ export async function importSnapshot(
             console.log(
                 `+ link ${row.exchangeSlug} ${row.exchangeSymbol} -> ${row.chainCode} (dep:${row.depositEnabled} wd:${row.withdrawEnabled})`,
             );
+
             if (!dryRun) {
                 const created = must(
                     `add chain link ${row.exchangeSlug} ${row.exchangeSymbol} ${row.chainCode}`,
@@ -206,17 +231,18 @@ export async function importSnapshot(
                         depositEnabled: row.depositEnabled,
                     }),
                 );
+
                 linkByMarketChain.set(linkKey, created);
             }
+
             summary.links.created += 1;
         } else {
-            const changes: {
-                withdrawEnabled?: boolean;
-                depositEnabled?: boolean;
-            } = {};
+            const changes: LinkFlagChanges = {};
+
             if (existing.withdrawEnabled !== row.withdrawEnabled) {
                 changes.withdrawEnabled = row.withdrawEnabled;
             }
+
             if (existing.depositEnabled !== row.depositEnabled) {
                 changes.depositEnabled = row.depositEnabled;
             }
@@ -225,6 +251,7 @@ export async function importSnapshot(
                 console.log(
                     `~ link ${row.exchangeSlug} ${row.exchangeSymbol} -> ${row.chainCode} (${Object.keys(changes).join(", ")})`,
                 );
+
                 if (!dryRun) {
                     must(
                         `update chain link ${existing.id}`,
@@ -233,6 +260,7 @@ export async function importSnapshot(
                         ),
                     );
                 }
+
                 summary.links.updated += 1;
             } else {
                 summary.links.unchanged += 1;
@@ -250,12 +278,14 @@ export async function importSnapshot(
                 console.log(
                     `- unlink ${UNMAPPED_CHAIN.code} from market ${marketId}`,
                 );
+
                 if (!dryRun) {
                     must(
                         `remove chain link ${link.id}`,
                         await lister["chain-link"]({ id: link.id }).delete(),
                     );
                 }
+
                 summary.unmappedRemoved += 1;
             }
         }

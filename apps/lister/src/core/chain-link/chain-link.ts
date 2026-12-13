@@ -10,6 +10,9 @@ import type {
     ChainLinkWithChain,
 } from "./chain-link.type";
 
+/** The relational-query filter `getAllWithChain` builds. */
+type ChainLinkWhere = { marketId?: number; chainId?: number };
+
 export namespace ChainLink {
     export type FindAllFilter = {
         marketId?: number;
@@ -18,9 +21,11 @@ export namespace ChainLink {
 
     export async function getAll(filter?: FindAllFilter) {
         const conditions = [];
+
         if (filter?.marketId) {
             conditions.push(eq(chainLink.marketId, filter.marketId));
         }
+
         if (filter?.chainId) {
             conditions.push(eq(chainLink.chainId, filter.chainId));
         }
@@ -35,14 +40,16 @@ export namespace ChainLink {
     export async function getAllWithChain(
         filter: FindAllFilter = {},
     ): Promise<ChainLinkWithChain[]> {
-        const where: { marketId?: number; chainId?: number } = {};
+        const where: ChainLinkWhere = {};
+
         if (filter.marketId) where.marketId = filter.marketId;
+
         if (filter.chainId) where.chainId = filter.chainId;
 
-        // Drizzle v1 throws on an explicit `where: undefined`, so the key is
-        // only present when there is a filter.
+        // Drizzle v1 throws on `where: undefined`; an empty filter object
+        // builds no condition.
         const rows = await database.query.chainLink.findMany({
-            ...(Object.keys(where).length > 0 ? { where } : {}),
+            where,
             with: { chain: true },
             orderBy: { id: "asc" },
         });
@@ -97,22 +104,22 @@ export namespace ChainLink {
             .update(chainLink)
             .set({
                 ...input,
-                ...(input.depositEnabled === undefined
-                    ? {}
-                    : {
-                          depositDisabledAt: disabledAtFor(
+                // `.set()` skips undefined values: an untouched flag keeps its
+                // timestamp.
+                depositDisabledAt:
+                    input.depositEnabled === undefined
+                        ? undefined
+                        : disabledAtFor(
                               input.depositEnabled,
                               chainLink.depositDisabledAt,
                           ),
-                      }),
-                ...(input.withdrawEnabled === undefined
-                    ? {}
-                    : {
-                          withdrawDisabledAt: disabledAtFor(
+                withdrawDisabledAt:
+                    input.withdrawEnabled === undefined
+                        ? undefined
+                        : disabledAtFor(
                               input.withdrawEnabled,
                               chainLink.withdrawDisabledAt,
                           ),
-                      }),
             })
             .where(eq(chainLink.id, id))
             .returning()

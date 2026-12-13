@@ -49,19 +49,21 @@ export const ALL_EXCHANGE_SLUGS: ExchangeSlug[] = [
  * Alternate spellings accepted on the CLI, mapped to the lister slug. Gate's
  * CMC slug is `gate-io` but lister stores it as `gate`, so both work.
  */
-const EXCHANGE_SLUG_ALIASES: Record<string, ExchangeSlug> = {
-    "gate-io": "gate",
-    "gate.io": "gate",
-};
+const EXCHANGE_SLUG_ALIASES = new Map<string, ExchangeSlug>([
+    ["gate-io", "gate"],
+    ["gate.io", "gate"],
+]);
 
 export function isExchangeSlug(value: string): value is ExchangeSlug {
-    return (ALL_EXCHANGE_SLUGS as string[]).includes(value);
+    return ALL_EXCHANGE_SLUGS.some((slug) => slug === value);
 }
 
 export function normalizeExchangeSlug(value: string): ExchangeSlug | undefined {
     const key = value.trim().toLowerCase();
+
     if (isExchangeSlug(key)) return key;
-    return EXCHANGE_SLUG_ALIASES[key];
+
+    return EXCHANGE_SLUG_ALIASES.get(key);
 }
 
 /**

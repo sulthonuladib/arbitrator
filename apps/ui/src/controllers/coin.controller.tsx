@@ -60,6 +60,7 @@ export const CryptocurrencyController = new Elysia({
         },
         ({ query, hx }) => {
             hx.pushURL(createPushURL("/coins", query));
+
             if (!hx.isHTMX) {
                 return (
                     <BaseLayout title="Arbitrator - Coins" heading="Coins">
@@ -67,6 +68,7 @@ export const CryptocurrencyController = new Elysia({
                     </BaseLayout>
                 );
             }
+
             return (
                 <>
                     <PageHeading heading="Coins" oob />
@@ -86,9 +88,11 @@ export const CryptocurrencyController = new Elysia({
             // Canonical, reloadable URL in the address bar: /coins?page=2&search=...
             // `/coins` renders the full page, `/coins/list` only the swap unit.
             hx.pushURL(createPushURL("/coins", query));
+
             if (!hx.isHTMX) {
                 return redirect(createPushURL("/coins", query));
             }
+
             // Exactly one root element = the swap target for hx-swap="outerMorph".
             return <CoinResults {...resolvedQuery(query)} />;
         },
@@ -103,11 +107,13 @@ export const CryptocurrencyController = new Elysia({
             const { data, error } = await lister
                 .cryptocurrency({ id: params.id })
                 .get();
+
             if (error || !data) {
                 return error?.status === 404
                     ? redirect("/not-found")
                     : redirect("/internal-server-error");
             }
+
             return <CoinTableRow {...data} />;
         },
     )
@@ -124,12 +130,14 @@ export const CryptocurrencyController = new Elysia({
                 t.Partial(t.Omit(addCoinBody, ["logo"])),
                 body,
             );
+
             if (!parsed.ok) {
                 hx.triggerEvent({
                     "coin-validation-error": {
                         fields: parsed.messages.map(({ field }) => field),
                     },
                 });
+
                 return status(
                     422,
                     <ValidationErrorList messages={parsed.messages} />,
@@ -139,6 +147,7 @@ export const CryptocurrencyController = new Elysia({
             const { data, error } = await lister
                 .cryptocurrency({ id: params.id })
                 .patch(parsed.value);
+
             if (error || !data) {
                 if (error && error.status < 500) {
                     const messages =
@@ -151,16 +160,19 @@ export const CryptocurrencyController = new Elysia({
                                   },
                               ]
                             : [addErrorMessage("coin", error, "save")];
+
                     hx.triggerEvent({
                         "coin-validation-error": {
                             fields: messages.map(({ field }) => field),
                         },
                     });
+
                     return status(
                         422,
                         <ValidationErrorList messages={messages} />,
                     );
                 }
+
                 hx.reswap("none");
                 hx.triggerEvent({
                     "make-toast": {
@@ -169,6 +181,7 @@ export const CryptocurrencyController = new Elysia({
                             "Unable to save the coin. Your changes are still here. Try again.",
                     },
                 });
+
                 return status(502, "");
             }
 
@@ -179,6 +192,7 @@ export const CryptocurrencyController = new Elysia({
                 },
                 "coin-updated": { id: data.id },
             });
+
             return query.view === "workspace" ? (
                 <CoinWorkspaceIdentity coin={data} />
             ) : (
@@ -196,6 +210,7 @@ export const CryptocurrencyController = new Elysia({
             const { data: coin, error: coinError } = await lister
                 .cryptocurrency({ id: params.id })
                 .get();
+
             if (coinError || !coin) {
                 if (!hx.isHTMX)
                     return redirect(
@@ -206,12 +221,14 @@ export const CryptocurrencyController = new Elysia({
                 hx.triggerEvent({
                     "make-toast": { level: "error", message: "coin not found" },
                 });
+
                 return status("No Content");
             }
 
             const { data: routeData, error: routesError } = await lister
                 .cryptocurrency({ id: params.id })
                 .routes.get();
+
             if (routesError || !routeData) {
                 if (!hx.isHTMX) return redirect("/internal-server-error");
                 hx.triggerEvent({
@@ -220,6 +237,7 @@ export const CryptocurrencyController = new Elysia({
                         message: "failed to load transfer routes",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -251,9 +269,11 @@ export const CryptocurrencyController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/coins");
             }
+
             const { data, error } = await lister
                 .cryptocurrency({ id: params.id })
                 .get();
+
             if (!data || error) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -262,6 +282,7 @@ export const CryptocurrencyController = new Elysia({
                         message: "coin not found",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -282,6 +303,7 @@ export const CryptocurrencyController = new Elysia({
             const { data, error } = await lister
                 .cryptocurrency({ id: params.id })
                 .delete();
+
             if (error || !data) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -291,8 +313,10 @@ export const CryptocurrencyController = new Elysia({
                             "Unable to delete the coin. Refresh the list and try again.",
                     },
                 });
+
                 return status("No Content");
             }
+
             hx.triggerEvent({
                 "make-toast": {
                     level: "success",
@@ -301,6 +325,7 @@ export const CryptocurrencyController = new Elysia({
                 },
                 "coin-deleted": { target: "body", id: data.id },
             });
+
             return "";
         },
     )
@@ -312,6 +337,7 @@ export const CryptocurrencyController = new Elysia({
         },
         async ({ body, hx, lister }) => {
             const parsed = formParse(addCoinBody, body);
+
             if (!parsed.ok) {
                 const messages = parsed.messages;
                 hx.triggerEvent({
@@ -319,12 +345,14 @@ export const CryptocurrencyController = new Elysia({
                         fields: messages.map(({ field }) => field),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
             const { data, error } = await lister.cryptocurrency.post(
                 parsed.value,
             );
+
             if (error || !data) {
                 const messages = [addErrorMessage("coin", error)];
                 hx.triggerEvent({
@@ -334,10 +362,13 @@ export const CryptocurrencyController = new Elysia({
                     },
                     "coin-validation-error": {
                         fields: messages
+                            .values()
                             .map(({ field }) => field)
-                            .filter(Boolean),
+                            .filter(Boolean)
+                            .toArray(),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
@@ -345,6 +376,7 @@ export const CryptocurrencyController = new Elysia({
                 "make-toast": { level: "success", message: "Coin added" },
                 "coin-created": { id: data.id },
             });
+
             // Smallest fragment: the new row. The partials clear the modal's
             // error region and drop the empty-state row when it is present.
             return (

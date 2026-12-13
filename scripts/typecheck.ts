@@ -8,10 +8,12 @@ const apps = fs.readdirSync(appsDir);
 const packages = fs.readdirSync(packagesDir);
 
 const unused_apps = ["gate-proxy", "ticker"];
+
 for (const app of apps) {
     if (unused_apps.includes(app)) {
         continue;
     }
+
     console.log(`Typechecking app ${app}`);
     await Bun.$`bun check --cwd apps/${app}`;
 }

@@ -135,6 +135,7 @@ export const marketRoutes = new Elysia({
         async ({ body, db, events, set }) => {
             if (await Market.exists(body)) {
                 set.status = 409;
+
                 return {
                     message: "exchange with cryptocurrency already exists",
                 };
@@ -143,8 +144,10 @@ export const marketRoutes = new Elysia({
             const cryptocurrency = await Cryptocurrency.getById(
                 body.cryptocurrencyId,
             );
+
             if (!cryptocurrency) {
                 set.status = 404;
+
                 return { message: "cryptocurrency not found" };
             }
 
@@ -165,6 +168,7 @@ export const marketRoutes = new Elysia({
 
             if (!result) {
                 set.status = 500;
+
                 return {
                     message:
                         "something wrong when assigning exchange-cryptocurrency",
@@ -203,6 +207,7 @@ export const marketRoutes = new Elysia({
 
             if (!result) {
                 set.status = 404;
+
                 return assignmentNotFound;
             }
 
@@ -232,12 +237,15 @@ export const marketRoutes = new Elysia({
         async ({ body, events, set }) => {
             if (!(await Market.exists(body))) {
                 set.status = 404;
+
                 return assignmentNotFound;
             }
 
             const result = await Market.update(body, body);
+
             if (!result) {
                 set.status = 500;
+
                 return {
                     message:
                         "something wrong when updating exchange-cryptocurrency",
@@ -264,8 +272,10 @@ export const marketRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const result = await Market.getById(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return assignmentNotFound;
             }
 

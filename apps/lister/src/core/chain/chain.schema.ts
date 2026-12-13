@@ -18,10 +18,12 @@ import { chain } from "./chain.sql";
  * agrees with the columns the repository reads and writes.
  */
 type ChainRow = typeof chain.$inferSelect;
+
 type ChainInsertRow = Omit<
     typeof chain.$inferInsert,
     "createdAt" | "updatedAt"
 >;
+
 type ChainUpdateRow = Partial<ChainInsertRow>;
 
 const chainInsertColumns = fromDrizzle(createInsertSchema(chain));
@@ -30,9 +32,11 @@ const chainUpdateColumns = fromDrizzle(createUpdateSchema(chain));
 export const chainInsertSchema = typedSchema<ChainInsertRow>(
     t.Omit(chainInsertColumns, ["createdAt", "updatedAt"]),
 );
+
 export const chainUpdateSchema = typedSchema<ChainUpdateRow>(
     t.Omit(chainUpdateColumns, ["createdAt", "updatedAt"]),
 );
+
 export const chainSelectSchema = fromDrizzle<ChainRow>(
     createSelectSchema(chain),
 );

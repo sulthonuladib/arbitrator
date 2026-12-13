@@ -9,6 +9,7 @@ export const workerStatusSchema = t.Object({
     symbols: t.Array(symbolSubscriptionSchema),
     state: workerStateSchema,
 });
+
 export type WorkerStatus = Static<typeof workerStatusSchema>;
 
 /**
@@ -26,16 +27,20 @@ export const orchestratorStatusSchema = t.Object({
     capacity: t.Record(t.String(), t.Number()),
     supported: t.Array(t.String()),
 });
+
 export type OrchestratorStatus = Static<typeof orchestratorStatusSchema>;
 
 /** Error body the sender returns for failed start/reconcile calls. */
 export const senderMessageSchema = t.Object({ message: t.String() });
+
 export type SenderMessage = Static<typeof senderMessageSchema>;
 
 export const senderStartResponseSchema = t.Object({ started: t.String() });
+
 export type SenderStartResponse = Static<typeof senderStartResponseSchema>;
 
 export const senderStopResponseSchema = t.Object({ stopped: t.String() });
+
 export type SenderStopResponse = Static<typeof senderStopResponseSchema>;
 
 /**
@@ -54,4 +59,5 @@ export const senderStatusEventSchema = t.Union([
         status: orchestratorStatusSchema,
     }),
 ]);
+
 export type SenderStatusEvent = Static<typeof senderStatusEventSchema>;

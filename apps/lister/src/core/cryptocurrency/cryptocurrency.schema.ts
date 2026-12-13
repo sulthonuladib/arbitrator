@@ -22,10 +22,12 @@ import { cryptocurrency } from "./cryptocurrency.sql";
  * agrees with the columns the repository reads and writes.
  */
 type CryptocurrencyRow = typeof cryptocurrency.$inferSelect;
+
 type CryptocurrencyInsertRow = Omit<
     typeof cryptocurrency.$inferInsert,
     "createdAt" | "updatedAt"
 >;
+
 type CryptocurrencyUpdateRow = Partial<Omit<CryptocurrencyInsertRow, "logo">>;
 
 /** One side of a transfer route: the coin's market on an exchange. */
@@ -50,6 +52,7 @@ type CryptocurrencyRoutesRow = {
 const cryptocurrencyInsertColumns = fromDrizzle(
     createInsertSchema(cryptocurrency),
 );
+
 const cryptocurrencyUpdateColumns = fromDrizzle(
     createUpdateSchema(cryptocurrency),
 );
@@ -57,9 +60,11 @@ const cryptocurrencyUpdateColumns = fromDrizzle(
 export const cryptocurrencySelectSchema = fromDrizzle<CryptocurrencyRow>(
     createSelectSchema(cryptocurrency),
 );
+
 export const cryptocurrencyInsertSchema = typedSchema<CryptocurrencyInsertRow>(
     t.Omit(cryptocurrencyInsertColumns, ["createdAt", "updatedAt"]),
 );
+
 export const cryptocurrencyUpdateSchema = typedSchema<CryptocurrencyUpdateRow>(
     t.Omit(cryptocurrencyUpdateColumns, ["logo", "createdAt", "updatedAt"]),
 );
@@ -83,6 +88,7 @@ export const cryptocurrencyOrderByKeys = [
 export const cryptocurrencySearchByKeysSchema = literalUnion(
     cryptocurrencySearchByKeys,
 );
+
 export const cryptocurrencyOrderByKeysSchema = literalUnion(
     cryptocurrencyOrderByKeys,
 );

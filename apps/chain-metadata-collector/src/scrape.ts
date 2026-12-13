@@ -40,6 +40,7 @@ export async function scrape(options: ScrapeOptions = {}): Promise<Snapshot> {
 
             for (const entry of raw) {
                 coins.add(entry.exchangeSymbol);
+
                 const resolved = resolveChain(
                     entry.network,
                     entry.networkHint,

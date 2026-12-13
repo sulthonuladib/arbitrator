@@ -7,9 +7,11 @@ export const metadataEntitySchema = t.Enum([
     "market",
     "chain_link",
 ]);
+
 export type MetadataEntity = Static<typeof metadataEntitySchema>;
 
 export const metadataActionSchema = t.Enum(["created", "updated", "deleted"]);
+
 export type MetadataAction = Static<typeof metadataActionSchema>;
 
 /**
@@ -27,6 +29,7 @@ export const metadataChangedSchema = t.Object({
     marketIds: t.Optional(t.Array(t.Number())),
     occurredAt: t.String({ format: "date-time" }),
 });
+
 export type MetadataChangedEvent = Static<typeof metadataChangedSchema>;
 
 export type MetadataChangedInput = Omit<

@@ -37,7 +37,9 @@ document.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
 
     const target = event.target;
+
     if (!(target instanceof HTMLElement)) return;
+
     if (!target.matches("[data-clipboard-text]")) return;
 
     event.preventDefault();

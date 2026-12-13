@@ -4,6 +4,8 @@ import type {
 } from "@arbitrator/lister/types";
 import { lister } from "@arbitrator/sdk";
 import { Elysia, t } from "elysia";
+import type { Static } from "typebox";
+import { Value } from "typebox/value";
 
 import { BaseLayout } from "../helpers/BaseLayout";
 import { htmx } from "../plugins/htmx";
@@ -21,6 +23,7 @@ import {
 } from "../views/pages/SignalPage";
 
 const ORDER_BY_VALUES = ["profitPercentage", "profitVolume"] as const;
+
 type OrderBy = (typeof ORDER_BY_VALUES)[number];
 
 /** The board never shows more than this many rows, filtered or not. */
@@ -64,7 +67,8 @@ async function loadSignals(
             orderBy,
             order: "desc",
             limit: SIGNAL_LIMIT,
-            ...(routes.length > 0 ? { route: routes } : {}),
+            // Eden drops undefined query values; an empty array adds nothing.
+            route: routes,
         },
     });
 
@@ -91,15 +95,30 @@ async function loadExchanges(): Promise<ExchangeSelect[]> {
             order: "asc",
         },
     });
+
     if (error || !data) return [];
+
     return data.data;
 }
 
+/** What a room needs from a browser socket. */
 type Sendable = {
     id: string;
     readyState: number;
-    send(data: unknown): unknown;
+    send(data: string): void;
 };
+
+/** The route filter as a query param or a client message carries it. */
+const RouteFilterSchema = t.Union([t.String(), t.Array(t.Unknown())]);
+
+/**
+ * A board's filter change. `orderBy` is read leniently (an unknown value keeps
+ * the room's order), so it is not narrowed here.
+ */
+const FilterMessageSchema = t.Object({
+    orderBy: t.Optional(t.Unknown()),
+    route: t.Optional(RouteFilterSchema),
+});
 
 /**
  * One subscription channel. `routes` is canonical: empty means every route,
@@ -132,16 +151,21 @@ function roomKey(orderBy: OrderBy, routes: SignalRoute[]): string {
     return `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`;
 }
 
-function normalizeRoutes(value: unknown): SignalRoute[] {
+const isRouteName = (item: unknown): item is string => typeof item === "string";
+
+function normalizeRoutes(
+    value: Static<typeof RouteFilterSchema> | undefined,
+): SignalRoute[] {
     const values = Array.isArray(value)
-        ? value.filter((item): item is string => typeof item === "string")
-        : typeof value === "string"
-          ? [value]
-          : [];
+        ? value.filter(isRouteName)
+        : value === undefined
+          ? []
+          : [value];
 
     // Empty means "no filter": subscribe to the all-routes channel. Selecting
     // all four checkboxes is the same channel, so canonicalise it to `[]`.
     const routes = parseRoutes(values);
+
     return routes.length === SIGNAL_ROUTES.length ? [] : routes;
 }
 
@@ -179,6 +203,7 @@ function diffCards(
 
     for (const [id, html] of next) {
         const before = previous.get(id);
+
         if (before === undefined) {
             tasks.push(
                 `<hx-partial hx-target="#signal-list" hx-swap="beforeend">${html}</hx-partial>`,
@@ -203,6 +228,7 @@ function diffCards(
 
 function sendFullBoard(room: Room) {
     const payload = fullBoard(room);
+
     for (const ws of room.sockets) {
         if (ws.readyState === 1) ws.send(payload);
     }
@@ -218,14 +244,18 @@ async function refreshRoom(room: Room) {
 
     try {
         const data = await loadSignals(room.orderBy, room.routes);
+
         // Keep the last good board on a transient error rather than blanking it.
         if (!data.ok) return;
 
         const { signals } = data;
+
         const cards = new Map(
             signals.map((signal) => [cardId(signal), renderCard(signal)]),
         );
+
         const tasks = diffCards(room.cards, cards);
+
         const membershipFlipped =
             (cards.size === 0) !== (room.cards.size === 0);
 
@@ -236,6 +266,7 @@ async function refreshRoom(room: Room) {
             sendFullBoard(room);
         } else if (tasks.length > 0) {
             const payload = tasks.join("");
+
             for (const ws of room.sockets) {
                 if (ws.readyState === 1) ws.send(payload);
             }
@@ -255,17 +286,21 @@ async function refreshRoom(room: Room) {
 function joinRoom(ws: Sendable, orderBy: OrderBy, routes: SignalRoute[]): void {
     const key = roomKey(orderBy, routes);
     const currentKey = subscriptions.get(ws.id);
+
     if (currentKey === key) return;
 
     if (currentKey) {
         const oldRoom = rooms.get(currentKey);
+
         if (oldRoom) {
             oldRoom.sockets.delete(ws);
+
             if (oldRoom.sockets.size === 0) rooms.delete(currentKey);
         }
     }
 
     let room = rooms.get(key);
+
     if (!room) {
         room = {
             orderBy,
@@ -342,6 +377,7 @@ export const SignalController = new Elysia({
                 </BaseLayout>
             );
         }
+
         return (
             <>
                 <PageHeading heading="Signals" oob />
@@ -360,42 +396,44 @@ export const SignalController = new Elysia({
     .ws("/signals/ws", {
         query: streamQuerySchema,
         open(ws) {
-            joinRoom(
-                ws as unknown as Sendable,
-                ws.query.orderBy,
-                normalizeRoutes(ws.query.route),
-            );
+            const socket: Sendable = ws;
+            joinRoom(socket, ws.query.orderBy, normalizeRoutes(ws.query.route));
         },
         message(ws, message) {
             const key = subscriptions.get(ws.id);
             const room = key ? rooms.get(key) : undefined;
+
             if (!room) return;
 
-            const payload = message as {
-                orderBy?: unknown;
-                route?: unknown;
-            } | null;
-            if (!payload || typeof payload !== "object") return;
+            if (!Value.Check(FilterMessageSchema, message)) return;
+            const payload = message;
 
             const orderBy =
                 payload.orderBy === "profitPercentage" ||
                 payload.orderBy === "profitVolume"
                     ? payload.orderBy
                     : room.orderBy;
+
             const routes = normalizeRoutes(payload.route);
 
             if (roomKey(orderBy, routes) === key) return;
-            joinRoom(ws as unknown as Sendable, orderBy, routes);
+            const socket: Sendable = ws;
+            joinRoom(socket, orderBy, routes);
         },
         close(ws) {
             const key = subscriptions.get(ws.id);
+
             if (key) {
                 const room = rooms.get(key);
+
                 if (room) {
-                    room.sockets.delete(ws as unknown as Sendable);
+                    const socket: Sendable = ws;
+                    room.sockets.delete(socket);
+
                     if (room.sockets.size === 0) rooms.delete(key);
                 }
             }
+
             subscriptions.delete(ws.id);
             stopTimer();
         },

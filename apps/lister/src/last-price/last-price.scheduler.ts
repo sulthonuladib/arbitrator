@@ -1,5 +1,7 @@
 import { lastPriceKey } from "@arbitrator/contracts";
 import { redis } from "bun";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
 
 import { logger } from "../logger";
 
@@ -9,9 +11,14 @@ const INDODAX_TICKER_ALL_URL = "https://indodax.com/api/ticker_all";
 /** Keep the cache warm: the receiver tolerates staleness, not downtime. */
 const REFRESH_CRON = "*/5 * * * *";
 
-type IndodaxTickerAllResponse = {
-    tickers: Record<string, { last: string }>;
-};
+/** `{ tickers: { btc_idr: { last, ... }, ... } }`; tickers are checked one by one. */
+const TickerAllSchema = Type.Object({
+    tickers: Type.Record(Type.String(), Type.Unknown()),
+});
+
+const TickerSchema = Type.Object({
+    last: Type.Union([Type.String(), Type.Number()]),
+});
 
 /**
  * Refresh the last-price cache from Indodax. Every `<symbol>_idr` ticker
@@ -19,23 +26,34 @@ type IndodaxTickerAllResponse = {
  */
 export async function refreshLastPrices(): Promise<void> {
     const response = await fetch(INDODAX_TICKER_ALL_URL);
+
     if (!response.ok) {
         throw new Error(`indodax ticker_all responded ${response.status}`);
     }
-    const data = (await response.json()) as IndodaxTickerAllResponse;
+
+    const data = await response.json();
+
+    if (!Value.Check(TickerAllSchema, data)) {
+        throw new Error("indodax ticker_all: unexpected response");
+    }
 
     const writes: Promise<unknown>[] = [];
     let written = 0;
+
     for (const [pair, ticker] of Object.entries(data.tickers)) {
         if (!pair.endsWith("_idr")) continue;
 
+        if (!Value.Check(TickerSchema, ticker)) continue;
+
         const price = Number(ticker.last);
+
         if (!Number.isFinite(price) || price <= 0) continue;
 
         const symbol = pair.slice(0, -"_idr".length);
         writes.push(redis.set(lastPriceKey(symbol), String(price)));
         written++;
     }
+
     await Promise.all(writes);
 
     logger.info(`last prices refreshed from indodax (${written} symbols)`);

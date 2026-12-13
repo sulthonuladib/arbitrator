@@ -23,6 +23,7 @@ export namespace Chain {
         input: ListChainInput,
     ): Promise<PaginatedChainList> {
         const result = await paginate({ table: chain, input });
+
         return result;
     }
 

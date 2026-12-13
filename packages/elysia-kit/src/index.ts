@@ -1,4 +1,8 @@
-export { toElysiaSchema, type LegacyTypeBoxSchema } from "./typebox";
+export {
+    type JsonValue,
+    type LegacyTypeBoxSchema,
+    toElysiaSchema,
+} from "./typebox";
 
 import { z } from "zod";
 
@@ -10,7 +14,7 @@ import { z } from "zod";
  * Elysia `t` schemas (`toElysiaSchema` for drizzle tables), which OpenAPI
  * understands natively.
  */
-export function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
+export function zodToJsonSchema(schema: z.ZodType) {
     return z.toJSONSchema(schema, {
         unrepresentable: "any",
         override: (context) => {

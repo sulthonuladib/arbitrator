@@ -42,7 +42,7 @@ export const transferGapOrderByKeys = [
 
 export type TransferGapOrderBy = (typeof transferGapOrderByKeys)[number];
 
-type TransferGapQueryShape = {
+export type TransferGapQuery = {
     page?: number;
     limit?: number;
     search?: string;
@@ -53,7 +53,7 @@ type TransferGapQueryShape = {
     order?: "asc" | "desc";
 };
 
-export const transferGapQuerySchema = typedSchema<TransferGapQueryShape>(
+export const transferGapQuerySchema = typedSchema<TransferGapQuery>(
     t.Object({
         page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
         limit: t.Optional(
@@ -76,8 +76,6 @@ export const transferGapQuerySchema = typedSchema<TransferGapQueryShape>(
         order: t.Optional(t.UnionEnum(["asc", "desc"], { default: "desc" })),
     }),
 );
-
-export type TransferGapQuery = Static<typeof transferGapQuerySchema>;
 
 /** Dates leave the handler as `Date` and go on the wire as ISO strings. */
 const nullableDate = t.Union([isoDateTimeSchema, t.Null()]);
@@ -152,7 +150,7 @@ export const transferGapSchema = typedSchema<TransferGapRow>(
 
 export type TransferGap = Static<typeof transferGapSchema>;
 
-type TransferGapListShape = {
+export type TransferGapList = {
     data: TransferGap[];
     /** Rows per issue under the current search/exchange/chain filters. */
     counts: Record<TransferGapIssue, number>;
@@ -168,7 +166,7 @@ type TransferGapListShape = {
     };
 };
 
-export const transferGapListSchema = typedSchema<TransferGapListShape>(
+export const transferGapListSchema = typedSchema<TransferGapList>(
     t.Object({
         data: t.Array(transferGapSchema),
         counts: t.Object({
@@ -189,5 +187,3 @@ export const transferGapListSchema = typedSchema<TransferGapListShape>(
         }),
     }),
 );
-
-export type TransferGapList = Static<typeof transferGapListSchema>;

@@ -1,3 +1,4 @@
+import type { JsonValue } from "@arbitrator/contracts";
 import { amqpUrl, env } from "@arbitrator/env-loader";
 import { createLogger } from "@arbitrator/logger";
 import { connect } from "amqplib";
@@ -20,6 +21,7 @@ let connecting: Promise<RecoveringChannelModel> | undefined;
  */
 async function ensureModel(): Promise<RecoveringChannelModel> {
     if (model) return model;
+
     if (!connecting) {
         const url = amqpUrl();
         connecting = connect(url, {
@@ -54,25 +56,29 @@ async function ensureModel(): Promise<RecoveringChannelModel> {
                 );
                 await m.waitForConnect();
                 model = m;
+
                 return m;
             })
-            .catch((error: unknown) => {
+            .catch((cause: unknown) => {
                 connecting = undefined;
-                throw error;
+                throw cause;
             });
     }
+
     return connecting;
 }
 
 // ---------------------------------------------------------------- publish
 let publishChannel: Channel | undefined;
 let ensuringPublisher: Promise<Channel> | undefined;
+
 /** Queues already declared on the current publisher channel. */
 const assertedQueues = new Set<string>();
 
 /** Ensure the shared publisher channel and exchange exist. */
 export function ensurePublisher(): Promise<Channel> {
     if (publishChannel) return Promise.resolve(publishChannel);
+
     if (ensuringPublisher) return ensuringPublisher;
 
     const pending = ensureModel().then(async (m) => {
@@ -88,19 +94,21 @@ export function ensurePublisher(): Promise<Channel> {
         });
         await channel.assertExchange(AMQP_EXCHANGE, "topic", { durable: true });
         publishChannel = channel;
+
         return channel;
     });
 
     ensuringPublisher = pending.finally(() => {
         ensuringPublisher = undefined;
     });
+
     return ensuringPublisher;
 }
 
 function publishOn(
     channel: Channel,
     routingKey: string,
-    payload: unknown,
+    payload: JsonValue,
     persistent: boolean,
 ): boolean {
     return channel.publish(
@@ -121,11 +129,12 @@ function publishOn(
  */
 export async function publish(
     routingKey: string,
-    payload: unknown,
+    payload: JsonValue,
     options: { persistent?: boolean } = {},
 ): Promise<boolean> {
     try {
         const channel = await ensurePublisher();
+
         return publishOn(
             channel,
             routingKey,
@@ -136,6 +145,7 @@ export async function publish(
         logger.warn(
             `rabbitmq publish to ${routingKey} failed: ${String(error)}`,
         );
+
         return false;
     }
 }
@@ -147,14 +157,17 @@ export async function publish(
  */
 export function publishNow(
     routingKey: string,
-    payload: unknown,
+    payload: JsonValue,
     persistent = false,
 ): boolean {
     const channel = publishChannel;
+
     if (!channel) {
         void ensurePublisher().catch(() => {});
+
         return false;
     }
+
     return publishOn(channel, routingKey, payload, persistent);
 }
 
@@ -187,14 +200,17 @@ export async function ensureQueue(
  */
 export function sendToQueueNow(
     queue: string,
-    payload: unknown,
+    payload: JsonValue,
     persistent = false,
 ): boolean {
     const channel = publishChannel;
+
     if (!channel) {
         void ensurePublisher().catch(() => {});
+
         return false;
     }
+
     return channel.sendToQueue(queue, Buffer.from(JSON.stringify(payload)), {
         contentType: "application/json",
         persistent,
@@ -207,7 +223,8 @@ export type Delivery = {
     readonly body: Buffer;
     readonly routingKey: string;
     readonly redelivered: boolean;
-    json<T = unknown>(): T;
+    /** The parsed body: check it against its schema before use. */
+    json(): JsonValue;
     ack(): void;
     nack(requeue?: boolean): void;
 };
@@ -265,13 +282,17 @@ class ConsumerImpl implements Consumer {
     private async start(): Promise<void> {
         if (this.stopped || this.starting || this.channel) return;
         this.starting = true;
+
         try {
             const m = await ensureModel();
+
             if (this.stopped) return;
 
             const channel = await m.createChannel();
+
             if (this.stopped) {
                 await channel.close().catch(() => {});
+
                 return;
             }
 
@@ -292,13 +313,14 @@ class ConsumerImpl implements Consumer {
                     durable: true,
                 });
             }
+
             await channel.assertQueue(this.options.queue, {
                 durable: this.options.durable,
                 autoDelete: this.options.autoDelete,
-                ...(this.options.maxLength !== undefined
-                    ? { maxLength: this.options.maxLength }
-                    : {}),
+                // amqplib only sets `x-max-length` when this is defined.
+                maxLength: this.options.maxLength,
             });
+
             for (const pattern of this.options.patterns) {
                 await channel.bindQueue(
                     this.options.queue,
@@ -306,7 +328,9 @@ class ConsumerImpl implements Consumer {
                     pattern,
                 );
             }
+
             await channel.prefetch(this.options.prefetch);
+
             const { consumerTag } = await channel.consume(
                 this.options.queue,
                 (message) => this.handleMessage(channel, message),
@@ -315,10 +339,12 @@ class ConsumerImpl implements Consumer {
 
             this.channel = channel;
             this.consumerTag = consumerTag;
+
             const binding =
                 this.options.patterns.length > 0
                     ? ` [${this.options.patterns.join(", ")}]`
                     : "";
+
             logger.info(`rabbitmq consuming ${this.options.queue}${binding}`);
         } catch (error: unknown) {
             logger.warn(
@@ -347,16 +373,20 @@ class ConsumerImpl implements Consumer {
 
         if (this.stopped) {
             this.safe(() => channel.nack(message, false, true));
+
             return;
         }
 
         const delivery = this.makeDelivery(channel, message);
         const waiter = this.waiter;
+
         if (waiter) {
             this.waiter = undefined;
             waiter(delivery);
+
             return;
         }
+
         this.buffer.push({ channel, message });
     }
 
@@ -365,8 +395,8 @@ class ConsumerImpl implements Consumer {
             body: message.content,
             routingKey: message.fields.routingKey,
             redelivered: message.fields.redelivered,
-            json<T = unknown>(): T {
-                return JSON.parse(message.content.toString("utf8")) as T;
+            json(): JsonValue {
+                return JSON.parse(message.content.toString("utf8"));
             },
             ack: () => this.safe(() => channel.ack(message)),
             nack: (requeue = false) =>
@@ -385,11 +415,13 @@ class ConsumerImpl implements Consumer {
     private next(): Promise<Delivery | undefined> {
         if (this.stopped) return Promise.resolve(undefined);
         const buffered = this.buffer.shift();
+
         if (buffered) {
             return Promise.resolve(
                 this.makeDelivery(buffered.channel, buffered.message),
             );
         }
+
         return new Promise((resolve) => {
             this.waiter = resolve;
         });
@@ -398,6 +430,7 @@ class ConsumerImpl implements Consumer {
     async *[Symbol.asyncIterator](): AsyncIterator<Delivery> {
         while (!this.stopped) {
             const delivery = await this.next();
+
             if (delivery === undefined) return;
             yield delivery;
         }
@@ -411,6 +444,7 @@ class ConsumerImpl implements Consumer {
             clearTimeout(this.retryTimer);
             this.retryTimer = undefined;
         }
+
         this.waiter?.(undefined);
         this.waiter = undefined;
 
@@ -418,16 +452,19 @@ class ConsumerImpl implements Consumer {
         for (const { channel, message } of this.buffer) {
             this.safe(() => channel.nack(message, false, true));
         }
+
         this.buffer = [];
 
         const channel = this.channel;
         const consumerTag = this.consumerTag;
         this.channel = undefined;
         this.consumerTag = undefined;
+
         if (channel) {
             if (consumerTag) {
                 await channel.cancel(consumerTag).catch(() => {});
             }
+
             await channel.close().catch(() => {});
         }
     }
@@ -444,9 +481,11 @@ export async function closeMessaging(): Promise<void> {
         await publishChannel.close().catch(() => {});
         publishChannel = undefined;
     }
+
     if (model) {
         await model.close().catch(() => {});
         model = undefined;
     }
+
     connecting = undefined;
 }

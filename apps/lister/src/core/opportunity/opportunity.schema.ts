@@ -12,7 +12,9 @@ import { opportunity } from "./opportunity.sql";
  * agrees with the columns the repository reads and writes.
  */
 type OpportunityRow = typeof opportunity.$inferSelect;
+
 type OpportunityInsertRow = typeof opportunity.$inferInsert;
+
 type OpportunityUpdateRow = Omit<
     OpportunityInsertRow,
     "cmcId" | "buyExchangeId" | "sellExchangeId"
@@ -23,11 +25,13 @@ const opportunityInsertColumns = fromDrizzle(createInsertSchema(opportunity));
 export const opportunitySchema = fromDrizzle<OpportunityRow>(
     createSelectSchema(opportunity),
 );
+
 export type Opportunity = Static<typeof opportunitySchema>;
 
 export const opportunityInsertSchema = typedSchema<OpportunityInsertRow>(
     opportunityInsertColumns,
 );
+
 export type OpportunityInsert = Static<typeof opportunityInsertSchema>;
 
 export const opportunityUpdateSchema = typedSchema<OpportunityUpdateRow>(
@@ -37,6 +41,7 @@ export const opportunityUpdateSchema = typedSchema<OpportunityUpdateRow>(
         "sellExchangeId",
     ]),
 );
+
 export type OpportunityUpdate = Static<typeof opportunityUpdateSchema>;
 
 /**
@@ -46,6 +51,7 @@ export type OpportunityUpdate = Static<typeof opportunityUpdateSchema>;
 export const opportunitySyncInputSchema = t.Object({
     exchangeIds: t.Array(t.Integer()),
 });
+
 export type OpportunitySyncInput = Static<typeof opportunitySyncInputSchema>;
 
 export const opportunitySyncOutputSchema = t.Object({
@@ -53,6 +59,7 @@ export const opportunitySyncOutputSchema = t.Object({
     updated: t.Integer(),
     deleted: t.Integer(),
 });
+
 export type OpportunitySyncOutput = Static<typeof opportunitySyncOutputSchema>;
 
 /* -------------------------------------------------------------------------- */
@@ -68,6 +75,7 @@ export const opportunitySignalExchangeSchema = t.Object({
     logo: t.String(),
     baseCurrency: t.UnionEnum(["usdt", "idr"]),
 });
+
 export type OpportunitySignalExchange = Static<
     typeof opportunitySignalExchangeSchema
 >;
@@ -78,6 +86,7 @@ export const opportunitySignalCoinSchema = t.Object({
     symbol: t.String(),
     logo: t.String(),
 });
+
 export type OpportunitySignalCoin = Static<typeof opportunitySignalCoinSchema>;
 
 export const opportunitySignalSchema = t.Object({
@@ -99,6 +108,7 @@ export const opportunitySignalSchema = t.Object({
     sellExchange: opportunitySignalExchangeSchema,
     coin: opportunitySignalCoinSchema,
 });
+
 export type OpportunitySignal = Static<typeof opportunitySignalSchema>;
 
 export const opportunityListInputSchema = t.Object({
@@ -116,7 +126,9 @@ export const opportunityListInputSchema = t.Object({
     /** Total rows after the route filter; the board never shows more. */
     limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, default: 60 })),
 });
+
 export type OpportunityListInput = Static<typeof opportunityListInputSchema>;
 
 export const opportunityListOutputSchema = t.Array(opportunitySignalSchema);
+
 export type OpportunityListOutput = Static<typeof opportunityListOutputSchema>;

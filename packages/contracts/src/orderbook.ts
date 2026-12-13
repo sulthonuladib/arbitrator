@@ -15,4 +15,5 @@ export const normalizedOrderbookSchema = t.Object({
     asks: t.Array(orderbookLevelSchema),
     bids: t.Array(orderbookLevelSchema),
 });
+
 export type NormalizedOrderbookEvent = Static<typeof normalizedOrderbookSchema>;

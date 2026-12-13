@@ -17,12 +17,14 @@ export function printSnapshotReport(snapshot: Snapshot): void {
             exchange.status === "ok"
                 ? ""
                 : `  [${exchange.status}${exchange.message ? `: ${exchange.message}` : ""}]`;
+
         console.log(
             `  ${exchange.slug.padEnd(10)} coins:${String(exchange.coins).padStart(4)} networks:${String(exchange.networks).padStart(5)}${status}`,
         );
     }
 
     const unknown = snapshot.networks.filter((row) => row.unknown);
+
     const unmapped = snapshot.networks.filter(
         (row) => row.unmapped && !row.unknown,
     );
@@ -31,6 +33,7 @@ export function printSnapshotReport(snapshot: Snapshot): void {
     console.log(
         `  unmapped: ${unmappedCodes.size} distinct labels across ${unmapped.length} entries`,
     );
+
     if (unknown.length > 0) {
         console.log(
             `  unknown (no chain data → ${UNMAPPED_CHAIN.code}): ${unknown.length} entries`,
@@ -38,6 +41,7 @@ export function printSnapshotReport(snapshot: Snapshot): void {
     }
 
     const counts = new Map<string, number>();
+
     for (const row of unmapped) {
         counts.set(row.chainCode, (counts.get(row.chainCode) ?? 0) + 1);
     }
@@ -48,6 +52,7 @@ export function printSnapshotReport(snapshot: Snapshot): void {
 
     if (top.length > 0) {
         console.log("  top unmapped chain codes:");
+
         for (const [code, count] of top) {
             console.log(`    ${code.padEnd(24)} ${count}`);
         }

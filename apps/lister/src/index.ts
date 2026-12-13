@@ -9,6 +9,7 @@ import { logger } from "./logger";
  * can compile it; side effects (listening, cron) are skipped during that build.
  */
 export { app };
+
 export default app;
 
 if (!inAotBuild()) {

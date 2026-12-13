@@ -38,17 +38,23 @@ const KNOWN_FLAGS = new Set([
 
 function flagValue(argv: string[], name: string): string | undefined {
     const index = argv.indexOf(name);
+
     if (index !== -1) {
         const value = argv[index + 1];
+
         if (value && !value.startsWith("-")) return value;
     }
+
     const inline = argv.find((arg) => arg.startsWith(`${name}=`));
+
     if (inline) return inline.slice(name.length + 1);
+
     return undefined;
 }
 
 function parseOnly(argv: string[]): ExchangeSlug[] {
     const raw = flagValue(argv, "--only");
+
     if (!raw) return [];
 
     const wanted = raw
@@ -58,8 +64,10 @@ function parseOnly(argv: string[]): ExchangeSlug[] {
 
     const normalized: ExchangeSlug[] = [];
     const invalid: string[] = [];
+
     for (const slug of wanted) {
         const value = normalizeExchangeSlug(slug);
+
         if (value) normalized.push(value);
         else invalid.push(slug);
     }
@@ -78,13 +86,16 @@ function parseArgs(argv: string[]): CliOptions {
     const wantsAnalyze = argv.includes("--analyze");
 
     let mode: Mode = "scrape";
+
     if (wantsAnalyze) mode = "analyze";
     else if (wantsImport && wantsScrape) mode = "all";
     else if (wantsImport) mode = "import";
 
     let dataDir = defaultDataDir();
+
     const dataDirValue =
         flagValue(argv, "--data-dir") ?? flagValue(argv, "--dataDir");
+
     if (dataDirValue) dataDir = dataDirValue;
 
     for (const arg of argv) {
@@ -177,6 +188,7 @@ function printImportSummary(summary: ImportSummary): void {
     console.log(
         `${prefix}skipped:  exchanges:${summary.skipped.exchange} markets:${summary.skipped.market}`,
     );
+
     if (summary.warnings.length > 0) {
         console.log(`${prefix}warnings: ${summary.warnings.length}`);
     }
@@ -187,6 +199,7 @@ async function runImport(options: CliOptions): Promise<void> {
     const snapshot = await readSnapshot(options.dataDir);
 
     await pingLister();
+
     const summary = await importSnapshot(snapshot, {
         dryRun: options.dryRun,
         replaceUnmapped: options.replaceUnmapped,
@@ -216,6 +229,7 @@ async function main(): Promise<void> {
 
     if (options.help) {
         printHelp();
+
         return;
     }
 
@@ -234,18 +248,20 @@ async function main(): Promise<void> {
         console.log(`\nsnapshot written to ${options.dataDir}`);
 
         await pingLister();
+
         const summary = await importSnapshot(snapshot, {
             dryRun: options.dryRun,
             replaceUnmapped: options.replaceUnmapped,
             only: options.only,
         });
+
         printImportSummary(summary);
     }
 }
 
 main()
     .then(() => process.exit(0))
-    .catch((error: unknown) => {
-        console.error(`chain-metadata-collector failed: ${formatError(error)}`);
+    .catch((cause: unknown) => {
+        console.error(`chain-metadata-collector failed: ${formatError(cause)}`);
         process.exit(1);
     });

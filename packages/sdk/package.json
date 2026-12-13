@@ -13,7 +13,8 @@
     "dependencies": {
         "@arbitrator/env-loader": "workspace:*",
         "@arbitrator/lister": "workspace:*",
-        "@elysia/eden": "catalog:elysia"
+        "@elysia/eden": "catalog:elysia",
+        "typebox": "catalog:elysia"
     },
     "devDependencies": {
         "elysia": "catalog:elysia"

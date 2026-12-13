@@ -19,12 +19,16 @@ import { market } from "./market.sql";
  * agrees with the columns the repository reads and writes.
  */
 type MarketRow = typeof market.$inferSelect;
+
 type MarketInsertRow = Omit<
     typeof market.$inferInsert,
     "createdAt" | "updatedAt" | "tradeDisabledAt"
 >;
+
 type MarketUpdateRow = Partial<MarketInsertRow>;
+
 type MarketFilterExistsRow = Pick<MarketRow, "exchangeId" | "cryptocurrencyId">;
+
 type MarketWithRelationsRow = MarketRow & {
     exchange: ExchangeSelect;
     cryptocurrency: CryptocurrencySelect;

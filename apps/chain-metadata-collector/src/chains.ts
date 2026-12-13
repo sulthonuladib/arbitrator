@@ -121,10 +121,12 @@ const ENJ: CanonicalChain = { code: "ENJ", name: "Enjin" };
 const CHR: CanonicalChain = { code: "CHR", name: "Chromia" };
 const CHEQ: CanonicalChain = { code: "CHEQ", name: "Cheqd" };
 const ALLO: CanonicalChain = { code: "ALLO", name: "Allora" };
+
 const LIGHTNING: CanonicalChain = {
     code: "LIGHTNING",
     name: "Lightning Network",
 };
+
 const ZETA: CanonicalChain = { code: "ZETA", name: "ZetaChain" };
 const ABCORE: CanonicalChain = { code: "ABCORE", name: "AB Core" };
 const BTC: CanonicalChain = { code: "BTC", name: "Bitcoin" };
@@ -144,275 +146,277 @@ const NOT_A_CHAIN: CanonicalChain = {
  * removed. So `"BEP20(BSC)"`, `"BEP-20 (BSC)"` and `"bep20 bsc"` all collapse
  * to `bep20bsc` and hit the same entry.
  */
-const CHAIN_ALIASES: Record<string, CanonicalChain> = {
-    // Ethereum / ERC-20
-    eth: ETH,
-    ether: ETH,
-    ethereum: ETH,
-    erc20: ETH,
-    ethmainnet: ETH,
-    ethereummainnet: ETH,
-    ethereumerc20: ETH,
-    erc20eth: ETH,
-    // BNB Smart Chain (BEP-20)
-    bsc: BSC,
-    bnb: BNB,
-    bep2: BNB,
-    bep20: BSC,
-    bep20bsc: BSC,
-    bscbep20: BSC,
-    bnbchain: BSC,
-    bnbsmartchain: BSC,
-    binancesmartchain: BSC,
-    bnbbep2: BNB,
-    // Tron / TRC-20
-    trx: TRX,
-    tron: TRX,
-    trc20: TRX,
-    trc20trx: TRX,
-    trontrc20: TRX,
-    trxerc20: ETH,
-    // Solana
-    sol: SOL,
-    solana: SOL,
-    solmainnet: SOL,
-    // Polygon
-    matic: MATIC,
-    pol: MATIC,
-    polygon: MATIC,
-    polygonpos: MATIC,
-    maticpolygon: MATIC,
-    polygonmatic: MATIC,
-    // L2 / EVM
-    arb: ARB,
-    arbitrum: ARB,
-    arbitrumone: ARB,
-    arbone: ARB,
-    arb1: ARB,
-    arbevm: ARB,
-    op: OP,
-    optimism: OP,
-    opmainnet: OP,
-    base: BASE,
-    basemainnet: BASE,
-    avaxc: AVAXC,
-    avax: AVAXC,
-    avaxcchain: AVAXC,
-    avalanche: AVAXC,
-    avalanchecchain: AVAXC,
-    linea: LINEA,
-    scroll: SCROLL,
-    zksync: ZKSYNC,
-    zksyncera: ZKSYNC,
-    starknet: STARKNET,
-    stark: STARKNET,
-    mnt: MNT,
-    mantle: MNT,
-    blast: BLAST,
-    bera: BERA,
-    berachain: BERA,
-    monad: MONAD,
-    sonic: SONIC,
-    imx: IMX,
-    immutable: IMX,
-    immutablex: IMX,
-    // Other L1s / sovereign chains
-    ton: TON,
-    toncoin: TON,
-    theopennetwork: TON,
-    near: NEAR,
-    nearprotocol: NEAR,
-    atom: ATOM,
-    cosmos: ATOM,
-    cosmoshub: ATOM,
-    dot: DOT,
-    polkadot: DOT,
-    ksm: KSM,
-    kusama: KSM,
-    ada: ADA,
-    cardano: ADA,
-    xrp: XRP,
-    ripple: XRP,
-    xrpledger: XRP,
-    xlm: XLM,
-    stellar: XLM,
-    algo: ALGO,
-    algorand: ALGO,
-    egld: EGLD,
-    elrond: EGLD,
-    multiversx: EGLD,
-    kava: KAVA,
-    klay: KLAY,
-    klaytn: KLAY,
-    kaia: KLAY,
-    celo: CELO,
-    ftm: FTM,
-    fantom: FTM,
-    opera: FTM,
-    one: ONE,
-    harmony: ONE,
-    heco: HECO,
-    huobiecochain: HECO,
-    okc: OKT,
-    okt: OKT,
-    okexchain: OKT,
-    kcc: KCC,
-    kucoincommunitychain: KCC,
-    eos: EOS,
-    waves: WAVES,
-    zil: ZIL,
-    zilliqa: ZIL,
-    icx: ICX,
-    icon: ICX,
-    iost: IOST,
-    fil: FIL,
-    filecoin: FIL,
-    apt: APT,
-    aptos: APT,
-    sui: SUI,
-    sei: SEI,
-    inj: INJ,
-    injective: INJ,
-    cro: CRO,
-    cronos: CRO,
-    gno: GNO,
-    gnosis: GNO,
-    glmr: GLMR,
-    moonbeam: GLMR,
-    movr: MOVR,
-    moonriver: MOVR,
-    astr: ASTR,
-    astar: ASTR,
-    osmo: OSMO,
-    osmosis: OSMO,
-    tia: TIA,
-    celestia: TIA,
-    dydx: DYDX,
-    ronin: RONIN,
-    kas: KAS,
-    kaspa: KAS,
-    ltc: LTC,
-    litecoin: LTC,
-    bch: BCH,
-    bitcoincash: BCH,
-    bchabc: BCH,
-    bsv: BSV,
-    bitcoinsv: BSV,
-    bchsv: BSV,
-    doge: DOGE,
-    dogecoin: DOGE,
-    xmr: XMR,
-    monero: XMR,
-    etc: ETC,
-    ethereumclassic: ETC,
-    xtz: XTZ,
-    tezos: XTZ,
-    vet: VET,
-    vechain: VET,
-    hbar: HBAR,
-    hedera: HBAR,
-    xdc: XDC,
-    xdcnetwork: XDC,
-    cfx: CFX,
-    conflux: CFX,
-    cfxevm: CFXEVM,
-    ckb: CKB,
-    nervosckb: CKB,
-    rose: ROSE,
-    oasis: ROSE,
-    zec: ZEC,
-    zcash: ZEC,
-    dash: DASH,
-    dcr: DCR,
-    decred: DCR,
-    rvn: RVN,
-    ravencoin: RVN,
-    neo: NEO,
-    qtum: QTUM,
-    wan: WAN,
-    wanchain: WAN,
-    // Terra / miscellaneous L1s
-    lunc: LUNC,
-    terraclassic: LUNC,
-    ont: ONT,
-    ontology: ONT,
-    theta: THETA,
-    chz: CHZ,
-    chz2: CHZ,
-    // Venue-specific EVM spellings
-    baseevm: BASE,
-    opeth: OP,
-    suinew: SUI,
-    seievm: SEI,
-    zksera: ZKSYNC,
-    ron: RONIN,
-    // "not a chain" sentinels
-    itsnotachain: NOT_A_CHAIN,
-    fiatmoney: NOT_A_CHAIN,
-    btc: BTC,
-    bitcoin: BTC,
-    // Same network under a variant spelling. Most of these are also reachable
-    // generically via the qualifier rules below; listed for explicitness.
-    manta: MANTA,
-    mon: MONAD,
-    bchn: BCH,
-    xdb: XDC,
-    xdbchain: XDC,
-    strk: STARKNET,
-    mode: MODE,
-    mtl: MTL,
-    zkl: ZKL,
-    taiko: TAIKO,
-    hype: HYPE,
-    hyper: HYPE,
-    iotx: IOTX,
-    dbc: DBC,
-    ela: ELA,
-    etn: ETN,
-    file: FIL,
-    filevm: FIL,
-    aurora: AURORA,
-    boba: BOBA,
-    tlos: TELOS,
-    telos: TELOS,
-    okb: OKT,
-    cfxcore: CFX,
-    pharos: PHAROS,
-    poktshannon: POKT,
-    xch: XCH,
-    xchold: XCH,
-    assethubkusama: KSM,
-    assethubpolkadot: DOT,
-    oasissapphire: ROSE,
-    ksmsm: KSM,
-    dotsm: DOT,
-    dymension: DYM,
-    ergo: ERG,
-    enjin: ENJ,
-    chromia: CHR,
-    cheqd: CHEQ,
-    allora: ALLO,
-    brc: BTC,
-    brc20: BTC,
-    lightning: LIGHTNING,
-    lightningnetwork: LIGHTNING,
-    zeta: ZETA,
-    zetachain: ZETA,
-    abcore: ABCORE,
-    // Cross-exchange findings from `--analyze` (contract-address evidence).
-    // Review-worthy: `CAP20` -> CHZ, `S` -> SONIC, `SAAKURU` -> BSC.
-    ab: ABCORE,
-    cap20: CHZ,
-    kai: BSC,
-    metaldaol2: MTL,
-    neon3: NEO,
-    ong: ONT,
-    s: SONIC,
-    saakuru: BSC,
-    vaulta: EOS,
-    zrc: ETH,
-    zircuit: ETH,
-};
+const CHAIN_ALIASES = new Map(
+    Object.entries({
+        // Ethereum / ERC-20
+        eth: ETH,
+        ether: ETH,
+        ethereum: ETH,
+        erc20: ETH,
+        ethmainnet: ETH,
+        ethereummainnet: ETH,
+        ethereumerc20: ETH,
+        erc20eth: ETH,
+        // BNB Smart Chain (BEP-20)
+        bsc: BSC,
+        bnb: BNB,
+        bep2: BNB,
+        bep20: BSC,
+        bep20bsc: BSC,
+        bscbep20: BSC,
+        bnbchain: BSC,
+        bnbsmartchain: BSC,
+        binancesmartchain: BSC,
+        bnbbep2: BNB,
+        // Tron / TRC-20
+        trx: TRX,
+        tron: TRX,
+        trc20: TRX,
+        trc20trx: TRX,
+        trontrc20: TRX,
+        trxerc20: ETH,
+        // Solana
+        sol: SOL,
+        solana: SOL,
+        solmainnet: SOL,
+        // Polygon
+        matic: MATIC,
+        pol: MATIC,
+        polygon: MATIC,
+        polygonpos: MATIC,
+        maticpolygon: MATIC,
+        polygonmatic: MATIC,
+        // L2 / EVM
+        arb: ARB,
+        arbitrum: ARB,
+        arbitrumone: ARB,
+        arbone: ARB,
+        arb1: ARB,
+        arbevm: ARB,
+        op: OP,
+        optimism: OP,
+        opmainnet: OP,
+        base: BASE,
+        basemainnet: BASE,
+        avaxc: AVAXC,
+        avax: AVAXC,
+        avaxcchain: AVAXC,
+        avalanche: AVAXC,
+        avalanchecchain: AVAXC,
+        linea: LINEA,
+        scroll: SCROLL,
+        zksync: ZKSYNC,
+        zksyncera: ZKSYNC,
+        starknet: STARKNET,
+        stark: STARKNET,
+        mnt: MNT,
+        mantle: MNT,
+        blast: BLAST,
+        bera: BERA,
+        berachain: BERA,
+        monad: MONAD,
+        sonic: SONIC,
+        imx: IMX,
+        immutable: IMX,
+        immutablex: IMX,
+        // Other L1s / sovereign chains
+        ton: TON,
+        toncoin: TON,
+        theopennetwork: TON,
+        near: NEAR,
+        nearprotocol: NEAR,
+        atom: ATOM,
+        cosmos: ATOM,
+        cosmoshub: ATOM,
+        dot: DOT,
+        polkadot: DOT,
+        ksm: KSM,
+        kusama: KSM,
+        ada: ADA,
+        cardano: ADA,
+        xrp: XRP,
+        ripple: XRP,
+        xrpledger: XRP,
+        xlm: XLM,
+        stellar: XLM,
+        algo: ALGO,
+        algorand: ALGO,
+        egld: EGLD,
+        elrond: EGLD,
+        multiversx: EGLD,
+        kava: KAVA,
+        klay: KLAY,
+        klaytn: KLAY,
+        kaia: KLAY,
+        celo: CELO,
+        ftm: FTM,
+        fantom: FTM,
+        opera: FTM,
+        one: ONE,
+        harmony: ONE,
+        heco: HECO,
+        huobiecochain: HECO,
+        okc: OKT,
+        okt: OKT,
+        okexchain: OKT,
+        kcc: KCC,
+        kucoincommunitychain: KCC,
+        eos: EOS,
+        waves: WAVES,
+        zil: ZIL,
+        zilliqa: ZIL,
+        icx: ICX,
+        icon: ICX,
+        iost: IOST,
+        fil: FIL,
+        filecoin: FIL,
+        apt: APT,
+        aptos: APT,
+        sui: SUI,
+        sei: SEI,
+        inj: INJ,
+        injective: INJ,
+        cro: CRO,
+        cronos: CRO,
+        gno: GNO,
+        gnosis: GNO,
+        glmr: GLMR,
+        moonbeam: GLMR,
+        movr: MOVR,
+        moonriver: MOVR,
+        astr: ASTR,
+        astar: ASTR,
+        osmo: OSMO,
+        osmosis: OSMO,
+        tia: TIA,
+        celestia: TIA,
+        dydx: DYDX,
+        ronin: RONIN,
+        kas: KAS,
+        kaspa: KAS,
+        ltc: LTC,
+        litecoin: LTC,
+        bch: BCH,
+        bitcoincash: BCH,
+        bchabc: BCH,
+        bsv: BSV,
+        bitcoinsv: BSV,
+        bchsv: BSV,
+        doge: DOGE,
+        dogecoin: DOGE,
+        xmr: XMR,
+        monero: XMR,
+        etc: ETC,
+        ethereumclassic: ETC,
+        xtz: XTZ,
+        tezos: XTZ,
+        vet: VET,
+        vechain: VET,
+        hbar: HBAR,
+        hedera: HBAR,
+        xdc: XDC,
+        xdcnetwork: XDC,
+        cfx: CFX,
+        conflux: CFX,
+        cfxevm: CFXEVM,
+        ckb: CKB,
+        nervosckb: CKB,
+        rose: ROSE,
+        oasis: ROSE,
+        zec: ZEC,
+        zcash: ZEC,
+        dash: DASH,
+        dcr: DCR,
+        decred: DCR,
+        rvn: RVN,
+        ravencoin: RVN,
+        neo: NEO,
+        qtum: QTUM,
+        wan: WAN,
+        wanchain: WAN,
+        // Terra / miscellaneous L1s
+        lunc: LUNC,
+        terraclassic: LUNC,
+        ont: ONT,
+        ontology: ONT,
+        theta: THETA,
+        chz: CHZ,
+        chz2: CHZ,
+        // Venue-specific EVM spellings
+        baseevm: BASE,
+        opeth: OP,
+        suinew: SUI,
+        seievm: SEI,
+        zksera: ZKSYNC,
+        ron: RONIN,
+        // "not a chain" sentinels
+        itsnotachain: NOT_A_CHAIN,
+        fiatmoney: NOT_A_CHAIN,
+        btc: BTC,
+        bitcoin: BTC,
+        // Same network under a variant spelling. Most of these are also reachable
+        // generically via the qualifier rules below; listed for explicitness.
+        manta: MANTA,
+        mon: MONAD,
+        bchn: BCH,
+        xdb: XDC,
+        xdbchain: XDC,
+        strk: STARKNET,
+        mode: MODE,
+        mtl: MTL,
+        zkl: ZKL,
+        taiko: TAIKO,
+        hype: HYPE,
+        hyper: HYPE,
+        iotx: IOTX,
+        dbc: DBC,
+        ela: ELA,
+        etn: ETN,
+        file: FIL,
+        filevm: FIL,
+        aurora: AURORA,
+        boba: BOBA,
+        tlos: TELOS,
+        telos: TELOS,
+        okb: OKT,
+        cfxcore: CFX,
+        pharos: PHAROS,
+        poktshannon: POKT,
+        xch: XCH,
+        xchold: XCH,
+        assethubkusama: KSM,
+        assethubpolkadot: DOT,
+        oasissapphire: ROSE,
+        ksmsm: KSM,
+        dotsm: DOT,
+        dymension: DYM,
+        ergo: ERG,
+        enjin: ENJ,
+        chromia: CHR,
+        cheqd: CHEQ,
+        allora: ALLO,
+        brc: BTC,
+        brc20: BTC,
+        lightning: LIGHTNING,
+        lightningnetwork: LIGHTNING,
+        zeta: ZETA,
+        zetachain: ZETA,
+        abcore: ABCORE,
+        // Cross-exchange findings from `--analyze` (contract-address evidence).
+        // Review-worthy: `CAP20` -> CHZ, `S` -> SONIC, `SAAKURU` -> BSC.
+        ab: ABCORE,
+        cap20: CHZ,
+        kai: BSC,
+        metaldaol2: MTL,
+        neon3: NEO,
+        ong: ONT,
+        s: SONIC,
+        saakuru: BSC,
+        vaulta: EOS,
+        zrc: ETH,
+        zircuit: ETH,
+    } satisfies Record<string, CanonicalChain>),
+);
 
 export type ResolvedChain = {
     code: string;
@@ -451,9 +455,12 @@ const BITCOIN_QUALIFIERS = new Set([
 /** True for a Bitcoin spelling: SegWit, BRC-20, Runes, Taproot, Ordinals. */
 function isBitcoinVariant(label: string): boolean {
     const squashed = squash(label);
+
     if (!squashed.includes("btc")) return false;
     const remainder = squashed.replace(/btc/g, "").replace(/\d+/g, "");
+
     if (remainder === "") return true;
+
     return BITCOIN_QUALIFIERS.has(remainder);
 }
 
@@ -463,8 +470,10 @@ function derivedCandidates(label: string): string[] {
 
     // Strip qualifier *suffixes* iteratively: LINEAETH -> linea, KAVA_EVM_CO_CHAIN -> kava.
     let current = squash(label);
+
     for (let i = 0; i < 6; i += 1) {
         let stripped = false;
+
         for (const qualifier of CHAIN_QUALIFIERS) {
             if (
                 current.length > qualifier.length &&
@@ -476,6 +485,7 @@ function derivedCandidates(label: string): string[] {
                 break;
             }
         }
+
         if (!stripped) break;
     }
 
@@ -489,10 +499,12 @@ function derivedCandidates(label: string): string[] {
                 !CHAIN_QUALIFIERS.has(token) &&
                 !/^\d+$/.test(token),
         );
+
     if (tokens.length > 0) candidates.add(tokens.join(""));
 
     // Trailing version digits: ZILLIQA 2 -> zilliqa, ZKS20 -> zks.
     const withoutVersion = squash(label).replace(/\d+$/, "");
+
     if (withoutVersion.length > 0) candidates.add(withoutVersion);
 
     return [...candidates];
@@ -503,15 +515,18 @@ function resolveByDerivation(
     label: string,
     hint?: string,
 ): CanonicalChain | undefined {
-    if (isBitcoinVariant(label)) return CHAIN_ALIASES.btc;
+    if (isBitcoinVariant(label)) return CHAIN_ALIASES.get("btc");
 
     for (const candidate of [label, hint ?? ""]) {
         if (!candidate) continue;
+
         for (const derived of derivedCandidates(candidate)) {
-            const match = CHAIN_ALIASES[derived];
+            const match = CHAIN_ALIASES.get(derived);
+
             if (match && match.code !== UNMAPPED_CHAIN.code) return match;
         }
     }
+
     return undefined;
 }
 
@@ -548,15 +563,18 @@ export function resolveChain(
 
     if (canonicalize) {
         const candidates = [raw, hint ?? ""];
+
         for (const candidate of candidates) {
             if (!candidate) continue;
-            const match = CHAIN_ALIASES[squash(candidate)];
+            const match = CHAIN_ALIASES.get(squash(candidate));
+
             if (match) {
                 return { ...match, canonical: true };
             }
         }
 
         const derived = resolveByDerivation(raw, hint);
+
         if (derived) {
             return { ...derived, canonical: true };
         }
@@ -571,6 +589,7 @@ export function resolveChain(
     }
 
     const code = sanitizeCode(raw);
+
     if (!code) {
         return {
             code: UNMAPPED_CHAIN.code,

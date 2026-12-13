@@ -59,6 +59,7 @@ export const ExchangeController = new Elysia({
         },
         ({ query, hx }) => {
             hx.pushURL(createPushURL("/markets", query));
+
             if (!hx.isHTMX) {
                 return (
                     <BaseLayout
@@ -69,6 +70,7 @@ export const ExchangeController = new Elysia({
                     </BaseLayout>
                 );
             }
+
             return (
                 <>
                     <PageHeading heading="Exchanges" oob />
@@ -86,9 +88,11 @@ export const ExchangeController = new Elysia({
         },
         async ({ query, hx }) => {
             hx.pushURL(createPushURL("/markets", query));
+
             if (!hx.isHTMX) {
                 return redirect(createPushURL("/markets", query));
             }
+
             return <MarketResults {...resolvedQuery(query)} />;
         },
     )
@@ -102,9 +106,11 @@ export const ExchangeController = new Elysia({
             if (!hx.isHTMX) {
                 return redirect("/markets");
             }
+
             const { data, error } = await lister
                 .exchange({ id: params.id })
                 .get();
+
             if (!data || error) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -113,6 +119,7 @@ export const ExchangeController = new Elysia({
                         message: "exchange not found",
                     },
                 });
+
                 return status("No Content");
             }
 
@@ -130,20 +137,24 @@ export const ExchangeController = new Elysia({
         },
         async ({ params, body, hx, lister }) => {
             const parsed = formParse(t.Partial(exchangeBody), body);
+
             if (!parsed.ok) {
                 hx.triggerEvent({
                     "exchange-validation-error": {
                         fields: parsed.messages.map(({ field }) => field),
                     },
                 });
+
                 return status(
                     422,
                     <ValidationErrorList messages={parsed.messages} />,
                 );
             }
+
             const { data, error } = await lister
                 .exchange({ id: params.id })
                 .patch(parsed.value);
+
             if (error || !data) {
                 if (error && error.status < 500) {
                     const messages =
@@ -156,16 +167,19 @@ export const ExchangeController = new Elysia({
                                   },
                               ]
                             : [addErrorMessage("exchange", error, "save")];
+
                     hx.triggerEvent({
                         "exchange-validation-error": {
                             fields: messages.map(({ field }) => field),
                         },
                     });
+
                     return status(
                         422,
                         <ValidationErrorList messages={messages} />,
                     );
                 }
+
                 hx.reswap("none");
                 hx.triggerEvent({
                     "make-toast": {
@@ -174,6 +188,7 @@ export const ExchangeController = new Elysia({
                             "Unable to save the exchange. Your changes are still here. Try again.",
                     },
                 });
+
                 return status(502, "");
             }
 
@@ -184,6 +199,7 @@ export const ExchangeController = new Elysia({
                 },
                 "exchange-updated": {},
             });
+
             return <MarketTableRow {...data} />;
         },
     )
@@ -195,6 +211,7 @@ export const ExchangeController = new Elysia({
             const { data, error } = await lister
                 .exchange({ id: params.id })
                 .delete();
+
             if (error || !data) {
                 hx.reswap("none");
                 hx.triggerEvent({
@@ -204,8 +221,10 @@ export const ExchangeController = new Elysia({
                             "Unable to delete the exchange. Refresh the list and try again.",
                     },
                 });
+
                 return status("No Content");
             }
+
             hx.triggerEvent({
                 "make-toast": {
                     level: "success",
@@ -214,6 +233,7 @@ export const ExchangeController = new Elysia({
                 },
                 "exchange-deleted": { target: "body", id: data.id },
             });
+
             return "";
         },
     )
@@ -225,6 +245,7 @@ export const ExchangeController = new Elysia({
         },
         async ({ body, hx, lister }) => {
             const parsed = formParse(exchangeBody, body);
+
             if (!parsed.ok) {
                 const messages = parsed.messages;
                 hx.triggerEvent({
@@ -232,10 +253,12 @@ export const ExchangeController = new Elysia({
                         fields: messages.map(({ field }) => field),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
             const { data, error } = await lister.exchange.post(parsed.value);
+
             if (error || !data) {
                 const messages = [addErrorMessage("exchange", error)];
                 hx.triggerEvent({
@@ -245,10 +268,13 @@ export const ExchangeController = new Elysia({
                     },
                     "market-validation-error": {
                         fields: messages
+                            .values()
                             .map(({ field }) => field)
-                            .filter(Boolean),
+                            .filter(Boolean)
+                            .toArray(),
                     },
                 });
+
                 return status(422, <ValidationErrorList messages={messages} />);
             }
 
@@ -256,6 +282,7 @@ export const ExchangeController = new Elysia({
                 "make-toast": { level: "success", message: "Exchange added" },
                 "market-created": { id: data.id },
             });
+
             return (
                 <>
                     <MarketTableRow {...data} />

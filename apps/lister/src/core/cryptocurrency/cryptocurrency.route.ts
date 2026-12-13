@@ -55,14 +55,17 @@ export const cryptocurrencyRoutes = new Elysia({
         async ({ body, events, set }) => {
             if (await Cryptocurrency.cmcIdExists(body.cmcId)) {
                 set.status = 409;
+
                 return {
                     message: "cryptocurrency with this cmcId already exists",
                 };
             }
 
             const result = await Cryptocurrency.add(body);
+
             if (!result) {
                 set.status = 500;
+
                 return {
                     message: "something wrong when adding cryptocurrency",
                 };
@@ -96,8 +99,10 @@ export const cryptocurrencyRoutes = new Elysia({
         },
         async ({ params, set }) => {
             const result = await Cryptocurrency.getById(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return cryptocurrencyNotFound;
             }
 
@@ -118,22 +123,28 @@ export const cryptocurrencyRoutes = new Elysia({
         },
         async ({ params, body, events, set }) => {
             const target = await Cryptocurrency.getById(params.id);
+
             if (!target) {
                 set.status = 404;
+
                 return cryptocurrencyNotFound;
             }
 
             if (body.cmcId) {
                 const byCmcId = await Cryptocurrency.getByCmcId(body.cmcId);
+
                 if (byCmcId && byCmcId.id !== params.id) {
                     set.status = 409;
+
                     return { message: "cmcId is already in use" };
                 }
             }
 
             const result = await Cryptocurrency.update(params.id, body);
+
             if (!result) {
                 set.status = 404;
+
                 return cryptocurrencyNotFound;
             }
 
@@ -155,8 +166,10 @@ export const cryptocurrencyRoutes = new Elysia({
         },
         async ({ params, events, set }) => {
             const result = await Cryptocurrency.remove(params.id);
+
             if (!result) {
                 set.status = 404;
+
                 return cryptocurrencyNotFound;
             }
 

@@ -17,6 +17,7 @@ export const HomeController = new Elysia({ name: "home", tags: ["ui"] })
                 </>
             );
         }
+
         return (
             <BaseLayout title="Home" heading="Home">
                 <Home />

@@ -6,8 +6,9 @@
  * toggle the `<details>`, so without this the menu stays open over the page.
  */
 document.addEventListener("click", (event) => {
-    const option = (event.target as Element | null)?.closest(
-        "[data-set-theme]",
-    );
+    const target = event.target instanceof Element ? event.target : null;
+
+    const option = target?.closest("[data-set-theme]");
+
     option?.closest("details")?.removeAttribute("open");
 });
