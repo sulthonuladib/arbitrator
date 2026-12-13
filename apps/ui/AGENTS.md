@@ -71,6 +71,34 @@ percentage picks the clip (`1.x` → 1 beep … `5%` and above → 5), from
   diff state per `(orderBy, route-set)`; `hide` still only narrows what is
   already inside those 60.
 
+## Maker signals
+
+`/maker-signals` is the last-price board (lister `GET /price-gap`): a gap
+between two venues' **last** prices, for a resting maker order. No volume
+anywhere, it is not executable size, and the page says so.
+
+- Same stream design as `/signals`, through the shared `src/live-board.ts`
+  (rooms per channel, per-card diff, full board only on first render and on
+  an empty ↔ non-empty flip). Both controllers are thin configs over it; the
+  client half is `assets/scripts/board-filters.ts` (hide, route, rank by CSS
+  `order`, URL sync), used by `signal-board.ts` and `maker-board.ts`.
+- Channel = `maxAge|routes` (`5m|*`, `1m|idr-idr`). `maxAge` is `1m` / `5m`
+  (default, omitted from the URL) / `15m` / `1h` and goes to the lister as
+  `maxAgeMs`; unknown values fall back to `5m`. Always sorted by
+  `gapPercentage` desc, at most 60 rows per channel. No alarm.
+- Card HTML must stay clock-independent, or every card would be re-sent on
+  every 500ms tick. Each side's age is a `<time data-age-at="<ms>">` holding
+  the UTC time of day; `maker-board.ts` rewrites it as `12s` / `2m 05s` every
+  second and after every swap.
+- `/workers` has a second table, "Ticker workers" (`#tickers`), fed by the
+  sender's `/tickers/ws` through `tickerStream` in `src/sender-stream.ts`.
+  Rows are `ticker-row-<slug>`, actions are `/workers/tickers/:slug/start|stop`,
+  `/workers/tickers/reconcile`, `/workers/tickers/list`, socket
+  `/workers/tickers/ws`. Both tables come from one `createWorkerFeed` +
+  `feedRoutes` pair in `workers.controller.tsx`; `WorkerFeed`
+  (`ORDERBOOK_FEED` / `TICKER_FEED` in `ExchangeWorkerRow.tsx`) picks ids and
+  URLs. Ticker routes are mounted before the orderbook `/workers/:slug/*`.
+
 ## Non-obvious rules
 
 - **`public/css/` and `public/dist/` are generated build output and

@@ -13,11 +13,12 @@ import type { Orchestrator } from "../orchestrator/service";
 const logger = createLogger("arbitrator/sender/events");
 
 /**
- * Consumes `metadata.changed` and nudges the orchestrator to reconcile.
+ * Consumes `metadata.changed` and nudges every orchestrator (orderbook and
+ * ticker) to reconcile.
  * Best-effort: the sender runs without the broker, and a missed event is a
  * latency bug (reconcile runs anyway), not a correctness bug.
  */
-export const eventsPlugin = (orchestrator: Orchestrator) => {
+export const eventsPlugin = (...orchestrators: Orchestrator[]) => {
     const state: { consumer: Consumer | undefined } = { consumer: undefined };
 
     return new Elysia({ name: "sender-events" })
@@ -41,7 +42,9 @@ export const eventsPlugin = (orchestrator: Orchestrator) => {
                         delivery.ack();
                         continue;
                     }
-                    orchestrator.notifyMetadataChanged();
+                    for (const orchestrator of orchestrators) {
+                        orchestrator.notifyMetadataChanged();
+                    }
                     delivery.ack();
                 }
             })();

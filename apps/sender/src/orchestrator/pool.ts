@@ -40,6 +40,28 @@ export const spawnThreadWorker: SpawnWorker = ({
         },
     }) as unknown as WorkerLike;
 
+/** Ticker workers get the same bootstrap payload, with their own thread id. */
+export const spawnTickerWorker: SpawnWorker = ({
+    exchangeSlug,
+    symbols,
+    adapter,
+}) =>
+    new Worker(adapter.workerFile, {
+        workerData: {
+            exchange: exchangeSlug,
+            threadId: `${exchangeSlug}-ticker`,
+            symbols,
+        },
+    }) as unknown as WorkerLike;
+
+/** What a pool spawns and how it names its workers. */
+export type PoolOptions = {
+    /** Adapters this pool may spawn; defaults to the orderbook registry. */
+    adapters?: Record<string, WorkerAdapter>;
+    /** Prefix for worker ids, so two pools never share one (`ticker:binance:0`). */
+    idPrefix?: string;
+};
+
 export type PoolEvents = {
     onWorkerEvent?: (workerId: string, event: unknown) => void;
     /** Called when a worker dies on its own (error/exit), so the service can reconcile. */
@@ -101,10 +123,15 @@ export class WorkerPool {
         private readonly spawn: SpawnWorker = spawnThreadWorker,
         private readonly events: PoolEvents = {},
         private readonly respawnBaseDelayMs = 1000,
+        private readonly options: PoolOptions = {},
     ) {}
 
+    private get adapters(): Record<string, WorkerAdapter> {
+        return this.options.adapters ?? workerAdapters;
+    }
+
     nextWorkerId = (exchangeSlug: string): string => {
-        const id = `${exchangeSlug}:${this.sequence}`;
+        const id = `${this.options.idPrefix ?? ""}${exchangeSlug}:${this.sequence}`;
         this.sequence += 1;
         return id;
     };
@@ -188,7 +215,7 @@ export class WorkerPool {
         exchangeSlug: string,
         symbols: SymbolSubscription[],
     ): void {
-        const adapter = workerAdapters[exchangeSlug];
+        const adapter = this.adapters[exchangeSlug];
         if (!adapter) return;
 
         const handle = this.spawn({ exchangeSlug, symbols, adapter });

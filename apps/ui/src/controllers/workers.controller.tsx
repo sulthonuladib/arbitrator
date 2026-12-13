@@ -5,7 +5,16 @@ import { Elysia, redirect, t } from "elysia";
 import { BaseLayout } from "../helpers/BaseLayout";
 import { type AppClients, clientsPlugin } from "../plugins/clients";
 import { htmx } from "../plugins/htmx";
-import { getLastSenderStatus, subscribeToSenderStatus } from "../sender-stream";
+import {
+    orderbookStream,
+    tickerStream,
+    type SenderStream,
+} from "../sender-stream";
+import {
+    ORDERBOOK_FEED,
+    TICKER_FEED,
+    type WorkerFeed,
+} from "../views/components/ExchangeWorkerRow";
 import { PageHeading } from "../views/components/PageHeading";
 import {
     renderWorkerRow,
@@ -41,19 +50,39 @@ function senderErrorMessage(error: SenderCallError, fallback: string): string {
     return fallback;
 }
 
-async function loadWorkersData({
-    lister,
-    sender,
-}: AppClients): Promise<WorkersData> {
-    const { data, error } = await sender.exchanges.get();
-    if (error || !data) {
-        return {
-            ok: false,
-            message: senderErrorMessage(error, "Unable to reach the sender."),
-        };
-    }
+type Sender = AppClients["sender"];
 
-    const { data: list, error: listError } = await lister.exchange.get({
+type SenderStatusRead = Promise<{
+    data: OrchestratorStatus | null;
+    error: SenderCallError;
+}>;
+
+/**
+ * Everything that differs between the orderbook and the ticker orchestrator:
+ * which sender endpoints to call, which status stream to follow, and which
+ * row ids / action URLs to render.
+ */
+type FeedSpec = {
+    name: string;
+    feed: WorkerFeed;
+    stream: SenderStream;
+    status(sender: Sender): SenderStatusRead;
+    start(sender: Sender, slug: string): Promise<{ error: SenderCallError }>;
+    stop(sender: Sender, slug: string): Promise<{ error: SenderCallError }>;
+    reconcile(sender: Sender): Promise<{ error: SenderCallError }>;
+};
+
+/**
+ * Exchange list from the last snapshot (`GET /workers`, `.../list`). The
+ * sender only knows slugs, so every render needs these names. Shared by both
+ * feeds; refreshed on every snapshot, never re-requested per event.
+ */
+let cachedExchanges: ExchangeSelect[] = [];
+
+async function loadExchangeList(
+    lister: AppClients["lister"],
+): Promise<ExchangeSelect[] | null> {
+    const { data, error } = await lister.exchange.get({
         // The lister schema declares these as defaults, which Elysia applies on
         // the server; Eden types the whole query, so pass them explicitly.
         query: {
@@ -65,12 +94,9 @@ async function loadWorkersData({
             order: "asc",
         },
     });
-    if (listError || !list) {
-        return { ok: false, message: "Unable to load exchanges." };
-    }
-
-    cacheExchanges(list.data);
-    return { ok: true, status: data, exchanges: list.data };
+    if (error || !data) return null;
+    cachedExchanges = data.data;
+    return data.data;
 }
 
 type BrowserSocket = {
@@ -79,138 +105,283 @@ type BrowserSocket = {
 };
 
 /**
- * Exchange list from the last snapshot (`GET /workers`, `/workers/list`).
- * The sender only knows slugs, so every render needs these names. Refreshed on
- * every snapshot; never re-requested per event.
+ * One orchestrator's live table. The sender pushes its full status on every
+ * mutation; the UI renders every exchange row, compares it with the last row
+ * it sent (`lastPushedRows`, also updated by the write endpoints so a row is
+ * never sent twice for the same state) and pushes only the changed rows as
+ * `<hx-partial>` fragments. `outerMorph` keeps focus and scroll inside a row
+ * across a push. The sender subscription runs only while a browser is
+ * connected.
  */
-let cachedExchanges: ExchangeSelect[] = [];
+function createWorkerFeed(spec: FeedSpec) {
+    const tag = `[${spec.name}-ws]`;
+    const lastPushedRows = new Map<string, string>();
+    const browserSockets = new Set<BrowserSocket>();
+    let unsubscribeSender: (() => void) | null = null;
 
-function cacheExchanges(exchanges: ExchangeSelect[]): void {
-    cachedExchanges = exchanges;
+    const render = (status: OrchestratorStatus, exchange: ExchangeSelect) =>
+        renderWorkerRow(status, exchange, spec.feed);
+    const wrap = (slug: string, html: string) =>
+        wrapWorkerRowPartial(slug, html, spec.feed);
+
+    async function load({ lister, sender }: AppClients): Promise<WorkersData> {
+        const { data, error } = await spec.status(sender);
+        if (error || !data) {
+            return {
+                ok: false,
+                message: senderErrorMessage(
+                    error,
+                    "Unable to reach the sender.",
+                ),
+            };
+        }
+        const exchanges = await loadExchangeList(lister);
+        if (!exchanges) {
+            return { ok: false, message: "Unable to load exchanges." };
+        }
+        return { ok: true, status: data, exchanges };
+    }
+
+    /** Render rows that differ from the last push, and remember them. */
+    function changedRows(status: OrchestratorStatus): string[] {
+        const changed: string[] = [];
+        const present = new Set<string>();
+        for (const exchange of cachedExchanges) {
+            present.add(exchange.slug);
+            const html = render(status, exchange);
+            if (lastPushedRows.get(exchange.slug) !== html) {
+                lastPushedRows.set(exchange.slug, html);
+                changed.push(wrap(exchange.slug, html));
+            }
+        }
+        // An exchange removed from the lister list no longer has a row.
+        for (const slug of lastPushedRows.keys()) {
+            if (!present.has(slug)) lastPushedRows.delete(slug);
+        }
+        return changed;
+    }
+
+    function broadcast(status: OrchestratorStatus): void {
+        if (browserSockets.size === 0) return;
+        const changed = changedRows(status);
+        if (changed.length === 0) return;
+
+        const payload = changed.join("");
+        let sent = 0;
+        for (const ws of browserSockets) {
+            if (ws.readyState === 1) {
+                ws.send(payload);
+                sent += 1;
+            }
+        }
+        console.log(
+            `${tag} pushed ${changed.length} changed row(s) of ${cachedExchanges.length} to ${sent}/${browserSockets.size} sockets`,
+        );
+    }
+
+    /**
+     * The current status for a write response. Prefer a fresh HTTP read; fall
+     * back to the last socket push if the sender is momentarily unreachable.
+     */
+    async function freshStatus(
+        sender: Sender,
+    ): Promise<OrchestratorStatus | undefined> {
+        const { data, error } = await spec.status(sender);
+        if (error || !data) return spec.stream.last();
+        return data;
+    }
+
+    return {
+        load,
+
+        /** Minimal response for start/stop: just the affected row. */
+        async oneRow(sender: Sender, slug: string): Promise<string> {
+            const status = await freshStatus(sender);
+            const exchange = cachedExchanges.find(
+                (candidate) => candidate.slug === slug,
+            );
+            if (!status || !exchange) return "";
+            const html = render(status, exchange);
+            lastPushedRows.set(slug, html);
+            return wrap(slug, html);
+        },
+
+        /** Minimal response for reconcile: one partial per changed row. */
+        async changedRows(sender: Sender): Promise<string> {
+            const status = await freshStatus(sender);
+            return status ? changedRows(status).join("") : "";
+        },
+
+        async open(socket: BrowserSocket, clients: AppClients) {
+            browserSockets.add(socket);
+            if (!unsubscribeSender) {
+                unsubscribeSender = spec.stream.subscribe(broadcast);
+            }
+            console.log(
+                `${tag} browser connected (${browserSockets.size} sockets)`,
+            );
+
+            // A board can connect before this process ever rendered a page, so
+            // the exchange list may be cold. Load it before rendering rows.
+            if (cachedExchanges.length === 0) {
+                try {
+                    await loadExchangeList(clients.lister);
+                } catch (error) {
+                    console.error(
+                        `${tag} initial exchange load failed: ${error instanceof Error ? error.message : String(error)}`,
+                    );
+                }
+            }
+
+            const status = spec.stream.last();
+            if (!status || cachedExchanges.length === 0) {
+                // The stream's snapshot will broadcast once it arrives.
+                return;
+            }
+
+            lastPushedRows.clear();
+            const payload = cachedExchanges
+                .map((exchange) => {
+                    const html = render(status, exchange);
+                    lastPushedRows.set(exchange.slug, html);
+                    return wrap(exchange.slug, html);
+                })
+                .join("");
+            if (socket.readyState === 1) socket.send(payload);
+        },
+
+        close(socket: BrowserSocket) {
+            browserSockets.delete(socket);
+            console.log(
+                `${tag} browser disconnected (${browserSockets.size} sockets)`,
+            );
+            if (browserSockets.size === 0 && unsubscribeSender) {
+                unsubscribeSender();
+                unsubscribeSender = null;
+            }
+        },
+    };
+}
+
+const orderbookSpec: FeedSpec = {
+    name: "workers",
+    feed: ORDERBOOK_FEED,
+    stream: orderbookStream,
+    status: (sender) => sender.exchanges.get(),
+    start: (sender, slug) => sender.exchanges({ slug }).start.post(),
+    stop: (sender, slug) => sender.exchanges({ slug }).stop.post(),
+    reconcile: (sender) => sender.reconcile.post(),
+};
+
+const tickerSpec: FeedSpec = {
+    name: "tickers",
+    feed: TICKER_FEED,
+    stream: tickerStream,
+    status: (sender) => sender.tickers.get(),
+    start: (sender, slug) => sender.tickers({ slug }).start.post(),
+    stop: (sender, slug) => sender.tickers({ slug }).stop.post(),
+    reconcile: (sender) => sender.tickers.reconcile.post(),
+};
+
+const orderbooks = createWorkerFeed(orderbookSpec);
+const tickers = createWorkerFeed(tickerSpec);
+
+type WorkerFeedHandle = ReturnType<typeof createWorkerFeed>;
+
+type Hx = {
+    triggerEvent(events: Record<string, unknown>): unknown;
+    reswap(swap: string): unknown;
+};
+
+function toast(hx: Hx, error: SenderCallError, ok: string, failed: string) {
+    hx.triggerEvent({
+        "make-toast": error
+            ? { level: "error", message: senderErrorMessage(error, failed) }
+            : { level: "success", message: ok },
+    });
 }
 
 /**
- * Last row HTML sent for each exchange, keyed by slug. The sender pushes its
- * full status on every mutation; the UI diffs the rendered rows against this
- * map and sends only what changed. Kept in sync by both the socket push and the
- * write endpoints, so a row is never sent twice for the same state.
+ * Refresh, reconcile, start, stop and the live socket for one orchestrator,
+ * mounted under `base` (`/workers` or `/workers/tickers`). Mutations are
+ * fire-and-forget for the main swap (`none`): the response is the changed
+ * row partials plus a toast.
  */
-const lastPushedRows = new Map<string, string>();
+function feedRoutes(
+    base: string,
+    spec: FeedSpec,
+    feed: WorkerFeedHandle,
+    label: string,
+) {
+    return new Elysia({ name: `workers-feed-${spec.name}` })
+        .use(htmx())
+        .use(clientsPlugin)
 
-/** Render every exchange's row once, keyed by slug. */
-function buildRowState(status: OrchestratorStatus): Map<string, string> {
-    return new Map(
-        cachedExchanges.map((exchange) => [
-            exchange.slug,
-            renderWorkerRow(status, exchange),
-        ]),
-    );
-}
+        .get(`${base}/list`, async ({ hx, lister, sender }) => {
+            if (!hx.isHTMX) return redirect("/workers");
+            return (
+                <WorkersResults
+                    data={await feed.load({ lister, sender })}
+                    feed={spec.feed}
+                />
+            );
+        })
 
-function resetLastPushedRows(next: Map<string, string>): void {
-    lastPushedRows.clear();
-    for (const [slug, html] of next) lastPushedRows.set(slug, html);
-}
+        .post(`${base}/reconcile`, async ({ hx, sender }) => {
+            const { error } = await spec.reconcile(sender);
+            toast(
+                hx,
+                error,
+                `Reconciled ${label} from current metadata`,
+                "Reconcile failed.",
+            );
+            hx.reswap("none");
+            return feed.changedRows(sender);
+        })
 
-/**
- * Every connected workers board. One shared sender stream feeds all of them:
- * on each status event the UI renders every exchange row, compares it with the
- * last row it sent, and pushes only the changed ones as `<hx-partial>`
- * fragments. `outerMorph` keeps focus and scroll inside a row across a push.
- */
-const browserSockets = new Set<BrowserSocket>();
-let unsubscribeSender: (() => void) | null = null;
+        .post(
+            `${base}/:slug/start`,
+            { params: slugParam },
+            async ({ params, hx, sender }) => {
+                const { error } = await spec.start(sender, params.slug);
+                toast(
+                    hx,
+                    error,
+                    `Started ${params.slug}`,
+                    `Failed to start ${params.slug}.`,
+                );
+                hx.reswap("none");
+                return feed.oneRow(sender, params.slug);
+            },
+        )
 
-function broadcast(status: OrchestratorStatus): void {
-    if (browserSockets.size === 0) return;
+        .post(
+            `${base}/:slug/stop`,
+            { params: slugParam },
+            async ({ params, hx, sender }) => {
+                const { error } = await spec.stop(sender, params.slug);
+                toast(
+                    hx,
+                    error,
+                    `Stopped ${params.slug}`,
+                    `Failed to stop ${params.slug}.`,
+                );
+                hx.reswap("none");
+                return feed.oneRow(sender, params.slug);
+            },
+        )
 
-    const changed: string[] = [];
-    const present = new Set<string>();
-    for (const exchange of cachedExchanges) {
-        present.add(exchange.slug);
-        const html = renderWorkerRow(status, exchange);
-        if (lastPushedRows.get(exchange.slug) !== html) {
-            lastPushedRows.set(exchange.slug, html);
-            changed.push(wrapWorkerRowPartial(exchange.slug, html));
-        }
-    }
-    // An exchange removed from the lister list no longer has a row to push.
-    for (const slug of lastPushedRows.keys()) {
-        if (!present.has(slug)) lastPushedRows.delete(slug);
-    }
-
-    if (changed.length === 0) {
-        console.log("[workers-ws] push skipped: no changed rows");
-        return;
-    }
-
-    const payload = changed.join("");
-    let sent = 0;
-    for (const ws of browserSockets) {
-        if (ws.readyState === 1) {
-            ws.send(payload);
-            sent += 1;
-        }
-    }
-    console.log(
-        `[workers-ws] pushed ${changed.length} changed row(s) of ${cachedExchanges.length} to ${sent}/${browserSockets.size} sockets`,
-    );
-}
-
-function ensureSenderSubscription(): void {
-    if (unsubscribeSender) return;
-    unsubscribeSender = subscribeToSenderStatus(broadcast);
-}
-
-function releaseSenderSubscription(): void {
-    if (browserSockets.size === 0 && unsubscribeSender) {
-        unsubscribeSender();
-        unsubscribeSender = null;
-    }
-}
-
-/**
- * The current sender status for a write response. Prefer a fresh HTTP read;
- * fall back to the last socket push if the sender is momentarily unreachable.
- */
-async function freshSenderStatus(
-    sender: AppClients["sender"],
-): Promise<OrchestratorStatus | undefined> {
-    const { data, error } = await sender.exchanges.get();
-    if (error || !data) return getLastSenderStatus();
-    return data;
-}
-
-/** Minimal response for start/stop: just the affected exchange's row. */
-async function oneRowResponse(
-    sender: AppClients["sender"],
-    slug: string,
-): Promise<string> {
-    const status = await freshSenderStatus(sender);
-    const exchange = cachedExchanges.find(
-        (candidate) => candidate.slug === slug,
-    );
-    if (!status || !exchange) return "";
-    const html = renderWorkerRow(status, exchange);
-    lastPushedRows.set(slug, html);
-    return wrapWorkerRowPartial(slug, html);
-}
-
-/** Minimal response for reconcile: one partial per row that changed. */
-async function changedRowsResponse(
-    sender: AppClients["sender"],
-): Promise<string> {
-    const status = await freshSenderStatus(sender);
-    if (!status) return "";
-    const parts: string[] = [];
-    for (const exchange of cachedExchanges) {
-        const html = renderWorkerRow(status, exchange);
-        if (lastPushedRows.get(exchange.slug) !== html) {
-            lastPushedRows.set(exchange.slug, html);
-            parts.push(wrapWorkerRowPartial(exchange.slug, html));
-        }
-    }
-    return parts.join("");
+        .ws(`${base}/ws`, {
+            async open(ws) {
+                await feed.open(ws as unknown as BrowserSocket, {
+                    lister: ws.lister,
+                    sender: ws.sender,
+                });
+            },
+            close(ws) {
+                feed.close(ws as unknown as BrowserSocket);
+            },
+        });
 }
 
 export const WorkersController = new Elysia({
@@ -221,12 +392,16 @@ export const WorkersController = new Elysia({
     .use(clientsPlugin)
 
     .get("/workers", async ({ hx, lister, sender }) => {
-        const data = await loadWorkersData({ lister, sender });
+        const [data, tickerData] = await Promise.all([
+            orderbooks.load({ lister, sender }),
+            tickers.load({ lister, sender }),
+        ]);
+        const page = <WorkersPage data={data} tickers={tickerData} />;
 
         if (!hx.isHTMX) {
             return (
                 <BaseLayout title="Arbitrator - Workers" heading="Workers">
-                    <WorkersPage data={data} />
+                    {page}
                 </BaseLayout>
             );
         }
@@ -234,166 +409,12 @@ export const WorkersController = new Elysia({
             <>
                 <PageHeading heading="Workers" oob />
                 <title>Workers</title>
-                <WorkersPage data={data} />
+                {page}
             </>
         );
     })
 
-    .get("/workers/list", async ({ hx, lister, sender }) => {
-        if (!hx.isHTMX) {
-            return redirect("/workers");
-        }
-        return (
-            <WorkersResults data={await loadWorkersData({ lister, sender })} />
-        );
-    })
-
-    /**
-     * Fire-and-forget mutation: forward to the sender, toast the outcome, and
-     * return one partial per changed exchange row. The main swap stays `none`;
-     * the partials morph the rows.
-     */
-    .post("/workers/reconcile", async ({ hx, sender }) => {
-        const { error } = await sender.reconcile.post();
-        if (error) {
-            hx.triggerEvent({
-                "make-toast": {
-                    level: "error",
-                    message: senderErrorMessage(error, "Reconcile failed."),
-                },
-            });
-        } else {
-            hx.triggerEvent({
-                "make-toast": {
-                    level: "success",
-                    message: "Reconciled workers from current metadata",
-                },
-            });
-        }
-        hx.reswap("none");
-        return changedRowsResponse(sender);
-    })
-
-    .post(
-        "/workers/:slug/start",
-        { params: slugParam },
-        async ({ params, hx, sender }) => {
-            const { error } = await sender
-                .exchanges({ slug: params.slug })
-                .start.post();
-
-            if (error) {
-                hx.triggerEvent({
-                    "make-toast": {
-                        level: "error",
-                        message: senderErrorMessage(
-                            error,
-                            `Failed to start ${params.slug}.`,
-                        ),
-                    },
-                });
-            } else {
-                hx.triggerEvent({
-                    "make-toast": {
-                        level: "success",
-                        message: `Started ${params.slug}`,
-                    },
-                });
-            }
-
-            hx.reswap("none");
-            return oneRowResponse(sender, params.slug);
-        },
-    )
-
-    .post(
-        "/workers/:slug/stop",
-        { params: slugParam },
-        async ({ params, hx, sender }) => {
-            const { error } = await sender
-                .exchanges({ slug: params.slug })
-                .stop.post();
-
-            if (error) {
-                hx.triggerEvent({
-                    "make-toast": {
-                        level: "error",
-                        message: senderErrorMessage(
-                            error,
-                            `Failed to stop ${params.slug}.`,
-                        ),
-                    },
-                });
-            } else {
-                hx.triggerEvent({
-                    "make-toast": {
-                        level: "success",
-                        message: `Stopped ${params.slug}`,
-                    },
-                });
-            }
-
-            hx.reswap("none");
-            return oneRowResponse(sender, params.slug);
-        },
-    )
-
-    /**
-     * The only workers WebSocket in the UI. One shared sender stream broadcasts
-     * only the rows that changed to every connected board; the subscription
-     * runs only while at least one socket is open.
-     */
-    .ws("/workers/ws", {
-        async open(ws) {
-            const socket = ws as unknown as BrowserSocket;
-            browserSockets.add(socket);
-            ensureSenderSubscription();
-            console.log(
-                `[workers-ws] browser connected (${browserSockets.size} sockets)`,
-            );
-
-            // A board can connect before this process ever rendered a page, so
-            // the exchange list may be cold. Load it before rendering rows.
-            if (cachedExchanges.length === 0) {
-                try {
-                    await loadWorkersData({
-                        lister: ws.lister,
-                        sender: ws.sender,
-                    });
-                } catch (error) {
-                    console.error(
-                        `[workers-ws] initial exchange load failed: ${error instanceof Error ? error.message : String(error)}`,
-                    );
-                }
-            }
-
-            const status = getLastSenderStatus();
-            if (!status) {
-                console.log(
-                    "[workers-ws] initial sync deferred: no sender status yet",
-                );
-                return;
-            }
-            if (cachedExchanges.length === 0) {
-                console.log(
-                    "[workers-ws] initial sync skipped: no exchanges cached",
-                );
-                return;
-            }
-
-            const rows = buildRowState(status);
-            resetLastPushedRows(rows);
-            const payload = [...rows.entries()]
-                .map(([slug, html]) => wrapWorkerRowPartial(slug, html))
-                .join("");
-            if (socket.readyState === 1) socket.send(payload);
-            console.log(`[workers-ws] initial sync rows=${rows.size}`);
-        },
-        close(ws) {
-            browserSockets.delete(ws as unknown as BrowserSocket);
-            console.log(
-                `[workers-ws] browser disconnected (${browserSockets.size} sockets)`,
-            );
-            releaseSenderSubscription();
-        },
-    });
+    // Ticker routes first: `/workers/tickers/list` must not be read as the
+    // orderbook `/workers/:slug/...` family.
+    .use(feedRoutes("/workers/tickers", tickerSpec, tickers, "ticker workers"))
+    .use(feedRoutes("/workers", orderbookSpec, orderbooks, "workers"));

@@ -12,6 +12,7 @@ import {
     AssignmentController,
     ChainController,
     ExchangeController,
+    MakerSignalController,
     SignalController,
     WorkersController,
 } from "./controllers";
@@ -120,6 +121,7 @@ const app = new Elysia()
     .use(AssignmentController)
     .use(WorkersController)
     .use(SignalController)
+    .use(MakerSignalController)
     .use(AnalyticsController)
     .get("/", { detail: { tags: ["ui"] } }, () => {
         return redirect("/home");

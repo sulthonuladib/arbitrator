@@ -24,3 +24,20 @@ export const orchestratorPlugin = (orchestrator: Orchestrator) =>
                 );
             });
         });
+
+/**
+ * The ticker orchestrator (maker signal board), decorated as `tickers` so it
+ * never shadows the orderbook `orchestrator`. Same first-reconcile rule.
+ */
+export const tickerOrchestratorPlugin = (tickers: Orchestrator) =>
+    new Elysia({ name: "ticker-orchestrator" })
+        .decorate({ tickers })
+        .onStart(() => {
+            void tickers.runReconcile().catch((error: unknown) => {
+                logger.error(
+                    `initial ticker reconcile failed: ${
+                        error instanceof Error ? error.message : String(error)
+                    }`,
+                );
+            });
+        });

@@ -68,29 +68,31 @@ model {
 
         lister = container 'Lister' 'Source of truth for domain metadata' 'Bun · Elysia v2 · Drizzle · :3001' {
             listerApi = component 'REST + OpenAPI' 'TypeBox-validated routes; the SDK (Eden Treaty) is generated from them'
-            listerCore = component 'Domain cores' 'exchange, cryptocurrency, chain, chain_link, market, opportunity'
+            listerCore = component 'Domain cores' 'exchange, cryptocurrency, chain, chain_link, market, opportunity, price_gap'
             listerEvents = component 'metadata.changed publisher' 'Coarse, fire-and-forget, after a committed mutation'
             lastPrice = component 'Last-price scheduler' 'Cron writes last prices and the USDT/IDR rate to Redis'
         }
 
         sender = container 'Sender' 'Orchestrator plus worker pool; reconciles subscriptions from desired state' 'Bun · Elysia v2 · :3002' {
-            senderApi = component 'REST + WebSocket status' 'POST start/stop, GET /exchanges, WS /exchanges/ws'
-            orchestrator = component 'Orchestrator' 'Level-triggered: recompute desired state, diff, emit commands'
+            senderApi = component 'REST + WebSocket status' 'POST start/stop, GET /exchanges, WS /exchanges/ws; same under /tickers'
+            orchestrator = component 'Orchestrator' 'Level-triggered: recompute desired state, diff, emit commands. Two instances: orderbook and ticker'
             reconcile = component 'reconcile()' 'Pure function of (desired, current, configs) — ADR 0001'
             pool = component 'Worker pool' 'node:worker_threads; spawn, terminate, respawn on failure'
             workers = component 'Orderbook workers' 'Per-exchange websocket adapters; normalize to one canonical orderbook shape'
+            tickerWorkers = component 'Ticker workers' 'Per-exchange last-price websockets; batched once a second (maker signals)'
         }
 
         receiver = container 'Receiver' 'Compares orderbooks across exchanges into opportunities' 'Bun · one process per CPU' {
             receiverLoop = component 'Per-exchange consumers' 'Durable queue per exchange, prefetch 64, competing consumers'
             opportunityCalc = component 'Opportunity calculator' 'Converts via USDT/IDR and writes opportunities'
+            priceGapWriter = component 'Ticker price writer' 'Converts ticker batches via USDT/IDR and upserts ticker_price'
         }
 
         cmcCollector = container 'CMC collector' 'Imports coins, markets and chain links; also a live Indodax-only scan' 'Bun CLI'
         chainCollector = container 'Chain metadata collector' 'Per-exchange coin and chain crawl into lister chains and chain links' 'Bun CLI'
 
-        postgres = database 'PostgreSQL' 'exchange, cryptocurrency, chain, market, chain_link, opportunity'
-        rabbitmq = queue 'RabbitMQ' 'Topic exchange for metadata, one durable queue per exchange for orderbooks'
+        postgres = database 'PostgreSQL' 'exchange, cryptocurrency, chain, market, chain_link, opportunity, price_gap, ticker_price'
+        rabbitmq = queue 'RabbitMQ' 'Topic exchange for metadata, durable queues per exchange for orderbooks and tickers'
         redis = cache 'Redis' 'Last prices, USDT/IDR rate'
     }
 
@@ -114,6 +116,8 @@ model {
     arbitrator.sender.orchestrator -[control]-> arbitrator.sender.pool 'applies spawn / subscribe / terminate'
     arbitrator.sender.pool -[control]-> arbitrator.sender.workers 'spawn thread, postMessage commands'
     arbitrator.sender.workers -[control]-> arbitrator.sender.pool 'state / subscribed / error events'
+    arbitrator.sender.pool -[control]-> arbitrator.sender.tickerWorkers 'spawn thread, postMessage commands'
+    arbitrator.sender.tickerWorkers -[control]-> arbitrator.sender.pool 'state / subscribed / error events'
 
     // --- data plane -------------------------------------------------------
     arbitrator.sender.workers -> exchangeApis 'orderbook websockets'
@@ -121,7 +125,10 @@ model {
     arbitrator.rabbitmq -[data]-> arbitrator.receiver.receiverLoop 'delivers orderbooks'
     arbitrator.receiver.receiverLoop -> arbitrator.receiver.opportunityCalc 'normalized orderbook'
     arbitrator.receiver.receiverLoop -> arbitrator.redis 'reads USDT/IDR rate'
-    arbitrator.receiver -> arbitrator.lister.listerCore 'imports Opportunity in-process (no HTTP)'
+    arbitrator.sender.tickerWorkers -> exchangeApis 'ticker websockets'
+    arbitrator.sender.tickerWorkers -[data]-> arbitrator.rabbitmq 'sendToQueue ticker.<exchange>'
+    arbitrator.rabbitmq -[data]-> arbitrator.receiver.priceGapWriter 'delivers ticker batches'
+    arbitrator.receiver -> arbitrator.lister.listerCore 'imports Opportunity and PriceGap in-process (no HTTP)'
 
     // --- ingestion --------------------------------------------------------
     arbitrator.cmcCollector -> arbitrator.lister 'imports coins, markets, chain links'

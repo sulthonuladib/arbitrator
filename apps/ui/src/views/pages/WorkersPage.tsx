@@ -1,7 +1,12 @@
 import type { OrchestratorStatus } from "@arbitrator/contracts";
 import type { ExchangeSelect } from "@arbitrator/lister/types";
 
-import { ExchangeWorkerRow } from "../components/ExchangeWorkerRow";
+import {
+    ExchangeWorkerRow,
+    ORDERBOOK_FEED,
+    TICKER_FEED,
+    type WorkerFeed,
+} from "../components/ExchangeWorkerRow";
 import { RefreshIcon } from "../components/icons";
 import { countWorkerStates } from "../components/worker-state";
 
@@ -60,28 +65,41 @@ export function workerRowProps(status: SenderStatus, exchange: ExchangeSelect) {
 export function renderWorkerRow(
     status: SenderStatus,
     exchange: ExchangeSelect,
+    feed: WorkerFeed = ORDERBOOK_FEED,
 ): string {
-    return String(<ExchangeWorkerRow {...workerRowProps(status, exchange)} />);
+    return String(
+        <ExchangeWorkerRow feed={feed} {...workerRowProps(status, exchange)} />,
+    );
 }
 
 /** Wrap a rendered row in the `<hx-partial>` that morphs it in place. */
-export function wrapWorkerRowPartial(slug: string, html: string): string {
-    return `<hx-partial hx-target="#worker-row-${slug}" hx-swap="outerMorph">${html}</hx-partial>`;
+export function wrapWorkerRowPartial(
+    slug: string,
+    html: string,
+    feed: WorkerFeed = ORDERBOOK_FEED,
+): string {
+    return `<hx-partial hx-target="#${feed.idPrefix}-row-${slug}" hx-swap="outerMorph">${html}</hx-partial>`;
 }
 
+/** Section id base: `workers-*` for order books, `tickers-*` for tickers. */
+const sectionName = (feed: WorkerFeed) => `${feed.idPrefix}s`;
+
 const WorkersTable = ({
+    feed,
     status,
     exchanges,
 }: {
+    feed: WorkerFeed;
     status: SenderStatus;
     exchanges: ExchangeSelect[];
 }) => (
     <div class="w-full overflow-x-auto">
         <table class="table w-full table-pin-rows [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-3 sm:[&_th]:px-3">
             <caption class="sr-only">
-                Orderbook workers, one row per exchange: status, live workers
-                against the expected count, connected, reconnecting and errored
-                workers, and the number of coins streamed.
+                {feed === TICKER_FEED ? "Ticker" : "Orderbook"} workers, one row
+                per exchange: status, live workers against the expected count,
+                connected, reconnecting and errored workers, and the number of
+                coins streamed.
             </caption>
             <thead>
                 <tr>
@@ -107,10 +125,10 @@ const WorkersTable = ({
                     </th>
                 </tr>
             </thead>
-            <tbody id="workers-tbody">
+            <tbody id={`${sectionName(feed)}-tbody`}>
                 {exchanges.length > 0 ? (
                     exchanges.map((exchange) =>
-                        renderWorkerRow(status, exchange),
+                        renderWorkerRow(status, exchange, feed),
                     )
                 ) : (
                     <tr>
@@ -137,14 +155,21 @@ const WorkersTable = ({
  * a WebSocket and the server pushes only the rows that changed. The error card
  * keeps a slow retry poll so a downed sender recovers without a manual refresh.
  */
-export const WorkersResults = ({ data }: { data: WorkersData }) => {
+export const WorkersResults = ({
+    data,
+    feed = ORDERBOOK_FEED,
+}: {
+    data: WorkersData;
+    feed?: WorkerFeed;
+}) => {
+    const name = sectionName(feed);
     if (!data.ok) {
         return (
             <div
-                id="workers-results"
-                hx-get="/workers/list"
+                id={`${name}-results`}
+                hx-get={`${feed.actionBase}/list`}
                 hx-trigger="every 10s"
-                hx-target="#workers-results"
+                hx-target={`#${name}-results`}
                 hx-swap="outerHTML"
                 class="flex flex-col gap-4"
             >
@@ -163,8 +188,12 @@ export const WorkersResults = ({ data }: { data: WorkersData }) => {
     }
 
     return (
-        <div id="workers-results" class="flex flex-col gap-4">
-            <WorkersTable status={data.status} exchanges={data.exchanges} />
+        <div id={`${name}-results`} class="flex flex-col gap-4">
+            <WorkersTable
+                feed={feed}
+                status={data.status}
+                exchanges={data.exchanges}
+            />
         </div>
     );
 };
@@ -177,86 +206,140 @@ export const WorkersResults = ({ data }: { data: WorkersData }) => {
  * fire-and-forget for the main swap (`hx-swap="none"`); their server response is
  * a row partial.
  */
-export const WorkersPage = ({ data }: { data: WorkersData }) => {
+const WorkerFeedSection = ({
+    feed,
+    data,
+    title,
+    description,
+}: {
+    feed: WorkerFeed;
+    data: WorkersData;
+    title: string;
+    description: string;
+}) => {
+    const name = sectionName(feed);
     const wsAttributes: Record<string, string> = {
-        "hx-ws:connect": "/workers/ws",
-        "hx-target": "#workers-results",
+        "hx-ws:connect": `${feed.actionBase}/ws`,
+        "hx-target": `#${name}-results`,
         "hx-swap": "none",
         "hx-trigger": "load",
-        "hx-on:htmx:ws:after:connection":
-            "document.getElementById('workers-live-on')?.classList.remove('hidden');document.getElementById('workers-live-off')?.classList.add('hidden');const s=document.getElementById('workers-live-status');if(s)s.textContent='Worker status connection is live.'",
-        "hx-on:htmx:ws:close":
-            "document.getElementById('workers-live-on')?.classList.add('hidden');document.getElementById('workers-live-off')?.classList.remove('hidden');const s=document.getElementById('workers-live-status');if(s)s.textContent='Worker status connection lost. Reconnecting.'",
-        "hx-on:htmx:ws:after:message:incoming":
-            "document.getElementById('workers-updated')&&(document.getElementById('workers-updated').textContent='Updated '+new Date().toLocaleTimeString())",
+        "hx-on:htmx:ws:after:connection": `document.getElementById('${name}-live-on')?.classList.remove('hidden');document.getElementById('${name}-live-off')?.classList.add('hidden');const s=document.getElementById('${name}-live-status');if(s)s.textContent='${title} status connection is live.'`,
+        "hx-on:htmx:ws:close": `document.getElementById('${name}-live-on')?.classList.add('hidden');document.getElementById('${name}-live-off')?.classList.remove('hidden');const s=document.getElementById('${name}-live-status');if(s)s.textContent='${title} status connection lost. Reconnecting.'`,
+        "hx-on:htmx:ws:after:message:incoming": `document.getElementById('${name}-updated')&&(document.getElementById('${name}-updated').textContent='Updated '+new Date().toLocaleTimeString())`,
     };
 
     return (
-        <div class="flex flex-col gap-6">
-            <section id="workers-list" class="w-full">
-                <div class="card w-full bg-base-100 shadow-sm">
-                    <div class="card-body gap-4 p-3 sm:p-6">
-                        <header class="flex flex-wrap items-center justify-between gap-3">
-                            <p
-                                id="workers-live-status"
-                                role="status"
-                                class="sr-only"
+        <section
+            id={`${name}-list`}
+            class="w-full scroll-mt-20"
+            aria-labelledby={`${name}-heading`}
+        >
+            <div class="card w-full bg-base-100 shadow-sm">
+                <div class="card-body gap-4 p-3 sm:p-6">
+                    <header class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h2
+                                id={`${name}-heading`}
+                                class="text-base font-semibold"
+                                safe
                             >
-                                Connecting to the worker status stream.
+                                {title}
+                            </h2>
+                            <p class="text-xs text-base-content/60" safe>
+                                {description}
                             </p>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    id="workers-live-off"
-                                    class="badge badge-ghost badge-sm"
-                                >
-                                    Connecting…
-                                </span>
-                                <span
-                                    id="workers-live-on"
-                                    class="badge badge-success badge-soft badge-sm hidden"
-                                >
-                                    Live
-                                </span>
-                                <span
-                                    id="workers-updated"
-                                    class="text-xs tabular-nums text-base-content/60"
-                                ></span>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    id="workers-indicator"
-                                    class="htmx-indicator loading loading-spinner loading-sm"
-                                ></span>
-                                <button
-                                    type="button"
-                                    class="btn btn-ghost btn-sm"
-                                    hx-get="/workers/list"
-                                    hx-target="#workers-results"
-                                    hx-swap="outerHTML"
-                                    hx-indicator="#workers-indicator"
-                                    aria-label="Refresh worker status"
-                                >
-                                    <RefreshIcon /> Refresh
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-ghost btn-sm"
-                                    hx-post="/workers/reconcile"
-                                    hx-swap="none"
-                                    hx-indicator="#workers-indicator"
-                                    title="Re-read metadata from the lister and re-pack workers"
-                                    aria-label="Recompute workers from current metadata"
-                                >
-                                    Recompute
-                                </button>
-                            </div>
-                        </header>
-                        <div id="workers-live" {...wsAttributes}>
-                            <WorkersResults data={data} />
                         </div>
+                        <p
+                            id={`${name}-live-status`}
+                            role="status"
+                            class="sr-only"
+                        >
+                            {`Connecting to the ${title.toLowerCase()} status stream.`}
+                        </p>
+                        <div class="flex items-center gap-2">
+                            <span
+                                id={`${name}-live-off`}
+                                class="badge badge-ghost badge-sm"
+                            >
+                                Connecting…
+                            </span>
+                            <span
+                                id={`${name}-live-on`}
+                                class="badge badge-success badge-soft badge-sm hidden"
+                            >
+                                Live
+                            </span>
+                            <span
+                                id={`${name}-updated`}
+                                class="text-xs tabular-nums text-base-content/60"
+                            ></span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span
+                                id={`${name}-indicator`}
+                                class="htmx-indicator loading loading-spinner loading-sm"
+                            ></span>
+                            <button
+                                type="button"
+                                class="btn btn-ghost btn-sm"
+                                hx-get={`${feed.actionBase}/list`}
+                                hx-target={`#${name}-results`}
+                                hx-swap="outerHTML"
+                                hx-indicator={feed.indicator}
+                                aria-label={`Refresh ${title.toLowerCase()} status`}
+                            >
+                                <RefreshIcon /> Refresh
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-ghost btn-sm"
+                                hx-post={`${feed.actionBase}/reconcile`}
+                                hx-swap="none"
+                                hx-indicator={feed.indicator}
+                                title="Re-read metadata from the lister and re-pack workers"
+                                aria-label={`Recompute ${title.toLowerCase()} from current metadata`}
+                            >
+                                Recompute
+                            </button>
+                        </div>
+                    </header>
+                    <div id={`${name}-live`} {...wsAttributes}>
+                        <WorkersResults data={data} feed={feed} />
                     </div>
                 </div>
-            </section>
-        </div>
+            </div>
+        </section>
     );
 };
+
+/**
+ * Two orchestrators, two tables. Order books feed `/signals`; tickers (last
+ * prices) feed `/maker-signals`. Each section has its own socket
+ * (`/workers/ws`, `/workers/tickers/ws`) fed by its own sender stream, and its
+ * own refresh/recompute/start/stop endpoints.
+ */
+export const WorkersPage = ({
+    data,
+    tickers,
+}: {
+    data: WorkersData;
+    tickers: WorkersData;
+}) => (
+    <div class="flex flex-col gap-6">
+        <WorkerFeedSection
+            feed={ORDERBOOK_FEED}
+            data={data}
+            title="Orderbook workers"
+            description="Order book depth for the signal board."
+        />
+        {/* `#tickers` is the anchor the maker board's empty state links to. */}
+        <div id="tickers" class="scroll-mt-20">
+            <WorkerFeedSection
+                feed={TICKER_FEED}
+                data={tickers}
+                title="Ticker workers"
+                description="Last prices for the maker signal board."
+            />
+        </div>
+    </div>
+);

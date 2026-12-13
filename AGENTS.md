@@ -51,7 +51,9 @@ done.
 - `apps/sender` — orchestrator + worker pool. Elysia v2 `:3002` (OpenAPI at
   `/openapi`). Orderbook workers per venue: binance, bitget, bybit, gate,
   indodax, kucoin, lbank, mexc, mobee, okx, pintu, pluang, reku, tokocrypto.
-- `apps/receiver` — RabbitMQ orderbook consumer (cluster per CPU).
+  A second (ticker) orchestrator runs last-price workers for the same venues,
+  feeding the maker signal board (`price_gap`).
+- `apps/receiver` — RabbitMQ orderbook + ticker consumer (cluster per CPU).
 - `apps/ui` — server-rendered htmx app `:3000` (Elysia v2).
 - `apps/cmc-collector` — CMC scrape/import CLI, plus an Indodax-only live scan
   (`bun run indodax`) for listings, trade and chain maintenance state, a Pintu
@@ -63,7 +65,8 @@ done.
   `baseSymbol` is the exchange ticker), not a dedicated scan.
 - `apps/chain-metadata-collector` — per-exchange coin/chain crawl → lister chains
   and chain links.
-- `apps/{ticker,gate-proxy}` — empty scaffolds.
+- `apps/{ticker,gate-proxy}` — empty scaffolds (ticker workers live in the
+  sender, not in `apps/ticker`).
 - `packages/contracts` — shared zod schemas + RabbitMQ topology.
 - `packages/messaging` — shared RabbitMQ publish/subscribe.
 - `packages/logger` — winston factory.

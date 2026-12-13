@@ -12,6 +12,10 @@ export type {
     OpportunitySignalExchange,
 } from "./opportunity/opportunity.schema";
 export type {
+    PriceGapListInput,
+    PriceGapSignal,
+} from "./price-gap/price-gap.schema";
+export type {
     TransferGap,
     TransferGapIssue,
     TransferGapList,

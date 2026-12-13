@@ -61,6 +61,18 @@ handler)` — options _before_ the handler. The v1 handler-first order still
 - `market.listTransferableCoins` is the sender's read-model: directed,
   `tradeEnabled` required on both markets, deduped unordered pairs. Keep it
   composable (a future signal feature will add filters) — don't bake signal logic in.
+- Maker signals (`src/core/price-gap/`): `price_gap` holds **legs only** —
+  the same directed legs as `opportunity` (`PriceGap.sync` reuses
+  `Opportunity.computeRoutes`), synced by the sender's **ticker** orchestrator
+  (`POST /price-gap/sync`). Prices live once per (exchange, coin) in
+  `ticker_price`, upserted by the receiver (`PriceGap.applyTicker`, rows sorted
+  by coin, never overwritten by an older batch) and joined twice at read time
+  by `GET /price-gap` (gap computed in SQL; `maxAgeMs` drops legs whose older
+  side is stale). Don't put prices back on the leg rows: every price then fans
+  out to all of a coin's legs on both sides and the competing receiver
+  processes deadlock (measured: ~170 waiting statements, `deadlock detected`).
+  No volume: a gap is where to rest a maker order, not a taker fill. `sync`
+  also deletes `ticker_price` rows of exchanges that are no longer started.
 - `src/last-price/last-price.scheduler.ts` writes `last-price:<symbol>` to Redis
   every 5 minutes from Indodax's public ticker; the receiver reads it for
   USDT/IDR conversion.

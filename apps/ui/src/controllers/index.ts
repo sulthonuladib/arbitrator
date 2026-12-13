@@ -7,3 +7,4 @@ export * from "./error-page.controller";
 export * from "./workers.controller";
 export * from "./signal.controller";
 export * from "./analytics.controller";
+export * from "./maker-signal.controller";

@@ -15,9 +15,12 @@ the consuming service.
 - `messaging.ts` — `ExchangeType`, `RoutingKeys`, `Queues`. Note the split:
   `metadata.changed` is routed through the topic exchange, while orderbook data
   is sent **directly to per-exchange queues** (`Queues.orderbookFor(exchange)`)
-  with no binding.
+  with no binding. Ticker batches (maker signals) use the same model on
+  `Queues.tickerFor(exchange)`.
 - `events.ts` — `metadataChangedSchema` (coarse `{version, entity, action, …}`).
 - `orderbook.ts` — `normalizedOrderbookSchema` (worker output).
+- `ticker.ts` — `tickerBatchSchema` (ticker worker output: `{ exchange, ts,
+  prices: [{ cmcId, price }] }`, one message per worker flush).
 - `worker.ts` — `workerCommandSchema` / `workerEventSchema` (parent↔worker
   `postMessage` control protocol), `SymbolSubscription`, `WorkerState`.
 - `domain.ts` — domain value objects.

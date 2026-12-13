@@ -38,6 +38,13 @@ export const Queues = {
      */
     orderbookFor: (exchange: string) => `arbitrator.orderbook.${exchange}`,
     /**
+     * Per-exchange durable queue for ticker (last price) batches, e.g.
+     * `arbitrator.ticker.indodax`. Same delivery model as `orderbookFor`: the
+     * sender's ticker workers assert it and send straight to it, the receiver
+     * declares it at boot and on every exchange refresh.
+     */
+    tickerFor: (exchange: string) => `arbitrator.ticker.${exchange}`,
+    /**
      * Legacy single queue captured through the `orderbook.normalized.*` binding.
      * The default `index.ts` entrypoint no longer uses it; only the unused
      * `concurrent.ts` entrypoint still binds it.

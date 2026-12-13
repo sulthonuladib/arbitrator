@@ -51,6 +51,10 @@ complete until that is resolved upstream — plain `bun build --target=bun` work
 `POST /reconcile` (force full reconcile), `GET /exchanges`, `GET /workers`,
 `WS /exchanges/ws` (server-push status; the UI fans this out, nothing polls).
 
+Ticker workers (maker signal board) mirror them under `/tickers`:
+`POST /tickers/:slug/start|stop`, `POST /tickers/reconcile`, `GET /tickers`,
+`WS /tickers/ws` (same snapshot/status push protocol).
+
 Elysia v2 rules: route options come **before** the handler, and `.ws()` needs
 `.use(websocket())` from `elysia/websocket`. Every route carries `detail`
 tags (`orchestrator`, `workers`, `events`); the WS route is hidden from OpenAPI.
@@ -59,6 +63,67 @@ Lister calls go through `orchestrator/lister.ts` (`@arbitrator/sdk` Eden client)
 Eden **rejects** instead of returning an error tuple, so fire-and-forget
 reconciles (`schedule()`, `onStart`) always `.catch()` — a lister outage logs and
 keeps the server up.
+
+## Ticker workers (maker signals)
+
+A second `Orchestrator` (`createTickerOrchestrator` in `orchestrator/bootstrap.ts`)
+runs the **same `reconcile.ts`** with its own started set, its own `WorkerPool`
+(worker ids `ticker:<slug>:<n>`) and `orchestrator/ticker-registry.ts`
+(`tickerAdapters`, keyed by lister slug). Its desired set is the same
+`market/transferable-coins` read, so it subscribes per symbol exactly where a
+transferable leg exists; its `syncLegs` calls lister `POST /price-gap/sync`
+instead of `/opportunity/sync`. `metadata.changed` nudges both orchestrators.
+Starting an exchange's tickers does not start its orderbooks, and vice versa.
+
+- Workers live in `src/workers/tickers/<file>.ts` and publish with
+  `createTickerPublisher(exchange)` (`workers/protocol.ts`): call `set(cmcId,
+  price)` on every push; it keeps the latest price per coin and flushes one
+  `TickerBatchEvent` per second to `Queues.tickerFor(exchange)` with only the
+  changed coins, plus every known price every 30 s (so a steady price stays
+  "fresh" on the board; a silent feed ages out). Prices are in the venue's
+  quote (USDT or IDR) per exchange ticker; the receiver converts.
+- `src/workers/tickers/socket.ts` (`createReconnectingSocket`) owns
+  reconnect, heartbeat and an idle watchdog; the worker replays its
+  subscriptions in `onOpen`. `binance.ts` is the reference worker.
+- `maxSubscriptionsPerConnection` in `tickerAdapters` is how many coins one
+  worker holds. Venues with an all-coins channel (Indodax
+  `market:summary-24h`, Mobee `mini_ticker`, Pintu `market_tickers`, Reku
+  `market`, Tokocrypto `!miniTicker@arr`) use 1000 (one worker) and drop
+  unsubscribed coins on arrival; the rest subscribe per symbol.
+- Venue notes (verified live 2026-12-13; details in each `tickers/*-wire.ts`):
+    - **All-coins venues** filter locally; delta-only feeds are seeded from
+      REST on connect and when a coin is added (Indodax `ticker_all`, Reku
+      `/v2/price`, Tokocrypto `get-products`, Gate `spot/tickers`, MEXC
+      `ticker/price`), and a seed never overwrites a price the socket already
+      sent on that connection. Unknown coins are reported from the REST list
+      or a full snapshot; **Reku cannot report them** (`/v2/price` lists ~44
+      coins, so unknown and quiet look the same).
+    - **Indodax** `market:summary-24h` rows are `[pair, ts, last, low, high,
+      open, volIdr, volBase]`; renamed markets stream on the old id, so the
+      worker accepts both the `indodax-symbols.ts` id and `<ticker>idr`.
+    - **Pluang** prices come from `wss://socket.pluang.com` (unsigned, needs
+      `Origin: https://pluang.com`), topic `asset_price:crypto:<T>`; the
+      worker publishes `midPrice` (a broker quote, not a trade). ~46 topics
+      per connection, hence capacity 40. A coin that never pushes within 120 s
+      is reported (a quiet coin such as USDT-IDR can take ~64 s to push first).
+    - **Tokocrypto**'s legacy host also relays Binance global pairs; only
+      `<T>IDR` symbols are kept.
+    - **KuCoin** `/market/ticker:A,B,…`: at most 100 symbols per topic (error
+      509), unknown symbols are acked and then silent, so they are checked
+      against `GET /api/v2/symbols` on connect.
+    - **MEXC** per-symbol topics are capped at 30 per connection, so the
+      worker uses the all-symbols `spot@public.miniTickers.v3.api.pb@UTC+8`
+      (checked against `exchangeInfo`).
+    - **Gate**: one unknown pair fails the whole subscribe frame (code 2), so
+      pairs are checked against REST first and a failed frame is re-sent
+      without the named pair. **Bybit** fails a frame for one bad topic too
+      (retried without it). **LBank** `tick`: 10 pairs per frame; a bigger
+      frame is dropped without a reply, so each pair waits for its own ack.
+- Live-test a worker without the orchestrator or lister:
+  `bun scripts/ticker-probe.ts <slug> <file> <cmcId:SYMBOL,...> [seconds]`
+  (needs local RabbitMQ; drains the ticker queue it reads).
+- Add a new ticker worker to `ticker-registry.ts` and to the ticker list in
+  `build.ts`; `tsconfig.app.json` already includes `src/workers/tickers/**`.
 
 ## Non-obvious rules
 

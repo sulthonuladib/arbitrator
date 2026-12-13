@@ -66,6 +66,21 @@ export function parseRoutes(values: string[]): SignalRoute[] {
 }
 
 /**
+ * Route set for a WebSocket channel key, from a socket query or message (a
+ * string, an array, or anything else). Empty means "no filter", and selecting
+ * all four is the same channel, so it is canonicalised to `[]` too.
+ */
+export function channelRoutes(value: unknown): SignalRoute[] {
+    const values = Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : typeof value === "string"
+          ? [value]
+          : [];
+    const routes = parseRoutes(values);
+    return routes.length === SIGNAL_ROUTES.length ? [] : routes;
+}
+
+/**
  * Alarm clips, one per integer profit percentage (5 covers 5% and above).
  * `signal-audio.ts` plays the matching one for the board's first card.
  */
@@ -101,7 +116,14 @@ export const SignalAlarm = () => (
  * Each change sends the whole form to the WebSocket as a subscription
  * snapshot; the debounce keeps a quick multi-check from flooding it.
  */
-const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
+export const RouteFilter = ({
+    routes,
+    countId = "signal-route-count",
+}: {
+    routes: SignalRoute[];
+    /** Badge the board script keeps in sync (`(2/4)`). */
+    countId?: string;
+}) => {
     const active = new Set<string>(routes);
     const filtered = routes.length > 0 && routes.length < SIGNAL_ROUTES.length;
 
@@ -109,7 +131,7 @@ const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
         <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
             <summary class="btn btn-outline btn-sm">
                 Routes
-                <span id="signal-route-count">
+                <span id={countId}>
                     {filtered
                         ? ` (${routes.length}/${SIGNAL_ROUTES.length})`
                         : ""}
@@ -143,6 +165,58 @@ const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
         </details>
     );
 };
+
+/**
+ * Exchange hide list. Purely client-side: the board script hides any card with
+ * a checked exchange on either leg and mirrors the selection into the URL.
+ */
+export const ExchangeFilter = ({
+    hide,
+    exchanges,
+    countId = "signal-hide-count",
+}: {
+    hide: string[];
+    exchanges: ExchangeSelect[];
+    /** Badge the board script keeps in sync (`(2)`). */
+    countId?: string;
+}) => (
+    <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
+        <summary class="btn btn-outline btn-sm">
+            Exchanges
+            <span id={countId}>
+                {hide.length > 0 ? ` (${hide.length})` : ""}
+            </span>
+        </summary>
+        <ul class="dropdown-content menu z-50 max-h-96 w-60 flex-nowrap overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
+            {exchanges.length === 0 ? (
+                <li class="px-3 py-2 text-sm opacity-60">No exchanges yet</li>
+            ) : (
+                exchanges.map((exchange) => (
+                    <li>
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input
+                                type="checkbox"
+                                name="hide"
+                                value={exchange.slug}
+                                class="checkbox checkbox-sm"
+                                checked={hide.includes(exchange.slug)}
+                            />
+                            <img
+                                src={exchange.logo}
+                                alt=""
+                                loading="lazy"
+                                class="size-4 rounded-full object-contain"
+                            />
+                            <span class="truncate" safe>
+                                {exchange.name}
+                            </span>
+                        </label>
+                    </li>
+                ))
+            )}
+        </ul>
+    </details>
+);
 
 /**
  * Filter chrome. `hide` is purely client-side, so changing it never touches the
@@ -180,44 +254,7 @@ export const SignalControls = ({
             </select>
         </label>
 
-        <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
-            <summary class="btn btn-outline btn-sm">
-                Exchanges
-                <span id="signal-hide-count">
-                    {query.hide.length > 0 ? ` (${query.hide.length})` : ""}
-                </span>
-            </summary>
-            <ul class="dropdown-content menu z-50 max-h-96 w-60 flex-nowrap overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
-                {exchanges.length === 0 ? (
-                    <li class="px-3 py-2 text-sm opacity-60">
-                        No exchanges yet
-                    </li>
-                ) : (
-                    exchanges.map((exchange) => (
-                        <li>
-                            <label class="flex cursor-pointer items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    name="hide"
-                                    value={exchange.slug}
-                                    class="checkbox checkbox-sm"
-                                    checked={query.hide.includes(exchange.slug)}
-                                />
-                                <img
-                                    src={exchange.logo}
-                                    alt=""
-                                    loading="lazy"
-                                    class="size-4 rounded-full object-contain"
-                                />
-                                <span class="truncate" safe>
-                                    {exchange.name}
-                                </span>
-                            </label>
-                        </li>
-                    ))
-                )}
-            </ul>
-        </details>
+        <ExchangeFilter hide={query.hide} exchanges={exchanges} />
 
         <RouteFilter routes={query.routes} />
 

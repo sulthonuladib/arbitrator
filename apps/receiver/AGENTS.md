@@ -12,7 +12,8 @@ bun run start
 bun run build          # Bun.build -> dist (compile: true)
 ```
 
-No `typecheck` or `test` script.
+No `typecheck` or `test` script; `bun test` in `apps/receiver` runs the
+multiplier and ticker tests.
 
 ## Structure
 
@@ -46,6 +47,13 @@ src/main-concurrent.ts supervisor for the concurrent path
 - Manual ack: a message is acked only after the DB write succeeds; a throw leaves
   it unacked so the broker redelivers. Each exchange owns a durable queue
   (`Queues.orderbookFor(slug)`) declared here.
+- Every exchange also has a ticker queue (`Queues.tickerFor(slug)`, maker
+  signals). `handleTicker` normalizes a `TickerBatchEvent` with
+  `normalizeTickerBatch` (`src/ticker.ts`, pure, tested: USDT × rate, ÷ batch
+  multiplier) and upserts `ticker_price` via `PriceGap.applyTicker` with the
+  batch's `ts`. Unlike
+  orderbooks, a batch that fails to write is `nack`ed without requeue: later
+  batches (and the publisher's 30 s full refresh) supersede it.
 - `src/concurrent.ts` / `main-concurrent.ts` are an alternative batched
   implementation (flush interval, in-flight cap) not used by the default
   `src/main.ts`. Don't assume changes there affect production.

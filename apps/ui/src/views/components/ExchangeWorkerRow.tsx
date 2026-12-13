@@ -9,7 +9,37 @@ import {
     type WorkerTally,
 } from "./worker-state";
 
+/**
+ * Which orchestrator a row belongs to. The orderbook and ticker tables share
+ * this row; ids, action URLs and the loading indicator differ per feed so both
+ * tables can live on the same page.
+ */
+export type WorkerFeed = {
+    /** Row/cell id prefix: `worker-row-<slug>`, `ticker-row-<slug>`. */
+    idPrefix: string;
+    /** Start/stop POST to `<actionBase>/<slug>/start|stop`. */
+    actionBase: string;
+    indicator: string;
+    /** What a running worker streams, for the status reason. */
+    streams: string;
+};
+
+export const ORDERBOOK_FEED: WorkerFeed = {
+    idPrefix: "worker",
+    actionBase: "/workers",
+    indicator: "#workers-indicator",
+    streams: "order books",
+};
+
+export const TICKER_FEED: WorkerFeed = {
+    idPrefix: "ticker",
+    actionBase: "/workers/tickers",
+    indicator: "#tickers-indicator",
+    streams: "last prices",
+};
+
 type Props = {
+    feed?: WorkerFeed;
     exchange: ExchangeSelect;
     started: boolean;
     supported: boolean;
@@ -37,6 +67,7 @@ function statusView(
     started: boolean,
     supported: boolean,
     waiting: boolean,
+    streams: string,
 ): StatusView {
     if (!supported) {
         return {
@@ -56,7 +87,7 @@ function statusView(
         return {
             label: "Running",
             className: "badge badge-success badge-soft badge-xs sm:badge-sm",
-            reason: "Streaming order books for this exchange.",
+            reason: `Streaming ${streams} for this exchange.`,
         };
     }
     return {
@@ -77,17 +108,19 @@ export const WorkerStatusCell = ({
     supported,
     waiting,
     tally,
+    feed = ORDERBOOK_FEED,
 }: {
+    feed?: WorkerFeed;
     slug: string;
     started: boolean;
     supported: boolean;
     waiting: boolean;
     tally: WorkerTally;
 }) => {
-    const status = statusView(started, supported, waiting);
+    const status = statusView(started, supported, waiting, feed.streams);
     const live = tally.connected + tally.reconnecting + tally.errored > 0;
     return (
-        <td id={`worker-status-${slug}`}>
+        <td id={`${feed.idPrefix}-status-${slug}`}>
             <span
                 class={`${status.className} whitespace-nowrap`}
                 title={status.reason}
@@ -127,7 +160,9 @@ export const WorkerCountsCell = ({
     workerCount,
     expectedWorkers,
     workers,
+    feed = ORDERBOOK_FEED,
 }: {
+    feed?: WorkerFeed;
     slug: string;
     desired: number;
     capacity: number;
@@ -138,7 +173,7 @@ export const WorkerCountsCell = ({
     const understaffed = expectedWorkers > 0 && workerCount < expectedWorkers;
     return (
         <td
-            id={`worker-counts-${slug}`}
+            id={`${feed.idPrefix}-counts-${slug}`}
             class="hidden tabular-nums sm:table-cell"
             title={`${desired} subscriptions desired, ${capacity} per worker`}
         >
@@ -182,7 +217,9 @@ export const WorkerTallyCell = ({
     count,
     other = 0,
     idle,
+    feed = ORDERBOOK_FEED,
 }: {
+    feed?: WorkerFeed;
     slug: string;
     kind: keyof typeof TALLY_TONE;
     count: number;
@@ -191,7 +228,7 @@ export const WorkerTallyCell = ({
     idle: boolean;
 }) => (
     <td
-        id={`worker-${kind}-${slug}`}
+        id={`${feed.idPrefix}-${kind}-${slug}`}
         class="hidden text-right tabular-nums md:table-cell"
     >
         {idle ? (
@@ -221,12 +258,14 @@ export const WorkerTallyCell = ({
 export const WorkerCoinsCell = ({
     slug,
     symbolCount,
+    feed = ORDERBOOK_FEED,
 }: {
+    feed?: WorkerFeed;
     slug: string;
     symbolCount: number;
 }) => (
     <td
-        id={`worker-coins-${slug}`}
+        id={`${feed.idPrefix}-coins-${slug}`}
         class={`hidden text-right tabular-nums lg:table-cell ${symbolCount === 0 ? "text-base-content/25" : ""}`}
     >
         {symbolCount === 0 ? <span aria-hidden="true">–</span> : symbolCount}
@@ -244,13 +283,15 @@ export const WorkerActionCell = ({
     name,
     started,
     supported,
+    feed = ORDERBOOK_FEED,
 }: {
+    feed?: WorkerFeed;
     slug: string;
     name: string;
     started: boolean;
     supported: boolean;
 }) => (
-    <td id={`worker-action-${slug}`} class="text-right">
+    <td id={`${feed.idPrefix}-action-${slug}`} class="text-right">
         {!supported ? (
             <button
                 type="button"
@@ -268,9 +309,9 @@ export const WorkerActionCell = ({
             <button
                 type="button"
                 class="btn btn-outline btn-xs btn-error max-sm:btn-square sm:btn-sm"
-                hx-post={`/workers/${slug}/stop`}
+                hx-post={`${feed.actionBase}/${slug}/stop`}
                 hx-swap="none"
-                hx-indicator="#workers-indicator"
+                hx-indicator={feed.indicator}
                 aria-label={`Stop ${name}`}
             >
                 <StopIcon />
@@ -280,9 +321,9 @@ export const WorkerActionCell = ({
             <button
                 type="button"
                 class="btn btn-outline btn-xs btn-success max-sm:btn-square sm:btn-sm"
-                hx-post={`/workers/${slug}/start`}
+                hx-post={`${feed.actionBase}/${slug}/start`}
                 hx-swap="none"
-                hx-indicator="#workers-indicator"
+                hx-indicator={feed.indicator}
                 aria-label={`Start ${name}`}
             >
                 <PlayIcon />
@@ -299,6 +340,7 @@ export const WorkerActionCell = ({
  * (`scope="row"`) and carries the logo, name, slug and base currency.
  */
 export const ExchangeWorkerRow = ({
+    feed = ORDERBOOK_FEED,
     exchange,
     started,
     supported,
@@ -315,7 +357,7 @@ export const ExchangeWorkerRow = ({
     const idle =
         workerCount === 0 && expectedWorkers === 0 && tally.errored === 0;
     return (
-        <tr id={`worker-row-${exchange.slug}`}>
+        <tr id={`${feed.idPrefix}-row-${exchange.slug}`}>
             <th scope="row" class="font-normal">
                 <div class="flex items-center gap-3">
                     <div class="avatar shrink-0">
@@ -338,6 +380,7 @@ export const ExchangeWorkerRow = ({
                 </div>
             </th>
             <WorkerStatusCell
+                feed={feed}
                 slug={exchange.slug}
                 started={started}
                 supported={supported}
@@ -345,6 +388,7 @@ export const ExchangeWorkerRow = ({
                 tally={tally}
             />
             <WorkerCountsCell
+                feed={feed}
                 slug={exchange.slug}
                 desired={desired}
                 capacity={capacity}
@@ -353,12 +397,14 @@ export const ExchangeWorkerRow = ({
                 workers={workers}
             />
             <WorkerTallyCell
+                feed={feed}
                 slug={exchange.slug}
                 kind="connected"
                 idle={idle}
                 count={tally.connected}
             />
             <WorkerTallyCell
+                feed={feed}
                 slug={exchange.slug}
                 kind="reconnecting"
                 idle={idle}
@@ -366,13 +412,19 @@ export const ExchangeWorkerRow = ({
                 other={tally.other}
             />
             <WorkerTallyCell
+                feed={feed}
                 slug={exchange.slug}
                 kind="errored"
                 idle={idle}
                 count={tally.errored}
             />
-            <WorkerCoinsCell slug={exchange.slug} symbolCount={symbolCount} />
+            <WorkerCoinsCell
+                feed={feed}
+                slug={exchange.slug}
+                symbolCount={symbolCount}
+            />
             <WorkerActionCell
+                feed={feed}
                 slug={exchange.slug}
                 name={exchange.name}
                 started={started}

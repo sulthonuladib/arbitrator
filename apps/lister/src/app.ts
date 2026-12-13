@@ -9,6 +9,7 @@ import { cryptocurrencyRoutes } from "./core/cryptocurrency/cryptocurrency.route
 import { exchangeRoutes } from "./core/exchange/exchange.route";
 import { marketRoutes } from "./core/market/market.route";
 import { opportunityRoutes } from "./core/opportunity/opportunity.route";
+import { priceGapRoutes } from "./core/price-gap/price-gap.route";
 import { utilityRoutes } from "./core/utility/utility.route";
 import { lastPriceRoutes } from "./last-price/last-price.route";
 import { databasePlugin } from "./plugins/database";
@@ -39,6 +40,7 @@ export const app = new Elysia()
     .use(chainLinkRoutes)
     .use(chainRoutes)
     .use(opportunityRoutes)
+    .use(priceGapRoutes)
     .use(lastPriceRoutes)
     .use(analyticsRoutes)
     .use(utilityRoutes);

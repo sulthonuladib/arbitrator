@@ -37,6 +37,10 @@ amqp: "RabbitMQ" {
     class: queue
     label: "arbitrator.orderbook.<exchange>"
   }
+  tickerfor: {
+    class: queue
+    label: "arbitrator.ticker.<exchange>"
+  }
 }
 
 lister -> amqp.exchange: "publish metadata.changed" {
@@ -46,6 +50,15 @@ amqp.exchange -> amqp.metadatachanged: "bind metadata.changed" {
   style.stroke: "#6366f1"
 }
 sender -> amqp.orderbookfor: "sendToQueue (direct)" {
+  style.stroke: "#14b8a6"
+}
+sender -> amqp.tickerfor: "sendToQueue (direct)" {
+  style.stroke: "#14b8a6"
+}
+amqp.tickerfor -> receiver: "delivers" {
+  style.stroke: "#14b8a6"
+}
+amqp.tickerfor -> sender: "delivers" {
   style.stroke: "#14b8a6"
 }
 amqp.orderbookfor -> receiver: "delivers" {

@@ -2,14 +2,17 @@ import {
     lastPriceKey,
     type NormalizedOrderbookEvent,
     Queues,
+    type TickerBatchEvent,
 } from "@arbitrator/contracts";
 import { Opportunity } from "@arbitrator/lister/core/opportunity/opportunity";
+import { PriceGap } from "@arbitrator/lister/core/price-gap/price-gap";
 import { createLogger } from "@arbitrator/logger";
 import { type Delivery, subscribe } from "@arbitrator/messaging";
 import { lister } from "@arbitrator/sdk";
 import { redis } from "bun";
 
 import { multiplierFor } from "./multiplier";
+import { normalizeTickerBatch } from "./ticker";
 
 const logger = createLogger("arbitrator/receiver");
 
@@ -322,9 +325,64 @@ async function handle(delivery: Delivery): Promise<void> {
 // its consumer; its messages are dropped as unknown (see `handle`).
 const consumedSlugs = new Set<string>();
 
+/**
+ * Handle one ticker batch (maker signal board): normalize to per-token IDR and
+ * write both sides of every `price_gap` leg the exchange is on. Same ack rule
+ * as orderbooks: only after the write.
+ */
+async function handleTicker(delivery: Delivery): Promise<void> {
+    const batch = delivery.json<TickerBatchEvent>();
+    const exchangeId = exchangeSlugIdMap.get(batch.exchange);
+    if (exchangeId === undefined || !Array.isArray(batch.prices)) {
+        logger.warn(
+            `dropping ticker batch for unknown exchange: ${batch.exchange}`,
+        );
+        delivery.ack();
+        return;
+    }
+
+    const idrQuoted = idrExchangeSlugs.has(batch.exchange);
+    const prices = normalizeTickerBatch(batch, {
+        idrQuoted,
+        idrRate: idrQuoted ? 1 : await getIdrPrice(),
+        multiplierFor: (cmcId) =>
+            multiplierByMarket.get(marketKey(exchangeId, cmcId)) ?? 1,
+    });
+    await PriceGap.applyTicker({
+        exchangeId,
+        prices,
+        at: new Date(batch.ts),
+    });
+    delivery.ack();
+}
+
+/**
+ * Drain one exchange's ticker queue forever. A batch that fails to write is
+ * dropped (`nack` without requeue), not retried: later batches carry each
+ * coin's next change and, within 30 s, a full refresh, so a retry would only
+ * write stale prices and hold a prefetch slot.
+ */
+function drainTickers(queue: string): void {
+    const consumer = subscribe({ queue, prefetch: 64, durable: true });
+    logger.info(`receiver-${process.pid} listening on ${queue}`);
+    void (async () => {
+        for await (const delivery of consumer) {
+            try {
+                await handleTicker(delivery);
+            } catch (error) {
+                logger.error(`${queue}: dropping batch: ${String(error)}`);
+                delivery.nack(false);
+            }
+        }
+    })();
+}
+
 function consume(slug: string): void {
     if (consumedSlugs.has(slug)) return;
     consumedSlugs.add(slug);
+
+    // Ticker batches (maker board) get their own per-exchange queue.
+    drainTickers(Queues.tickerFor(slug));
 
     const queue = Queues.orderbookFor(slug);
     const consumer = subscribe({

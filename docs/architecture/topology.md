@@ -16,11 +16,15 @@ flowchart LR
     exchange{{"topic exchange<br/>AMQP_EXCHANGE"}}
     metadatachanged[["arbitrator.metadata.changed"]]
     orderbookfor[["arbitrator.orderbook.&lt;exchange&gt;"]]
+    tickerfor[["arbitrator.ticker.&lt;exchange&gt;"]]
   end
 
   lister -->|"publish metadata.changed"| exchange
   exchange -->|"bind metadata.changed"| metadatachanged
   sender -->|"sendToQueue (direct)"| orderbookfor
+  sender -->|"sendToQueue (direct)"| tickerfor
+  tickerfor -->|"delivers"| receiver
+  tickerfor -->|"delivers"| sender
   orderbookfor -->|"delivers"| receiver
   metadatachanged -->|"delivers"| sender
 ```
@@ -37,6 +41,7 @@ flowchart LR
 | Member | Name | Fed by | Consumed by |
 | --- | --- | --- | --- |
 | `orderbookFor` | `arbitrator.orderbook.<exchange>` | sender worker threads, `sendToQueue` over the default exchange | Receiver |
+| `tickerFor` | `arbitrator.ticker.<exchange>` | sender worker threads, `sendToQueue` over the default exchange | Receiver, Sender |
 | `metadataChanged` | `arbitrator.metadata.changed` | Lister | Sender |
 
 ## Notes

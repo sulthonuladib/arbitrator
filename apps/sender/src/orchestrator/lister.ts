@@ -40,5 +40,12 @@ export function createListerGateway(lister: ListerClient): ListerGateway {
             });
             if (error) throw error;
         },
+
+        async syncPriceGaps(exchangeIds) {
+            const { error } = await lister["price-gap"].sync.post({
+                exchangeIds,
+            });
+            if (error) throw error;
+        },
     };
 }

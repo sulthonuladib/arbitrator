@@ -3,17 +3,20 @@ import { existsSync } from "node:fs";
 import type { WorkerAdapterConfig } from "./reconcile";
 
 /**
- * Resolve a worker entry in both layouts:
+ * Resolve a worker entry (`orderbooks/` or `tickers/`) in both layouts:
  *
  * - dev: `import.meta.url` is `src/orchestrator/registry.ts`, so the worker is
  *   next door at `src/workers/orderbooks/<name>.ts`;
  * - bundled: `import.meta.url` is `dist/index.js`, and `build.ts` emits the
  *   workers at `dist/workers/orderbooks/<name>.js`.
  */
-function resolveWorkerFile(name: string): URL {
-    const source = new URL(`../workers/orderbooks/${name}.ts`, import.meta.url);
+export function resolveWorkerFile(
+    name: string,
+    folder: "orderbooks" | "tickers" = "orderbooks",
+): URL {
+    const source = new URL(`../workers/${folder}/${name}.ts`, import.meta.url);
     if (existsSync(source)) return source;
-    return new URL(`./workers/orderbooks/${name}.js`, import.meta.url);
+    return new URL(`./workers/${folder}/${name}.js`, import.meta.url);
 }
 
 export type WorkerAdapter = WorkerAdapterConfig & {

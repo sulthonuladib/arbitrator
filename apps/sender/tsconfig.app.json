@@ -27,6 +27,7 @@
         "src/workers/pluang.ts",
         "src/workers/orderbooks/pluang.ts",
         "src/workers/tokocrypto.ts",
-        "src/workers/orderbooks/tokocrypto.ts"
+        "src/workers/orderbooks/tokocrypto.ts",
+        "src/workers/tickers/**/*.ts"
     ]
 }

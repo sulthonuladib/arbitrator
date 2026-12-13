@@ -7,7 +7,7 @@ import {
     type ReconcileResult,
     reconcile,
 } from "./reconcile";
-import { workerAdapters } from "./registry";
+import { type WorkerAdapter, workerAdapters } from "./registry";
 
 const logger = createLogger("arbitrator/sender/orchestrator");
 
@@ -37,6 +37,22 @@ export type ListerGateway = {
      * missing directed legs and removes legs that are no longer transferable.
      */
     syncOpportunities(exchangeIds: number[]): Promise<void>;
+    /**
+     * Same as `syncOpportunities`, for the maker signal board's `price_gap`
+     * legs (driven by the ticker orchestrator's started set).
+     */
+    syncPriceGaps(exchangeIds: number[]): Promise<void>;
+};
+
+/**
+ * What distinguishes one orchestrator from another: the orderbook instance
+ * spawns `workerAdapters` and keeps `opportunity` legs in sync; the ticker
+ * instance spawns `tickerAdapters` and keeps `price_gap` legs in sync.
+ */
+export type OrchestratorOptions = {
+    adapters?: Record<string, WorkerAdapter>;
+    /** Persist the directed legs for the started exchanges. */
+    syncLegs?: (lister: ListerGateway, exchangeIds: number[]) => Promise<void>;
 };
 
 export type { OrchestratorStatus };
@@ -68,10 +84,21 @@ export class Orchestrator {
         private readonly pool: WorkerPool,
         private readonly lister: ListerGateway,
         private readonly debounceMs = 300,
+        private readonly options: OrchestratorOptions = {},
     ) {}
 
+    private get adapters(): Record<string, WorkerAdapter> {
+        return this.options.adapters ?? workerAdapters;
+    }
+
+    private syncLegs(exchangeIds: number[]): Promise<void> {
+        return this.options.syncLegs
+            ? this.options.syncLegs(this.lister, exchangeIds)
+            : this.lister.syncOpportunities(exchangeIds);
+    }
+
     start(slug: string): { ok: true } | { ok: false; reason: string } {
-        if (!workerAdapters[slug]) {
+        if (!this.adapters[slug]) {
             return { ok: false, reason: "exchange worker not implemented" };
         }
         if (this.started.has(slug)) return { ok: true };
@@ -96,12 +123,12 @@ export class Orchestrator {
             failures: this.pool.failureCounts(),
             desired: Object.fromEntries(this.desiredByExchange),
             capacity: Object.fromEntries(
-                Object.entries(workerAdapters).map(([slug, adapter]) => [
+                Object.entries(this.adapters).map(([slug, adapter]) => [
                     slug,
                     adapter.maxSubscriptionsPerConnection,
                 ]),
             ),
-            supported: Object.keys(workerAdapters),
+            supported: Object.keys(this.adapters),
         };
     }
 
@@ -208,11 +235,11 @@ export class Orchestrator {
                     startedExchanges: [],
                     desired: [],
                     currentWorkers: this.pool.snapshot(),
-                    configs: workerAdapters,
+                    configs: this.adapters,
                 }),
             );
             // Nothing is arbitrageable: drop every persisted leg.
-            await this.lister.syncOpportunities([]);
+            await this.syncLegs([]);
             this.notify();
             return;
         }
@@ -255,13 +282,13 @@ export class Orchestrator {
                 startedExchanges: started,
                 desired,
                 currentWorkers: this.pool.snapshot(),
-                configs: workerAdapters,
+                configs: this.adapters,
                 workerIdFactory: (slug) => this.pool.nextWorkerId(slug),
             }),
         );
 
         // Keep persisted legs in lockstep with the started set + current metadata.
-        await this.lister.syncOpportunities(exchangeIds);
+        await this.syncLegs(exchangeIds);
         this.notify();
     }
 

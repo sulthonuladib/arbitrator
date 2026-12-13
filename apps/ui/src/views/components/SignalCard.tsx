@@ -9,7 +9,7 @@ import { ArrowRightIcon } from "./icons";
 import { signalColorClass } from "./signal";
 
 /** A badge that copies its value when clicked (handled by `copy-to-clipboard.js`). */
-const CopyBadge = ({ value }: { value: string }) => (
+export const CopyBadge = ({ value }: { value: string }) => (
     <span
         class="signal-bg rounded-box cursor-pointer select-none px-4 py-2 text-lg font-bold transition-opacity hover:opacity-90 active:opacity-70"
         data-clipboard-text={value}
@@ -21,7 +21,7 @@ const CopyBadge = ({ value }: { value: string }) => (
     </span>
 );
 
-const ExchangeSymbolBadge = (x: {
+export const ExchangeSymbolBadge = (x: {
     buyExchangeSymbol: string;
     sellExchangeSymbol: string;
 }) => {

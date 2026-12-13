@@ -1,0 +1,539 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "95c92b71-edd1-49d9-ad8c-259319d8e05c",
+  "prevIds": [
+    "275cf9ef-d7b9-408c-8aaf-f268b988f1ae"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_gap"
+      ],
+      "writes": [
+        "s|tbl|public.price_gap",
+        "n|tbl|public.price_gap",
+        "e|tbl|public.price_gap",
+        "n|rel|public.price_gap",
+        "n|type|public.price_gap",
+        "n|rel|public.price_gap_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ticker_price"
+      ],
+      "writes": [
+        "s|tbl|public.ticker_price",
+        "n|tbl|public.ticker_price",
+        "e|tbl|public.ticker_price",
+        "n|rel|public.ticker_price",
+        "n|type|public.ticker_price",
+        "n|rel|public.ticker_price_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "price_gap",
+        "price_gap_cmcId_buyExchangeId_sellExchangeId_idx"
+      ],
+      "writes": [
+        "s|idx|public.price_gap_cmcId_buyExchangeId_sellExchangeId_idx",
+        "n|idx|public.price_gap_cmcId_buyExchangeId_sellExchangeId_idx",
+        "e|idx|public.price_gap_cmcId_buyExchangeId_sellExchangeId_idx",
+        "n|rel|public.price_gap_cmcId_buyExchangeId_sellExchangeId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.price_gap",
+        "n|sch|public",
+        "n|col|public.price_gap.cmcId",
+        "n|col|public.price_gap.buyExchangeId",
+        "n|col|public.price_gap.sellExchangeId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_gap"
+      ],
+      "writes": [
+        "s|fk|public.price_gap.price_gap_cmcId_cryptocurrency_cmcId_fkey",
+        "n|fk|public.price_gap.price_gap_cmcId_cryptocurrency_cmcId_fkey",
+        "e|fk|public.price_gap.price_gap_cmcId_cryptocurrency_cmcId_fkey",
+        "n|con|public.price_gap.price_gap_cmcId_cryptocurrency_cmcId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_gap",
+        "n|sch|public",
+        "n|tbl|public.cryptocurrency",
+        "n|sch|public",
+        "n|col|public.price_gap.cmcId",
+        "n|col|public.cryptocurrency.cmcId",
+        "e|uniqueness|public.cryptocurrency.cmcId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_gap"
+      ],
+      "writes": [
+        "s|fk|public.price_gap.price_gap_buyExchangeId_exchange_id_fkey",
+        "n|fk|public.price_gap.price_gap_buyExchangeId_exchange_id_fkey",
+        "e|fk|public.price_gap.price_gap_buyExchangeId_exchange_id_fkey",
+        "n|con|public.price_gap.price_gap_buyExchangeId_exchange_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_gap",
+        "n|sch|public",
+        "n|tbl|public.exchange",
+        "n|sch|public",
+        "n|col|public.price_gap.buyExchangeId",
+        "n|col|public.exchange.id",
+        "e|uniqueness|public.exchange.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_gap"
+      ],
+      "writes": [
+        "s|fk|public.price_gap.price_gap_sellExchangeId_exchange_id_fkey",
+        "n|fk|public.price_gap.price_gap_sellExchangeId_exchange_id_fkey",
+        "e|fk|public.price_gap.price_gap_sellExchangeId_exchange_id_fkey",
+        "n|con|public.price_gap.price_gap_sellExchangeId_exchange_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_gap",
+        "n|sch|public",
+        "n|tbl|public.exchange",
+        "n|sch|public",
+        "n|col|public.price_gap.sellExchangeId",
+        "n|col|public.exchange.id",
+        "e|uniqueness|public.exchange.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ticker_price"
+      ],
+      "writes": [
+        "s|fk|public.ticker_price.ticker_price_exchangeId_exchange_id_fkey",
+        "n|fk|public.ticker_price.ticker_price_exchangeId_exchange_id_fkey",
+        "e|fk|public.ticker_price.ticker_price_exchangeId_exchange_id_fkey",
+        "n|con|public.ticker_price.ticker_price_exchangeId_exchange_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ticker_price",
+        "n|sch|public",
+        "n|tbl|public.exchange",
+        "n|sch|public",
+        "n|col|public.ticker_price.exchangeId",
+        "n|col|public.exchange.id",
+        "e|uniqueness|public.exchange.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ticker_price"
+      ],
+      "writes": [
+        "s|fk|public.ticker_price.ticker_price_cmcId_cryptocurrency_cmcId_fkey",
+        "n|fk|public.ticker_price.ticker_price_cmcId_cryptocurrency_cmcId_fkey",
+        "e|fk|public.ticker_price.ticker_price_cmcId_cryptocurrency_cmcId_fkey",
+        "n|con|public.ticker_price.ticker_price_cmcId_cryptocurrency_cmcId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ticker_price",
+        "n|sch|public",
+        "n|tbl|public.cryptocurrency",
+        "n|sch|public",
+        "n|col|public.ticker_price.cmcId",
+        "n|col|public.cryptocurrency.cmcId",
+        "e|uniqueness|public.cryptocurrency.cmcId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "price_gap",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ticker_price",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "price_gap_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "cmcId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "buyExchangeId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "sellExchangeId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "buyExchangeSymbol",
+        "type": "varchar(255)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "sellExchangeSymbol",
+        "type": "varchar(255)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "exchangeId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "cmcId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "price",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "updatedAt",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "price_gap_cmcId_buyExchangeId_sellExchangeId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "cmcId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "buyExchangeId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sellExchangeId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "price_gap_cmcId_cryptocurrency_cmcId_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cmcId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "cryptocurrency",
+        "columnsTo": [
+          "cmcId"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "price_gap_buyExchangeId_exchange_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "buyExchangeId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "exchange",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "price_gap_sellExchangeId_exchange_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "sellExchangeId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "exchange",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "ticker_price_exchangeId_exchange_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "exchangeId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "exchange",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "ticker_price_cmcId_cryptocurrency_cmcId_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cmcId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "cryptocurrency",
+        "columnsTo": [
+          "cmcId"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ticker_price",
+        "name": "ticker_price_pkey",
+        "columns": [
+          "exchangeId",
+          "cmcId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_gap",
+        "name": "price_gap_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -6,13 +6,14 @@ import { lister } from "@arbitrator/sdk";
 import { Elysia, t } from "elysia";
 
 import { BaseLayout } from "../helpers/BaseLayout";
+import { createLiveBoard, type Sendable } from "../live-board";
 import { htmx } from "../plugins/htmx";
 import { apiErrorMessage, toStringArray } from "../utils";
 import { PageHeading } from "../views/components/PageHeading";
 import { SignalCard } from "../views/components/SignalCard";
 import {
-    SIGNAL_ROUTES,
     SignalBoard,
+    channelRoutes,
     SignalPage,
     parseRoutes,
     type SignalQuery,
@@ -78,7 +79,8 @@ async function loadSignals(
     return { ok: true, signals: data.slice(0, SIGNAL_LIMIT) };
 }
 
-async function loadExchanges(): Promise<ExchangeSelect[]> {
+/** Every exchange, for the boards' hide filter. Empty on error. */
+export async function loadExchanges(): Promise<ExchangeSelect[]> {
     const { data, error } = await lister.exchange.get({
         // The lister schema declares these as defaults, which Elysia applies on
         // the server; Eden types the whole query, so pass them explicitly.
@@ -95,222 +97,40 @@ async function loadExchanges(): Promise<ExchangeSelect[]> {
     return data.data;
 }
 
-type Sendable = {
-    id: string;
-    readyState: number;
-    send(data: unknown): unknown;
-};
-
-/**
- * One subscription channel. `routes` is canonical: empty means every route,
- * otherwise the selected subset. All sockets in a room receive the same board
- * and the same diffs; the room lives only while it has subscribers.
- */
-type Room = {
+type Channel = {
     orderBy: OrderBy;
+    /** Canonical: empty means every route, otherwise the selected subset. */
     routes: SignalRoute[];
-    sockets: Set<Sendable>;
-    signals: OpportunitySignal[];
-    /** Last payload sent for each card, keyed by its DOM id. */
-    cards: Map<string, string>;
-    /** Whether any board has been sent for this room yet. */
-    rendered: boolean;
-    busy: boolean;
 };
-
-const rooms = new Map<string, Room>();
-
-/** Which channel each connected socket currently subscribes to. */
-const subscriptions = new Map<string, string>();
-
-/**
- * Channel identity. `[]` (all routes) is its own channel; a filtered selection
- * is a different channel, so switching filters unsubscribes the old one and
- * subscribes the new one.
- */
-function roomKey(orderBy: OrderBy, routes: SignalRoute[]): string {
-    return `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`;
-}
-
-function normalizeRoutes(value: unknown): SignalRoute[] {
-    const values = Array.isArray(value)
-        ? value.filter((item): item is string => typeof item === "string")
-        : typeof value === "string"
-          ? [value]
-          : [];
-
-    // Empty means "no filter": subscribe to the all-routes channel. Selecting
-    // all four checkboxes is the same channel, so canonicalise it to `[]`.
-    const routes = parseRoutes(values);
-    return routes.length === SIGNAL_ROUTES.length ? [] : routes;
-}
 
 function cardId(signal: OpportunitySignal): string {
     return `signal-card-${signal.cmcId}-${signal.buyExchange.id}-${signal.sellExchange.id}`;
 }
 
-function renderCard(signal: OpportunitySignal): string {
-    return String(<SignalCard signal={signal} />);
-}
-
 /**
- * Replace the whole board. Used on the first push and whenever membership
- * flips between empty and non-empty, where an in-place card swap would leave a
- * stale grid or a stale empty state behind.
+ * One room per channel. `[]` (all routes) is its own channel (`orderBy|*`); a
+ * filtered selection is a different channel (`orderBy|idr-usdt,...`), so
+ * switching filters unsubscribes the old one and subscribes the new one.
  */
-function fullBoard(room: Room): string {
-    return `<hx-partial hx-target="#signal-board" hx-swap="innerHTML">${String(
-        <SignalBoard
-            data={{ ok: true, signals: room.signals }}
-            filtered={room.routes.length > 0}
-        />,
-    )}</hx-partial>`;
-}
-
-/**
- * Send only the cards that changed in a room. The caller decides whether a
- * full board is needed instead (first render / empty transition).
- */
-function diffCards(
-    previous: Map<string, string>,
-    next: Map<string, string>,
-): string[] {
-    const tasks: string[] = [];
-
-    for (const [id, html] of next) {
-        const before = previous.get(id);
-        if (before === undefined) {
-            tasks.push(
-                `<hx-partial hx-target="#signal-list" hx-swap="beforeend">${html}</hx-partial>`,
-            );
-        } else if (before !== html) {
-            tasks.push(
-                `<hx-partial hx-target="#${id}" hx-swap="outerMorph">${html}</hx-partial>`,
-            );
-        }
-    }
-
-    for (const id of previous.keys()) {
-        if (!next.has(id)) {
-            tasks.push(
-                `<hx-partial hx-target="#${id}" hx-swap="delete"></hx-partial>`,
-            );
-        }
-    }
-
-    return tasks;
-}
-
-function sendFullBoard(room: Room) {
-    const payload = fullBoard(room);
-    for (const ws of room.sockets) {
-        if (ws.readyState === 1) ws.send(payload);
-    }
-}
-
-/**
- * Fetch the room's channel, diff it against the cards last sent, and fan the
- * update out to its sockets. Unchanged cards never touch the wire or the DOM.
- */
-async function refreshRoom(room: Room) {
-    if (room.busy || room.sockets.size === 0) return;
-    room.busy = true;
-
-    try {
-        const data = await loadSignals(room.orderBy, room.routes);
-        // Keep the last good board on a transient error rather than blanking it.
-        if (!data.ok) return;
-
-        const { signals } = data;
-        const cards = new Map(
-            signals.map((signal) => [cardId(signal), renderCard(signal)]),
-        );
-        const tasks = diffCards(room.cards, cards);
-        const membershipFlipped =
-            (cards.size === 0) !== (room.cards.size === 0);
-
-        room.signals = signals;
-        room.cards = cards;
-
-        if (!room.rendered || membershipFlipped) {
-            sendFullBoard(room);
-        } else if (tasks.length > 0) {
-            const payload = tasks.join("");
-            for (const ws of room.sockets) {
-                if (ws.readyState === 1) ws.send(payload);
-            }
-        }
-
-        room.rendered = true;
-    } finally {
-        room.busy = false;
-    }
-}
-
-/**
- * Move a socket to a channel. The old room loses the socket (and is dropped
- * when empty); a rendered new room sends its board immediately, otherwise the
- * first fetch does.
- */
-function joinRoom(ws: Sendable, orderBy: OrderBy, routes: SignalRoute[]): void {
-    const key = roomKey(orderBy, routes);
-    const currentKey = subscriptions.get(ws.id);
-    if (currentKey === key) return;
-
-    if (currentKey) {
-        const oldRoom = rooms.get(currentKey);
-        if (oldRoom) {
-            oldRoom.sockets.delete(ws);
-            if (oldRoom.sockets.size === 0) rooms.delete(currentKey);
-        }
-    }
-
-    let room = rooms.get(key);
-    if (!room) {
-        room = {
-            orderBy,
-            routes,
-            sockets: new Set(),
-            signals: [],
-            cards: new Map(),
-            rendered: false,
-            busy: false,
-        };
-        rooms.set(key, room);
-    }
-
-    room.sockets.add(ws);
-    subscriptions.set(ws.id, key);
-    startTimer();
-
-    if (room.rendered) {
-        if (ws.readyState === 1) ws.send(fullBoard(room));
-    } else {
-        void refreshRoom(room);
-    }
-}
-
-let timer: ReturnType<typeof setInterval> | null = null;
-
-function broadcast() {
-    for (const room of rooms.values()) {
-        if (room.sockets.size > 0) void refreshRoom(room);
-    }
-}
-
-/** Run one shared interval only while at least one socket is subscribed. */
-function startTimer() {
-    if (timer) return;
-    timer = setInterval(broadcast, 500);
-    broadcast();
-}
-
-function stopTimer() {
-    if (timer && subscriptions.size === 0) {
-        clearInterval(timer);
-        timer = null;
-    }
-}
+const board = createLiveBoard<Channel, OpportunitySignal>({
+    key: ({ orderBy, routes }) =>
+        `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`,
+    load: async ({ orderBy, routes }) => {
+        const data = await loadSignals(orderBy, routes);
+        return data.ok ? { ok: true, rows: data.signals } : data;
+    },
+    cardId,
+    renderCard: (signal) => String(<SignalCard signal={signal} />),
+    renderBoard: (signals, { routes }) =>
+        String(
+            <SignalBoard
+                data={{ ok: true, signals }}
+                filtered={routes.length > 0}
+            />,
+        ),
+    boardTarget: "#signal-board",
+    listTarget: "#signal-list",
+});
 
 export const SignalController = new Elysia({
     name: "signal",
@@ -327,7 +147,7 @@ export const SignalController = new Elysia({
         };
 
         const [data, exchanges] = await Promise.all([
-            loadSignals(filters.orderBy, normalizeRoutes(filters.routes)),
+            loadSignals(filters.orderBy, channelRoutes(filters.routes)),
             loadExchanges(),
         ]);
 
@@ -360,16 +180,14 @@ export const SignalController = new Elysia({
     .ws("/signals/ws", {
         query: streamQuerySchema,
         open(ws) {
-            joinRoom(
-                ws as unknown as Sendable,
-                ws.query.orderBy,
-                normalizeRoutes(ws.query.route),
-            );
+            board.join(ws as unknown as Sendable, {
+                orderBy: ws.query.orderBy,
+                routes: channelRoutes(ws.query.route),
+            });
         },
         message(ws, message) {
-            const key = subscriptions.get(ws.id);
-            const room = key ? rooms.get(key) : undefined;
-            if (!room) return;
+            const current = board.current(ws);
+            if (!current) return;
 
             const payload = message as {
                 orderBy?: unknown;
@@ -381,22 +199,13 @@ export const SignalController = new Elysia({
                 payload.orderBy === "profitPercentage" ||
                 payload.orderBy === "profitVolume"
                     ? payload.orderBy
-                    : room.orderBy;
-            const routes = normalizeRoutes(payload.route);
-
-            if (roomKey(orderBy, routes) === key) return;
-            joinRoom(ws as unknown as Sendable, orderBy, routes);
+                    : current.orderBy;
+            board.join(ws as unknown as Sendable, {
+                orderBy,
+                routes: channelRoutes(payload.route),
+            });
         },
         close(ws) {
-            const key = subscriptions.get(ws.id);
-            if (key) {
-                const room = rooms.get(key);
-                if (room) {
-                    room.sockets.delete(ws as unknown as Sendable);
-                    if (room.sockets.size === 0) rooms.delete(key);
-                }
-            }
-            subscriptions.delete(ws.id);
-            stopTimer();
+            board.leave(ws as unknown as Sendable);
         },
     });
