@@ -28,8 +28,8 @@ Related: [ADR 0001](./adr/0001-desired-state-reconciliation.md),
 - [x] sender subscribes `metadata.changed` → debounced reconcile (T11).
 - [x] receiver consumer: subscribes `orderbook.normalized.*` from the shared
       queue (T12).
-- [x] opportunity persistence: sender reconciles legs via `opportunity.sync`;
-      receiver updates prices/volumes directly in the DB.
+- [x] opportunities: sender reconciles legs via `opportunity.sync` (stored in
+      Redis); the receiver writes per-venue quotes to Redis. No Postgres table.
 - [x] UI: Workers page (`/workers`) with per-exchange start/stop, Eden client in
       `apps/ui/src/sender.client.ts`, status + worker/coin counts.
 
@@ -90,9 +90,12 @@ tracker is §10. Nothing else is required.
 never-auto-deleted queue (`arbitrator.orderbook.<exchange>`); sender workers
 `sendToQueue` straight into it over the default exchange, so there is no
 binding. `metadata.changed` is the only family on the topic exchange
-(`AMQP_EXCHANGE`, default `arbitrator`), with its own durable queue. All messages
-are persistent, so when no receiver is connected the broker holds a per-exchange
-backlog instead of dropping it.
+(`AMQP_EXCHANGE`, default `arbitrator`), with its own durable queue. When no
+receiver is connected the broker holds a per-exchange backlog instead of
+dropping it. Orderbook messages are non-persistent (a book is stale within a
+second or two and the receiver conflates to the newest per coin, so disk writes
+only cost broker I/O); that backlog is lost on a broker restart, which is
+harmless. `metadata.changed` messages stay persistent.
 
 ---
 
@@ -156,9 +159,9 @@ listTransferableCoins({ exchangeIds: number[] }): Promise<{
 
 - `RoutingKeys.orderbookNormalized(exchange)` → `orderbook.normalized.<exchange>`
 - `RoutingKeys.metadataChanged` → `metadata.changed`
-- `Queues.orderbook` / `Queues.metadataChanged` — broker queue names
+- `Queues.orderbookFor(exchange)` / `Queues.metadataChanged` — broker queue names
 - `metadataChangedSchema` — `{ version: 1, entity, action, exchangeIds?,
-cryptocurrencyIds?, chainIds?, marketIds?, occurredAt }`
+  cryptocurrencyIds?, chainIds?, marketIds?, occurredAt }`
 - `normalizedOrderbookSchema` — `{ exchange, cmcId, asks, bids }` (exchange in
   both routing key and payload; workers normalize, there is no raw tier)
 - `workerCommandSchema` / `workerEventSchema` — parent↔worker `postMessage`
@@ -248,22 +251,25 @@ Scope now: **binance + gate-io only**; rest is debt. Resolves `"gate"` vs
 ## 5. receiver → orderbook consumer
 
 ```
-sender workers ──normalized──> receiver ──> price conversion/lookup + DB
+sender workers ──normalized──> receiver ──> price conversion/lookup + Redis quotes
 orderbook.normalized.<exchange>
 ```
 
 - Workers already normalize; there is no raw tier and the receiver does **not**
   republish.
-- Cluster mode: one process per CPU, all competing on the shared
-  `Queues.orderbook` queue, so each message is handled by exactly one process.
-- Manual acks with `prefetch`: a message is acked once its snapshot is stashed
-  (or its DB update lands in the non-concurrent path), so a crash redelivers
-  rather than loses it.
-- Per message: price conversion → volume search → update the matching
-  `opportunity` legs directly in the database.
-- Opportunity rows are created and deleted by the sender through
-  `opportunity.sync` (level-triggered against the started set + metadata); the
-  receiver only updates prices/volumes, so a removed leg is a zero-row update.
+- One worker per CPU, **sharded by exchange**: a worker owns the
+  `Queues.orderbookFor(exchange)` queues whose slug hashes to it, so each book
+  is handled by exactly one process, in order.
+- Per book: price conversion → volume search → the venue's quote for the coin,
+  conflated to the newest per (venue, coin) and batch-written to the Redis hash
+  `OpportunityQuotesKey` (`HSET`, per-field `HEXPIRE` 60 s). No database and no
+  locks.
+- Manual acks with `prefetch`: a book is acked once its batch is written (or a
+  newer book replaced it), so a crash redelivers rather than loses it.
+- The legs are not a table either: `opportunity.sync` (called by the sender,
+  level-triggered against the started set + metadata) stores them in Redis
+  (`OpportunityLegsKey`), and lister joins legs and quotes on every
+  `GET /opportunity`.
 
 ---
 
@@ -383,8 +389,9 @@ Each task ends on a checkable bound.
 
 ### Follow-ups (out of current scope)
 
-- [x] Receiver price conversion + opportunity persistence (receiver writes the
-      DB directly; sender owns create/delete via `opportunity.sync`).
+- [x] Receiver price conversion + opportunity data (receiver writes quotes to
+      Redis; sender owns the legs via `opportunity.sync`, also in Redis; the
+      Postgres `opportunity` table was dropped).
 - [ ] `listTransferableCoins` filters for the future signal row.
 - [x] Migrate the remaining exchange workers to the contracts protocol: bitget
       migrated; bitmart and huobi were unused and removed, together with the

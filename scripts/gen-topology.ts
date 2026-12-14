@@ -49,9 +49,6 @@ const APP_LABELS = new Map([
     ["chain-metadata-collector", "Chain metadata collector"],
 ]);
 
-/** Files that are intentionally not part of the live topology. */
-const IGNORED = new Set(["concurrent.ts", "main-concurrent.ts"]);
-
 function extractObject(source: string, exportName: string): string {
     const marker = `export const ${exportName} = {`;
     const start = source.indexOf(marker);
@@ -123,7 +120,7 @@ async function walk(directory: string): Promise<string[]> {
         if (entry.isDirectory()) {
             output.push(...(await walk(path)));
         } else if (entry.name.endsWith(".ts")) {
-            if (entry.name.endsWith(".test.ts") || IGNORED.has(entry.name)) {
+            if (entry.name.endsWith(".test.ts")) {
                 continue;
             }
 
@@ -267,14 +264,8 @@ async function main(): Promise<void> {
         }
     }
 
-    // Legacy entrypoints still declare the shared queue; keep it out of the
-    // diagram because nothing in the live path touches it.
-    const liveQueues = queues.filter(
-        (entry) => entry.name !== "orderbook" || consumers.has(entry.name),
-    );
-
-    const dynamicQueues = liveQueues.filter((entry) => entry.parameter);
-    const staticQueues = liveQueues.filter((entry) => !entry.parameter);
+    const dynamicQueues = queues.filter((entry) => entry.parameter);
+    const staticQueues = queues.filter((entry) => !entry.parameter);
 
     // ---- d2 ---------------------------------------------------------------
     const d2: string[] = [
@@ -491,7 +482,7 @@ async function main(): Promise<void> {
     mermaid.push("| Member | Name | Fed by | Consumed by |");
     mermaid.push("| --- | --- | --- | --- |");
 
-    for (const entry of liveQueues) {
+    for (const entry of queues) {
         const fed = entry.parameter
             ? "sender worker threads, `sendToQueue` over the default exchange"
             : (producers.get(entry.name) ?? []).join(", ") || "—";
@@ -510,8 +501,6 @@ async function main(): Promise<void> {
         "- The orderbook path is **not** bound to the topic exchange. Workers call",
         "  `sendToQueue` over the default exchange, straight into",
         "  `arbitrator.orderbook.<exchange>`, which the receiver declares at boot.",
-        "- `Queues.orderbook` and `RoutingKeys.orderbookNormalizedAll` belong to the",
-        "  legacy `concurrent.ts` entrypoint and are excluded from the diagram.",
         "- Consumer attribution is heuristic: it reads `queue:` / `patterns:` from",
         "  each file. Keep those call shapes stable, or update this script.",
         "",
@@ -523,7 +512,7 @@ async function main(): Promise<void> {
     );
 
     console.log(
-        `gen-topology: ${routingKeys.length} routing keys, ${liveQueues.length} queues, ${usages.length} call sites`,
+        `gen-topology: ${routingKeys.length} routing keys, ${queues.length} queues, ${usages.length} call sites`,
     );
 }
 

@@ -14,7 +14,7 @@ tables, and copy rules. This file only adds operational gotchas.
 bun run dev             # bun run --watch src/main.ts (rebuilds assets on boot)
 bun run dev:tailwind    # tailwind --watch only
 bun run build:tailwind  # regenerate public/css/styles.css once
-bun run build           # build.ts: bundle assets + bundle the server into dist
+bun run build           # build.ts: bundle assets into public + compile dist/arbitrator-ui (run ./dist/arbitrator-ui --cluster)
 bun run typecheck       # bun --check
 ```
 

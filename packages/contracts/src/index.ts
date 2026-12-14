@@ -6,6 +6,8 @@ export * from "./last-price";
 
 export * from "./orderbook";
 
+export * from "./quote";
+
 export * from "./messaging";
 
 export * from "./sender";

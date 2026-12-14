@@ -37,8 +37,16 @@ src/common/            shared pagination helpers + `{ message }` error schema
 
 ## Non-obvious rules
 
+- **Opportunities are not in Postgres** (the table was dropped in migration
+  `20261214010248_drop_opportunity`). `Opportunity.sync` derives the legs from
+  markets + chain links (Postgres) and stores them in Redis as one JSON value
+  (`OpportunityLegsKey`, checked with `opportunityLegsSchema` on read).
+  `Opportunity.list` joins those legs, labelled with exchange/coin rows from
+  Postgres (cached 30 s, dropped on every `sync`), onto the receiver's quote
+  hash (`OpportunityQuotesKey`, one `HGETALL` per 100 ms) and runs
+  profit/filter/sort/limit in memory. See `@arbitrator/contracts` `quote.ts`.
 - **Elysia v2 arg order.** `.get(path, { query, body, params, response, detail },
-handler)` — options _before_ the handler. The v1 handler-first order still
+  handler)` — options _before_ the handler. The v1 handler-first order still
   compiles but silently destroys inference. Register static segments
   (`/market/detailed`) before their `/:id` siblings.
 - **Errors are HTTP statuses.** `set.status = 404 | 409 | 500` returning
@@ -73,5 +81,7 @@ handler)` — options _before_ the handler. The v1 handler-first order still
 
 ## Docker
 
-`Dockerfile` has a default `runtime` target (runs `dist/index.js`) and a
-`migrate` target (`drizzle-kit migrate`) used by `deploy.compose.yaml`.
+`Dockerfile` has a default `runtime` target (plain Alpine running the compiled
+`./arbitrator-lister` executable, no bun) and a `migrate` target (`drizzle-kit migrate`,
+on the bun builder stage) used by `deploy.compose.yaml`. Locally,
+`bun run build` produces `dist/arbitrator-lister`.

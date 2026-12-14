@@ -18,7 +18,6 @@ function signal(
     ];
 
     return {
-        id: cmcId,
         cmcId,
         route,
         buyExchangeId: 1,

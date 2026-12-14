@@ -3,31 +3,44 @@
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-FROM oven/bun:1.4.5 AS builder
+# Bun canary on Alpine: the executable is compiled natively for musl, which the
+# runtime stage (plain Alpine) needs; native AOT (`--aot`) cannot cross-compile,
+# so the builder must run on the target platform. `canary-alpine` moves with
+# every canary release: pin a digest (`oven/bun:canary-alpine@sha256:…`) for a
+# reproducible build.
+FROM oven/bun:canary-alpine AS builder
 WORKDIR /app
 
 COPY package.json bun.lock tsconfig.base.json tsconfig.json ./
 COPY apps ./apps
 COPY packages ./packages
+# build.ts reads its compile options (`--aot`, `--target`) through this helper.
+COPY scripts/compile-target.ts ./scripts/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
-RUN cd apps/sender && bun run build
+# `--aot` (experimental): JavaScript compiled to machine code at build time.
+RUN cd apps/sender && bun run build --aot
 
 # ---------------------------------------------------------------------------
-# Runtime
+# Runtime: plain Alpine. The compiled executable carries the Bun runtime and the
+# program (bundle, or machine code with `--aot`), so neither bun nor
+# node_modules is installed; Bun's musl build only needs the C++ runtime.
 # ---------------------------------------------------------------------------
-FROM oven/bun:1.4.5-slim AS runtime
+FROM alpine:3.21 AS runtime
+RUN apk add --no-cache libstdc++ libgcc \
+    && addgroup -S app && adduser -S -G app app
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --from=builder /app/apps/sender/dist ./dist
+# One executable: the orchestrator plus every exchange worker, embedded.
+COPY --from=builder /app/apps/sender/dist/arbitrator-sender ./arbitrator-sender
 
 # The production logger writes to $PWD/logs; the runtime user must own it.
-RUN mkdir -p /app/logs && chown bun:bun /app/logs
+RUN mkdir -p /app/logs && chown app:app /app/logs
 
-USER bun
+USER app
 EXPOSE 3002
 
-CMD ["bun", "dist/index.js"]
+CMD ["./arbitrator-sender"]

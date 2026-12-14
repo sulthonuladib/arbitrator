@@ -11,8 +11,8 @@ import {
 /**
  * Opportunity lifecycle. The sender owns creation/deletion: it calls `sync`
  * with the currently started exchanges whenever start/stop or metadata changes,
- * and we reconcile the table against the derived directed transferable legs.
- * The receiver updates prices/volumes directly in the database.
+ * and we replace the stored legs (Redis) with the derived directed transferable
+ * legs. Prices are the receiver's Redis quotes, joined onto the legs on read.
  */
 export const opportunityRoutes = new Elysia({
     name: "opportunity",

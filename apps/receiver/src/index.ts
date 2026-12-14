@@ -1,13 +1,32 @@
+/**
+ * The receiver worker. Run through `main.ts`, which starts one worker per CPU.
+ *
+ * Each book becomes its venue's quote for the coin and is stored as one field
+ * of the `OpportunityQuotesKey` hash in Redis (`HSET`). A field is one (venue,
+ * coin), so writers never share anything to lock; lister joins the quotes onto
+ * the legs (also in Redis) when it serves the signal board (`Opportunity.list`).
+ * Nothing here touches Postgres.
+ *
+ * Workers are **sharded by exchange**, not competing: `--shard=<i>/<n>` makes a
+ * worker consume only the exchanges whose slug hashes to `i`. Every book of a
+ * venue therefore reaches one process, in order, so a newer book is never
+ * overwritten by an older one and the conflation below is exact. Parallelism is
+ * capped at the number of exchanges; a shard with none stays idle.
+ */
 import {
+    encodeQuote,
     lastPriceKey,
     type NormalizedOrderbookEvent,
     normalizedOrderbookSchema,
+    type OpportunityQuote,
+    OpportunityQuotesKey,
+    QUOTE_TTL_SECONDS,
+    quoteField,
     Queues,
 } from "@arbitrator/contracts";
-import { Opportunity } from "@arbitrator/lister/core/opportunity/opportunity";
 import { createLogger } from "@arbitrator/logger";
 import { type Delivery, subscribe } from "@arbitrator/messaging";
-import { formatEdenError, lister } from "@arbitrator/sdk";
+import { lister } from "@arbitrator/sdk";
 import { redis } from "bun";
 import { Value } from "typebox/value";
 
@@ -279,30 +298,6 @@ export function searchOrderbook(
     };
 }
 
-async function processOrderbook(
-    orderbook: NormalizedOrderbookEvent,
-    exchangeId: number,
-    multiplier = 1,
-) {
-    const converted = await convertPrice(orderbook, multiplier);
-    const searched = searchOrderbook(converted);
-
-    await Promise.all([
-        Opportunity.updateBuySide({
-            exchangeId,
-            cmcId: searched.cmcId,
-            price: searched.sellPrice,
-            volume: searched.sellVolume,
-        }),
-        Opportunity.updateSellSide({
-            cmcId: searched.cmcId,
-            price: searched.buyPrice,
-            volume: searched.buyVolume,
-            exchangeId,
-        }),
-    ]);
-}
-
 /**
  * Validate one delivery. A poison payload or an unknown exchange is acked
  * and dropped (redelivery cannot fix it); `undefined` means nothing to do.
@@ -335,56 +330,264 @@ function readOrderbook(
     return { orderbook, exchangeId };
 }
 
-/** Write one snapshot's opportunity legs. */
-async function writeOrderbook(
+/* -------------------------------------------------------------------------- */
+/* Sharding                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** This worker's slice of the exchanges: `index` of `count` shards. */
+type Shard = { index: number; count: number };
+
+/** `--shard=<index>/<count>`; absent means one worker owns every exchange. */
+function readShard(): Shard {
+    const arg = process.argv.find((value) => value.startsWith("--shard="));
+
+    if (arg === undefined) return { index: 0, count: 1 };
+
+    const [index, count] = arg.slice("--shard=".length).split("/").map(Number);
+
+    if (
+        !Number.isInteger(index) ||
+        !Number.isInteger(count) ||
+        count! < 1 ||
+        index! < 0 ||
+        index! >= count!
+    ) {
+        logger.error(`invalid ${arg}; expected --shard=<index>/<count>`);
+        process.exit(1);
+    }
+
+    return { index: index!, count: count! };
+}
+
+const shard = readShard();
+
+/** FNV-1a of the slug: stable across processes and exchange-list refreshes. */
+function shardOf(slug: string): number {
+    let hash = 0x811c9dc5;
+
+    for (let i = 0; i < slug.length; i++) {
+        hash ^= slug.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193);
+    }
+
+    return (hash >>> 0) % shard.count;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Conflate + write                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Unacked deliveries per queue. Must exceed the coins of the busiest venue
+ * (Gate ~900) twice over: one waiting book per coin plus one in the batch being
+ * written.
+ */
+const QUEUE_PREFETCH = 4000;
+
+/** A failed batch is retried after this pause (no hot loop). */
+const WRITE_RETRY_DELAY_MS = 1000;
+
+/** How often the writer logs its throughput and lag. */
+const STATS_INTERVAL_MS = 10_000;
+
+type PendingBook = {
+    delivery: Delivery;
+    orderbook: NormalizedOrderbookEvent;
+    exchangeId: number;
+    /** `performance.now()` at delivery: the start of the receiver-side lag. */
+    receivedAt: number;
+    /** Set once quoted, so a retried book is not converted twice. */
+    quote?: OpportunityQuote;
+};
+
+/** Hash field -> newest book not yet in a batch. */
+const pending = new Map<string, PendingBook>();
+
+let writing = false;
+
+const stats = {
+    flushes: 0,
+    written: 0,
+    superseded: 0,
+    failedFlushes: 0,
+    maxBatch: 0,
+    flushMsTotal: 0,
+    maxFlushMs: 0,
+    lagMsTotal: 0,
+    maxLagMs: 0,
+};
+
+function resetStats(): void {
+    stats.flushes = 0;
+    stats.written = 0;
+    stats.superseded = 0;
+    stats.failedFlushes = 0;
+    stats.maxBatch = 0;
+    stats.flushMsTotal = 0;
+    stats.maxFlushMs = 0;
+    stats.lagMsTotal = 0;
+    stats.maxLagMs = 0;
+}
+
+/**
+ * Turn one snapshot into this venue's quote for the coin.
+ *
+ * `searchOrderbook` labels the book's sides, not the taker's: bids give its
+ * `buyPrice`, asks its `sellPrice`. A leg buying on this venue pays the ask and
+ * a leg selling here receives the bid, so the sides swap here.
+ */
+async function quoteOrderbook(
     orderbook: NormalizedOrderbookEvent,
     exchangeId: number,
-): Promise<void> {
+): Promise<OpportunityQuote> {
     // Tickers that quote a batch instead of one token (`1000SATS`,
     // `1MBABYDOGE`, on Binance and Pluang alike) are divided by their batch
     // size so every venue is compared per token. The rest are quoted as-is.
     const multiplier =
         multiplierByMarket.get(marketKey(exchangeId, orderbook.cmcId)) ?? 1;
 
-    await processOrderbook(orderbook, exchangeId, multiplier);
+    const searched = searchOrderbook(await convertPrice(orderbook, multiplier));
+
+    return {
+        exchangeId,
+        cmcId: searched.cmcId,
+        buyPrice: finiteOrZero(searched.sellPrice),
+        buyVolume: finiteOrZero(searched.sellVolume),
+        sellPrice: finiteOrZero(searched.buyPrice),
+        sellVolume: finiteOrZero(searched.buyVolume),
+        at: Date.now(),
+    };
 }
 
-// One durable queue per exchange (`arbitrator.orderbook.<exchange>`), declared
-// by the receiver on startup and never auto-deleted. Sender workers send
-// straight to their exchange's queue, so a slow exchange cannot head-of-line
-// block the others and the broker keeps a per-exchange backlog while no
-// receiver is up. `main.ts` runs one of these per CPU, so every process competes
-// on every queue.
-//
-// Only the newest book of a coin matters, and a busy exchange publishes one per
-// coin per second (LBank: ~800/s), more than one DB write per message can keep
-// up with. So each consumer **conflates**: it holds at most one unprocessed book
-// per coin, and a newer book acks and replaces the older one (which is then
-// worthless). `WRITERS_PER_QUEUE` writers drain the latest books concurrently.
-// A backlog therefore collapses to one write per coin instead of being replayed.
-//
-// The exchange list is re-read every `EXCHANGE_REFRESH_MS`: a new exchange gets
-// a consumer, so its backlog drains without a restart. A removed exchange keeps
-// its consumer; its messages are dropped as unknown (see `readOrderbook`).
+/** A non-finite level is treated as "not found", like an empty side. */
+function finiteOrZero(value: number): number {
+    return Number.isFinite(value) ? value : 0;
+}
+
+/** Hold the newest book of its (venue, coin); ack the one it replaces. */
+function enqueue(book: PendingBook): void {
+    const field = quoteField(book.exchangeId, book.orderbook.cmcId);
+    const previous = pending.get(field);
+
+    if (previous) {
+        previous.delivery.ack();
+        stats.superseded += 1;
+    }
+
+    pending.set(field, book);
+
+    if (!writing) {
+        writing = true;
+        // Let the deliveries already read off the sockets join the first batch.
+        setImmediate(() => void runWriter());
+    }
+}
+
+/** Write until nothing is waiting. Only one runs at a time (`writing`). */
+async function runWriter(): Promise<void> {
+    try {
+        while (pending.size > 0) {
+            const batch = [...pending.values()];
+            pending.clear();
+            await writeBatch(batch);
+        }
+    } finally {
+        writing = false;
+    }
+}
+
+/**
+ * Store one batch of quotes, then ack it; on failure hand it back to
+ * `pending`. One `HSET` for the batch, then one `HEXPIRE` that restarts the
+ * TTL of every field just written.
+ */
+async function writeBatch(batch: PendingBook[]): Promise<void> {
+    const startedAt = performance.now();
+    const fields: Record<string, string> = {};
+    const names: string[] = [];
+
+    try {
+        for (const book of batch) {
+            book.quote ??= await quoteOrderbook(
+                book.orderbook,
+                book.exchangeId,
+            );
+            const field = quoteField(book.quote.exchangeId, book.quote.cmcId);
+            fields[field] = encodeQuote(book.quote);
+            names.push(field);
+        }
+
+        await redis.hset(OpportunityQuotesKey, fields);
+        await redis.send("HEXPIRE", [
+            OpportunityQuotesKey,
+            String(QUOTE_TTL_SECONDS),
+            "FIELDS",
+            String(names.length),
+            ...names,
+        ]);
+    } catch (cause) {
+        stats.failedFlushes += 1;
+        logger.error(
+            `quote write of ${batch.length} books failed: ${String(cause)}`,
+        );
+        await Bun.sleep(WRITE_RETRY_DELAY_MS);
+
+        // Retry each book unless a newer one of its (venue, coin) arrived.
+        for (const book of batch) {
+            const field = quoteField(book.exchangeId, book.orderbook.cmcId);
+
+            if (pending.has(field)) book.delivery.ack();
+            else pending.set(field, book);
+        }
+
+        return;
+    }
+
+    const committedAt = performance.now();
+    const flushMs = committedAt - startedAt;
+
+    for (const book of batch) {
+        book.delivery.ack();
+        const lagMs = committedAt - book.receivedAt;
+        stats.lagMsTotal += lagMs;
+        stats.maxLagMs = Math.max(stats.maxLagMs, lagMs);
+    }
+
+    stats.flushes += 1;
+    stats.written += batch.length;
+    stats.maxBatch = Math.max(stats.maxBatch, batch.length);
+    stats.flushMsTotal += flushMs;
+    stats.maxFlushMs = Math.max(stats.maxFlushMs, flushMs);
+}
+
+setInterval(() => {
+    if (stats.flushes === 0 && stats.failedFlushes === 0) return;
+
+    const perSecond = (count: number) =>
+        Math.round((count * 1000) / STATS_INTERVAL_MS);
+
+    const average = (total: number, count: number) =>
+        count === 0 ? 0 : Math.round(total / count);
+
+    logger.info(
+        `writer[${shard.index}/${shard.count}]: ${perSecond(stats.written)} books/s in ${perSecond(stats.flushes)} writes/s ` +
+            `(batch avg ${average(stats.written, stats.flushes)} max ${stats.maxBatch}), ` +
+            `superseded ${perSecond(stats.superseded)}/s, ` +
+            `write avg ${average(stats.flushMsTotal, stats.flushes)} ms max ${Math.round(stats.maxFlushMs)} ms, ` +
+            `lag avg ${average(stats.lagMsTotal, stats.written)} ms max ${Math.round(stats.maxLagMs)} ms, ` +
+            `failed ${stats.failedFlushes}, waiting ${pending.size}`,
+    );
+    resetStats();
+}, STATS_INTERVAL_MS);
+
+/* -------------------------------------------------------------------------- */
+/* Consume                                                                    */
+/* -------------------------------------------------------------------------- */
+
 const consumedSlugs = new Set<string>();
 
-/** Unacked deliveries per queue: enough to hold the latest book of every coin. */
-const QUEUE_PREFETCH = 2000;
-
-/** Concurrent DB writers per queue. */
-const WRITERS_PER_QUEUE = 8;
-
-/** A failed write is retried by redelivery after this pause (no hot loop). */
-const WRITE_RETRY_DELAY_MS = 1000;
-
-type PendingBook = {
-    delivery: Delivery;
-    orderbook: NormalizedOrderbookEvent;
-    exchangeId: number;
-};
-
 function consume(slug: string): void {
-    if (consumedSlugs.has(slug)) return;
+    if (consumedSlugs.has(slug) || shardOf(slug) !== shard.index) return;
     consumedSlugs.add(slug);
 
     const queue = Queues.orderbookFor(slug);
@@ -395,75 +598,24 @@ function consume(slug: string): void {
         durable: true,
     });
 
-    /** cmcId -> newest book not yet written (insertion order = oldest first). */
-    const pending = new Map<number, PendingBook>();
-    /** Coins with a write in flight: one write per coin at a time, in order. */
-    const writing = new Set<number>();
-    let writers = 0;
-
-    /** The oldest waiting book whose coin is not being written. */
-    const takeNext = (): PendingBook | undefined => {
-        for (const [cmcId, book] of pending) {
-            if (writing.has(cmcId)) continue;
-            pending.delete(cmcId);
-
-            return book;
-        }
-
-        return undefined;
-    };
-
-    const drain = async (): Promise<void> => {
-        writers += 1;
-
-        try {
-            for (let book = takeNext(); book; book = takeNext()) {
-                const { cmcId } = book.orderbook;
-                writing.add(cmcId);
-
-                try {
-                    await writeOrderbook(book.orderbook, book.exchangeId);
-                    book.delivery.ack();
-                } catch (cause) {
-                    // Ack only after a successful write: hand it back to the
-                    // broker, unless a newer book of the coin already arrived.
-                    logger.error(
-                        `write failed for ${slug} cmc:${cmcId}: ${formatEdenError(cause)}`,
-                    );
-                    await Bun.sleep(WRITE_RETRY_DELAY_MS);
-
-                    if (pending.has(cmcId)) book.delivery.ack();
-                    else book.delivery.nack(true);
-                } finally {
-                    writing.delete(cmcId);
-                }
-            }
-        } finally {
-            writers -= 1;
-        }
-    };
-
-    logger.info(`receiver-${process.pid} listening on ${queue}`);
+    logger.info(
+        `receiver-${process.pid} [shard ${shard.index}/${shard.count}] listening on ${queue}`,
+    );
 
     void (async () => {
         for await (const delivery of consumer) {
             const read = readOrderbook(delivery);
 
             if (!read) continue;
-            const { cmcId } = read.orderbook;
-
-            // A newer book makes the waiting one worthless: drop it now.
-            pending.get(cmcId)?.delivery.ack();
-            pending.delete(cmcId);
-            pending.set(cmcId, { delivery, ...read });
-
-            if (writers < WRITERS_PER_QUEUE) void drain();
+            enqueue({ delivery, ...read, receivedAt: performance.now() });
         }
     })();
 }
 
 for (const slug of exchangeSlugIdMap.keys()) consume(slug);
 
+// A new exchange is picked up by the shard it hashes to; the multiplier table
+// is refreshed alongside (a new market may carry a batched ticker).
 setInterval(async () => {
     const exchanges = await loadExchanges();
 
@@ -477,8 +629,6 @@ setInterval(async () => {
 
     for (const exchange of exchanges) consume(exchange.slug);
 
-    // A market assigned while the receiver runs (`--pintu`, `--mobee`) may
-    // carry a batched ticker, so the multiplier table is refreshed alongside.
     const multipliers = await loadMultipliers();
 
     if (!multipliers) {

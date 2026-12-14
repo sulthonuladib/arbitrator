@@ -105,11 +105,14 @@ export async function createOrderbookPublisher(
                 bids: update.bids,
             };
 
-            // Persistent, direct-to-queue send: the broker keeps snapshots in the
-            // receiver-declared `arbitrator.orderbook.<exchange>` queue even when no
-            // receiver is connected. Still fire-and-forget on the channel; a snapshot
-            // lost to a broken publish is superseded by the next.
-            sendToQueueNow(queue, event, true);
+            // Non-persistent, direct-to-queue send into the durable
+            // `arbitrator.orderbook.<exchange>` queue. A book is worthless a second
+            // or two later and the receiver conflates to the newest book per coin,
+            // so writing every message to disk only burns broker I/O. The queue
+            // itself stays durable: it outlives a broker restart; the books in it
+            // (a transient backlog) do not. Fire-and-forget on the channel; a book
+            // lost to a broken publish or a restart is superseded by the next.
+            sendToQueueNow(queue, event, false);
         },
         async close() {
             // The connection is shared per worker thread; the thread exits on

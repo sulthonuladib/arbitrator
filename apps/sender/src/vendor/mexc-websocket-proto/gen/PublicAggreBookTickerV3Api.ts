@@ -164,11 +164,12 @@ export type DeepPartial<T> = T extends Builtin
           : Partial<T>;
 
 type KeysOfUnion<T> = T extends T ? keyof T : never;
-export type Exact<P, I extends P> = P extends Builtin
-    ? P
-    : P & { [K in keyof P]: Exact<P[K], I[K]> } & {
-          [K in Exclude<keyof I, KeysOfUnion<P>>]: never;
-      };
+// arbitrator: simplified for Bun's native AOT type checker, which rejects the
+// generated recursive `Exact` (`Exact<P[K], I[K]>`: TS2344/TS2536, and the
+// nested `fromPartial(object.x)` calls built on it: TS2345). `Exact` only adds
+// an excess-key check to `create`/`fromPartial`, which nothing in this repo
+// calls (the mexc worker only `decode`s), so it is the plain partial type.
+export type Exact<P, _I extends P> = P;
 
 function isSet(value: any): boolean {
     return value !== null && value !== undefined;

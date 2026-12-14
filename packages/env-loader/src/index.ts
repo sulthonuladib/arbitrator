@@ -50,7 +50,6 @@ const envSchema = z.object({
     LISTER_URL: z.string().default("http://localhost:3001"),
     SENDER_URL: z.string().default("http://localhost:3002"),
     PORT: z.coerce.number().int().default(3000),
-    RECEIVER_WORKER: z.string().default("src/index.ts"),
 
     // External APIs / venue keys (absent -> the integration is skipped)
     CMC_API_KEY: optionalString,

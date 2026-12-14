@@ -36,8 +36,8 @@ TypeBox schemas are plain objects and have no `.omit()` methods.
 ## `openapiZodMap` (legacy)
 
 ```ts
-import { openapi } from "@elysia/openapi";
 import { openapiZodMap } from "@arbitrator/elysia-kit";
+import { openapi } from "@elysia/openapi";
 
 new Elysia().use(openapi({ mapJsonSchema: openapiZodMap }));
 ```

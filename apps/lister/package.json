@@ -31,7 +31,7 @@
         "drizzle-orm": "catalog:core",
         "drizzle-seed": "catalog:tools",
         "drizzle-typebox": "catalog:elysia",
-        "effect": "^4.0.0",
+        "effect": "^4.2.1",
         "elysia": "catalog:elysia",
         "exact-mirror": "catalog:elysia",
         "openapi-types": "catalog:elysia",

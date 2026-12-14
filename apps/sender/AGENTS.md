@@ -41,9 +41,14 @@ Route `params`/`body`/`response` schemas are TypeBox (`typebox@1`) imported from
 
 `src/index.ts` exports `app` (named + default) and only listens when
 `inAotBuild()` is false, so an AOT build can evaluate the route graph without a
-socket, a reconcile or a RabbitMQ consumer. Note: `.use(websocket())` currently
-makes the bun AOT plugin fail (`Bundle failed`), so `bun build.ts` does not
-complete until that is resolved upstream — plain `bun build --target=bun` works.
+socket, a reconcile or a RabbitMQ consumer. `bun run build` compiles one
+executable, `dist/arbitrator-sender`, with every exchange worker embedded as an extra
+entrypoint (`root: "./src"` keeps each adapter's literal
+`./workers/orderbooks/<name>.ts` resolving inside the binary). Worker paths
+**must stay literals** in `createWorker` (`orchestrator/registry.ts`): native
+AOT (`bun run build --aot`) rejects a Worker whose file it cannot tell from the
+call. The vendored MEXC protobuf `gen/*` files carry a simplified `Exact` type
+for the same checker (see the comment there).
 
 ## Routes
 
@@ -71,7 +76,12 @@ keeps the server up.
 - **Control vs data plane (ADR 0002):** `postMessage` carries control only
   (`workerCommandSchema`/`workerEventSchema`); orderbook data goes to RabbitMQ
   directly from each worker (`sendToQueueNow` to `Queues.orderbookFor(exchange)`).
-  Do not route orderbook data through the parent. `createOrderbookPublisher`
+  Do not route orderbook data through the parent. Orderbook messages are
+  **non-persistent** (`persistent: false`) into durable queues: a book is stale
+  within a second or two and the receiver conflates to the newest per coin, so
+  disk writes only cost broker CPU/I/O, and a broker restart losing the backlog
+  is harmless. Other publishers (`metadata.changed`) stay persistent.
+  `createOrderbookPublisher`
   asserts that queue first, so an exchange added while the receiver is running
   still has a queue to publish into (the receiver only declares queues at boot).
 - Every worker uses the contracts protocol (`bootstrap` / `onCommand` /
@@ -143,7 +153,7 @@ keeps the server up.
   (`YYYY-MM-DD HH:MM:SS` UTC) and `x-signature` = SHA-256 of
   `socket-service-<secret>-<timestamp>` (secret from the web bundle, in
   `workers/pluang.ts`). Without it: socket.io `44{"message":"Signature is
-required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
+  required"}`. `wire: 0{open}` → send `40` → `40{ack}` → send
   `42["subscribe",{"topics":[...]}]`; the server pings (`2`) every 25 s and
   wants `3`. The worker uses `socket.io-client` (`forceNew` per connection),
   which handles all of that plus reconnects; the query is re-signed on every

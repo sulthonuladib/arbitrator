@@ -143,11 +143,7 @@ const IssueCount = ({
 );
 
 /** Out-of-band count updates for a list response (the chips are static). */
-export const IssueCountPartials = ({
-    result,
-}: {
-    result: TransferGapResult;
-}) =>
+export const IssueCountPartials = ({ result }: { result: TransferGapResult }) =>
     result.data ? (
         <>
             {TransferGapIssueOptions.map((issue) => (

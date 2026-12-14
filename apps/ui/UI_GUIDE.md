@@ -218,7 +218,7 @@ Data tables are the one place that overflows. Keep them inside the
 
 - One `<h1>` per page, rendered by `Navbar` from the `heading` prop.
 - Label every control. A wrapping `<label class="input">`/`<label
-class="select">` with a `<span class="sr-only">` name is enough for
+  class="select">` with a `<span class="sr-only">` name is enough for
   toolbars. A placeholder is never a label.
 - Icon-only buttons need `aria-label` that names the item, e.g.
   `Edit Bitcoin`, and `type="button"`.
@@ -243,7 +243,7 @@ class="select">` with a `<span class="sr-only">` name is enough for
 - Sentence case for headings, labels and buttons.
 - Buttons start with a verb: `Add coin`, `Save changes`, `Delete coin`.
 - Errors say what to do next, next to the field: `Choose a password with at
-least 8 characters`, not `Invalid`.
+  least 8 characters`, not `Invalid`.
 - Empty states orient and offer one action. Never park information there.
 - Omit page intros that repeat the heading or control labels; keep explanatory
   copy where a decision needs it, such as removal impact or an unmapped chain.

@@ -123,9 +123,11 @@ services:
             test:
                 [
                     "CMD",
-                    "bun",
-                    "-e",
-                    "const r = await fetch('http://127.0.0.1:3001/'); process.exit(r.status < 500 ? 0 : 1)",
+                    "wget",
+                    "-q",
+                    "-O",
+                    "/dev/null",
+                    "http://127.0.0.1:3001/openapi",
                 ]
             interval: 10s
             timeout: 5s
@@ -153,9 +155,11 @@ services:
             test:
                 [
                     "CMD",
-                    "bun",
-                    "-e",
-                    "const r = await fetch('http://127.0.0.1:3002/exchanges'); process.exit(r.ok ? 0 : 1)",
+                    "wget",
+                    "-q",
+                    "-O",
+                    "/dev/null",
+                    "http://127.0.0.1:3002/exchanges",
                 ]
             interval: 10s
             timeout: 5s
@@ -172,10 +176,10 @@ services:
         # receiver keep retrying, so it picks up exchanges as soon as the catalog is
         # populated (Docker backs the restarts off up to a minute).
         restart: unless-stopped
-        # Reap the worker processes main.ts spawns and forward signals to it.
+        # Reap the worker processes the supervisor spawns and forward signals to it.
         init: true
         environment:
-            <<: [*database-env, *amqp-env, *redis-env]
+            <<: [*amqp-env, *redis-env]
             LISTER_URL: http://lister:3001
             NODE_ENV: production
         depends_on:
@@ -207,9 +211,11 @@ services:
             test:
                 [
                     "CMD",
-                    "bun",
-                    "-e",
-                    "const r = await fetch('http://127.0.0.1:3000/'); process.exit(r.ok ? 0 : 1)",
+                    "wget",
+                    "-q",
+                    "-O",
+                    "/dev/null",
+                    "http://127.0.0.1:3000/",
                 ]
             interval: 10s
             timeout: 5s

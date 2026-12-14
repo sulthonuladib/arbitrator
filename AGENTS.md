@@ -16,7 +16,9 @@ there.** This root file covers only cross-cutting facts.
   `docker compose` reads the root `.env`. `.envrc` is being retired.
 - Read env through `@arbitrator/env-loader` (`env`), never `process.env` /
   `Bun.env` directly. Template: repo-root `.env.example`.
-- Bun version is pinned by the Dockerfiles (`oven/bun:1.4.5`).
+- The Docker builders use Bun **canary** (`oven/bun:canary-alpine`, a moving
+  tag; pin a digest for reproducible builds). Locally, `bun upgrade --canary` /
+  `bun upgrade --stable` switches the toolchain.
 - Root `README.md` is a stub — not a source of truth.
 
 ## Commands
@@ -53,17 +55,19 @@ done.
   it; `typeof` is only allowed inside `x is T` type guards; a cast needs a
   `// SAFETY:` comment stating the invariant that makes it true; untyped JSON is
   `JsonValue` (`@arbitrator/contracts`), never `unknown`/`Record<string,
-unknown>`; computed-key lookups use a `Map`. Order after a big change:
+  unknown>`; computed-key lookups use a `Map`. Order after a big change:
   `bun run lint:fix`, `bun run format`, `bun run lint`.
 
 ## Repo map
 
 - `apps/lister` — source of truth. Elysia v2 API `:3001` (OpenAPI at
-  `/openapi`), Postgres/drizzle.
+  `/openapi`), Postgres/drizzle for the catalog; opportunities (legs + quotes)
+  live in Redis.
 - `apps/sender` — orchestrator + worker pool. Elysia v2 `:3002` (OpenAPI at
   `/openapi`). Orderbook workers per venue: binance, bitget, bybit, gate,
   indodax, kucoin, lbank, mexc, mobee, okx, pintu, pluang, reku, tokocrypto.
-- `apps/receiver` — RabbitMQ orderbook consumer (cluster per CPU).
+- `apps/receiver` — RabbitMQ orderbook consumer: one worker per CPU, sharded by
+  exchange, writing per-venue quotes to Redis (no database).
 - `apps/ui` — server-rendered htmx app `:3000` (Elysia v2).
 - `apps/cmc-collector` — CMC scrape/import CLI, plus an Indodax-only live scan
   (`bun run indodax`) for listings, trade and chain maintenance state, a Pintu
@@ -107,19 +111,25 @@ unknown>`; computed-key lookups use a `Map`. Order after a big change:
 ## Cross-cutting gotchas
 
 - `verbatimModuleSyntax` and `noUncheckedIndexedAccess` are on: use `import
-type`, and guard or `!` indexed access.
+  type`, and guard or `!` indexed access.
 - Cross-package imports resolve through `tsconfig.base.json` `paths`, not only
   `package.json` exports. `@arbitrator/lister/*` → `apps/lister/src/*`, so deep
   imports like `@arbitrator/lister/core/opportunity/opportunity` work even though
   they are absent from `apps/lister/package.json` exports.
-- Builds are `Bun.build` into `dist`; Dockerfiles consume `dist`.
+- Builds compile **standalone executables** (`Bun.build({ compile })`) into
+  `dist/arbitrator-<app>`: run them in place (`./dist/arbitrator-lister`), no `bun dist/*.js`. The
+  target is the build host unless `--target=bun-linux-<arch>-musl`; `--aot`
+  (Bun canary, experimental) compiles to machine code, host only
+  (`scripts/compile-target.ts`). The Dockerfiles build on
+  `oven/bun:canary-alpine` (native musl) with `--aot` for all four apps and run
+  on plain `alpine` with only `libstdc++`/`libgcc`. `bun run dev` still runs the TypeScript source.
   `apps/{lister,sender,ui}/build.ts` run the build through
   `elysia/plugin/aot/bun`, so routes are compiled ahead of time: no per-route
   JIT on the first request. Anything with import-time side effects (listen,
   schedulers, asset bundling, broker connections) must be guarded with
   `inAotBuild()` from `elysia`, and the entry must export `app`.
-- **No `patches/` patch is applied right now.** `elysia@2.0.0-rc.6` builds all
-  three AOT apps unpatched; the rc.0 patch (cookie stub `hasSyncHmac`,
+- **No `patches/` patch is applied right now.** `elysia@2.0.0-rc.9` builds all
+  three AOT apps unpatched (rc.6 was the first that did); the rc.0 patch (cookie stub `hasSyncHmac`,
   `InvalidCookie` module order, cookie stripping on WS apps) was deleted when
   rc.6 fixed all three. If a patch is needed again, keep it temporary: fix the
   version in the `elysia` catalog, `bun patch elysia@<version>` then

@@ -28,18 +28,18 @@
         "elysia": "catalog:elysia",
         "exact-mirror": "catalog:elysia",
         "htmx.org": "4.0.0",
-        "lucide": "^1.50.0",
+        "lucide": "^1.91.0",
         "openapi-types": "catalog:elysia",
         "theme-change": "^3.0.4",
         "typebox": "catalog:elysia"
     },
     "devDependencies": {
         "@tailwindcss/aspect-ratio": "^0.4.2",
-        "@tailwindcss/cli": "^4.3.3",
+        "@tailwindcss/cli": "^4.3.5",
         "@tailwindcss/forms": "^0.5.11",
         "@tailwindcss/typography": "^0.5.20",
-        "daisyui": "^5.7.47",
+        "daisyui": "^5.8.3",
         "playwright": "catalog:tools",
-        "tailwindcss": "^4.3.3"
+        "tailwindcss": "^4.3.5"
     }
 }
