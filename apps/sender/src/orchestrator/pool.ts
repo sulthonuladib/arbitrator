@@ -1,5 +1,3 @@
-import { Worker } from "node:worker_threads";
-
 import {
     type JsonValue,
     type SymbolSubscription,
@@ -35,7 +33,7 @@ export const spawnThreadWorker: SpawnWorker = ({
     symbols,
     adapter,
 }) =>
-    new Worker(adapter.workerFile, {
+    adapter.createWorker({
         workerData: {
             exchange: exchangeSlug,
             threadId: `${exchangeSlug}-orderbook`,

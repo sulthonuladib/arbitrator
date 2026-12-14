@@ -10,19 +10,14 @@
 export const ExchangeType = "topic" as const;
 
 export const RoutingKeys = {
-    /**
-     * Legacy wildcard for the single shared orderbook queue. The per-exchange
-     * orderbook path no longer publishes to the exchange, so this only exists for
-     * the unused `concurrent.ts` entrypoint.
-     */
-    orderbookNormalizedAll: "orderbook.normalized.*",
     /** Coarse metadata-change notification emitted by lister. */
     metadataChanged: "metadata.changed",
 } as const;
 
 /**
- * Queues. Every receiver process competes on each exchange's orderbook queue,
- * so each message is handled by exactly one process. All queues are durable and
+ * Queues. Each exchange's orderbook queue is consumed by the one receiver
+ * worker whose shard owns it, so each message is handled by exactly one
+ * process, in order. All queues are durable and
  * never auto-deleted: the receiver declares one `orderbookFor(exchange)` queue
  * per exchange on startup, the sender asserts the same queue before its first
  * send (see `ensureQueue`), and the sender declares `metadataChanged`, so
@@ -37,11 +32,5 @@ export const Queues = {
      * it; the receiver declares it too, at boot. No binding is involved.
      */
     orderbookFor: (exchange: string) => `arbitrator.orderbook.${exchange}`,
-    /**
-     * Legacy single queue captured through the `orderbook.normalized.*` binding.
-     * The default `index.ts` entrypoint no longer uses it; only the unused
-     * `concurrent.ts` entrypoint still binds it.
-     */
-    orderbook: "arbitrator.orderbook.normalized",
     metadataChanged: "arbitrator.metadata.changed",
 } as const;

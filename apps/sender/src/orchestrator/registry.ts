@@ -1,26 +1,31 @@
-import { existsSync } from "node:fs";
+import { Worker, type WorkerOptions } from "node:worker_threads";
 
 import type { WorkerAdapterConfig } from "./reconcile";
 
 /**
- * Resolve a worker entry in both layouts:
- *
- * - dev: `import.meta.url` is `src/orchestrator/registry.ts`, so the worker is
- *   next door at `src/workers/orderbooks/<name>.ts`;
- * - bundled: `import.meta.url` is `dist/index.js`, and `build.ts` emits the
- *   workers at `dist/workers/orderbooks/<name>.js`.
+ * A compiled executable (plain or `--aot`) runs from Bun's embedded filesystem.
  */
-function resolveWorkerFile(name: string): URL {
-    const source = new URL(`../workers/orderbooks/${name}.ts`, import.meta.url);
-
-    if (existsSync(source)) return source;
-
-    return new URL(`./workers/orderbooks/${name}.js`, import.meta.url);
-}
+const compiled = import.meta.path.startsWith("/$bunfs/");
 
 export type WorkerAdapter = WorkerAdapterConfig & {
-    /** Absolute location of the worker entry module. */
-    workerFile: URL;
+    /**
+     * Start this exchange's worker thread.
+     *
+     * Each adapter writes its worker path as a **literal**, in two forms,
+     * because no single form loads in every layout:
+     *
+     * - source (`bun run src/index.ts`): `new URL("../workers/…", import.meta.url)`
+     *   resolves next to this module;
+     * - compiled (`build.ts`, plain or `--aot`): the workers are extra
+     *   entrypoints embedded under `root: "./src"`, reached as
+     *   `"./workers/orderbooks/<name>.ts"`; the URL form is not rewritten by a
+     *   plain compile.
+     *
+     * The literal is what native AOT needs: it compiles every Worker ahead of
+     * time and rejects one whose file it cannot tell from the call (a URL built
+     * from a variable, TS100082).
+     */
+    createWorker: (options: WorkerOptions) => Worker;
 };
 
 /**
@@ -32,7 +37,16 @@ export const workerAdapters = {
     binance: {
         slug: "binance",
         modulePath: "src/workers/orderbooks/binance.ts",
-        workerFile: resolveWorkerFile("binance"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/binance.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/binance.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
@@ -40,7 +54,16 @@ export const workerAdapters = {
     gate: {
         slug: "gate",
         modulePath: "src/workers/orderbooks/gate-io.ts",
-        workerFile: resolveWorkerFile("gate-io"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/gate-io.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/gate-io.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
@@ -48,7 +71,16 @@ export const workerAdapters = {
     indodax: {
         slug: "indodax",
         modulePath: "src/workers/orderbooks/indodax.ts",
-        workerFile: resolveWorkerFile("indodax"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/indodax.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/indodax.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "idr",
         maxSubscriptionsPerConnection: 50,
         supportsDynamicSubscribe: true,
@@ -56,7 +88,16 @@ export const workerAdapters = {
     pintu: {
         slug: "pintu",
         modulePath: "src/workers/orderbooks/pintu.ts",
-        workerFile: resolveWorkerFile("pintu"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/pintu.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/pintu.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "idr",
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
@@ -66,7 +107,13 @@ export const workerAdapters = {
     "rekeningku-com": {
         slug: "rekeningku-com",
         modulePath: "src/workers/orderbooks/reku.ts",
-        workerFile: resolveWorkerFile("reku"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/reku.ts", options)
+                : new Worker(
+                      new URL("../workers/orderbooks/reku.ts", import.meta.url),
+                      options,
+                  ),
         baseCurrency: "idr",
         // Reku lists ~45 IDR markets; one socket holds all of them.
         maxSubscriptionsPerConnection: 100,
@@ -77,7 +124,16 @@ export const workerAdapters = {
     mobee: {
         slug: "mobee",
         modulePath: "src/workers/orderbooks/mobee.ts",
-        workerFile: resolveWorkerFile("mobee"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/mobee.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/mobee.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "idr",
         // One socket held all ~240 IDR books in a live test; subscribes are
         // split into <1 KB frames by the worker.
@@ -88,7 +144,16 @@ export const workerAdapters = {
     lbank: {
         slug: "lbank",
         modulePath: "src/workers/orderbooks/lbank.ts",
-        workerFile: resolveWorkerFile("lbank"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/lbank.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/lbank.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         // V3 public socket, 10 pairs per subscribe frame; 100 subscriptions on
         // one connection all streamed in a live test with no cap hit at 300.
@@ -102,7 +167,16 @@ export const workerAdapters = {
     tokocrypto: {
         slug: "tokocrypto",
         modulePath: "src/workers/orderbooks/tokocrypto.ts",
-        workerFile: resolveWorkerFile("tokocrypto"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/tokocrypto.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/tokocrypto.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "idr",
         // Tokocrypto lists ~40 IDR markets (two sockets each, 1024 streams per
         // socket), so one worker holds the whole venue.
@@ -112,7 +186,16 @@ export const workerAdapters = {
     kucoin: {
         slug: "kucoin",
         modulePath: "src/workers/orderbooks/kucoin.ts",
-        workerFile: resolveWorkerFile("kucoin"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/kucoin.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/kucoin.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         // KuCoin caps both topics per request and, comfortably above that, the
         // spot topic count per connection (400). One worker per 100 symbols
@@ -125,7 +208,16 @@ export const workerAdapters = {
     pluang: {
         slug: "pluang",
         modulePath: "src/workers/orderbooks/pluang.ts",
-        workerFile: resolveWorkerFile("pluang"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/pluang.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/pluang.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "idr",
         // A connection holds 4 orderbook topics, so the worker opens one socket
         // per 4 books; 100 symbols per thread keeps that at ~25 sockets.
@@ -135,7 +227,13 @@ export const workerAdapters = {
     mexc: {
         slug: "mexc",
         modulePath: "src/workers/orderbooks/mexc.ts",
-        workerFile: resolveWorkerFile("mexc"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/mexc.ts", options)
+                : new Worker(
+                      new URL("../workers/orderbooks/mexc.ts", import.meta.url),
+                      options,
+                  ),
         baseCurrency: "usdt",
         maxSubscriptionsPerConnection: 20,
         supportsDynamicSubscribe: true,
@@ -145,7 +243,13 @@ export const workerAdapters = {
     okx: {
         slug: "okx",
         modulePath: "src/workers/orderbooks/okx.ts",
-        workerFile: resolveWorkerFile("okx"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/okx.ts", options)
+                : new Worker(
+                      new URL("../workers/orderbooks/okx.ts", import.meta.url),
+                      options,
+                  ),
         baseCurrency: "usdt",
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
@@ -153,7 +257,16 @@ export const workerAdapters = {
     bitget: {
         slug: "bitget",
         modulePath: "src/workers/orderbooks/bitget.ts",
-        workerFile: resolveWorkerFile("bitget"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/bitget.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/bitget.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         // Bitget recommends fewer than 50 channels per connection.
         maxSubscriptionsPerConnection: 50,
@@ -162,7 +275,16 @@ export const workerAdapters = {
     bybit: {
         slug: "bybit",
         modulePath: "src/workers/orderbooks/bybit.ts",
-        workerFile: resolveWorkerFile("bybit"),
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/bybit.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/bybit.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
         baseCurrency: "usdt",
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,

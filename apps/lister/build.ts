@@ -1,7 +1,9 @@
 import { aot } from "elysia/plugin/aot/bun";
 
+import { assertBuilt, compileTo } from "../../scripts/compile-target";
+
 /**
- * Production bundle with Elysia **ahead-of-time** compilation.
+ * Production executable with Elysia **ahead-of-time** compilation.
  *
  * `aot()` evaluates `src/index.ts` at build time (the entry exports `app`) and
  * emits precompiled route handlers, so the server does not JIT-compile routes on
@@ -14,18 +16,13 @@ import { aot } from "elysia/plugin/aot/bun";
  */
 const result = await Bun.build({
     entrypoints: ["./src/index.ts"],
-    outdir: "./dist",
     target: "bun",
     plugins: [aot("./src/index.ts", { target: "bun" })],
+    // A standalone executable: the runtime image needs neither bun nor
+    // node_modules (see `scripts/compile-target.ts` for `--target`).
+    compile: compileTo("./dist/arbitrator-lister"),
 });
 
-if (!result.success) {
-    for (const log of result.logs) console.error(log);
-    process.exit(1);
-}
+assertBuilt(result, "lister");
 
-console.log(
-    result.outputs
-        .map((output) => `${output.path} | ${output.type}`)
-        .join("\n"),
-);
+console.log(result.outputs.map((output) => output.path).join("\n"));

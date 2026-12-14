@@ -29,7 +29,6 @@ flowchart LR
 
 | Member | Key | Published by | Bound to |
 | --- | --- | --- | --- |
-| `orderbookNormalizedAll` | `orderbook.normalized.*` | — | — |
 | `metadataChanged` | `metadata.changed` | Lister | Sender |
 
 ## Queues
@@ -44,8 +43,6 @@ flowchart LR
 - The orderbook path is **not** bound to the topic exchange. Workers call
   `sendToQueue` over the default exchange, straight into
   `arbitrator.orderbook.<exchange>`, which the receiver declares at boot.
-- `Queues.orderbook` and `RoutingKeys.orderbookNormalizedAll` belong to the
-  legacy `concurrent.ts` entrypoint and are excluded from the diagram.
 - Consumer attribution is heuristic: it reads `queue:` / `patterns:` from
   each file. Keep those call shapes stable, or update this script.
 

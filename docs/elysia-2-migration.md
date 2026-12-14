@@ -10,14 +10,14 @@ All Elysia v2 packages live in the **`elysia` catalog** in the root
 
 | package                 | catalog entry | why                                                      |
 | ----------------------- | ------------- | -------------------------------------------------------- |
-| `elysia`                | `2.0.0-rc.6`  | core framework                                           |
-| `@elysia/openapi`       | `2.0.0-rc.1`  | OpenAPI + Scalar UI (v2 rename of `@elysiajs/swagger`)   |
+| `elysia`                | `2.0.0-rc.9`  | core framework                                           |
+| `@elysia/openapi`       | `2.0.0-rc.2`  | OpenAPI + Scalar UI (v2 rename of `@elysiajs/swagger`)   |
 | `@elysia/cors`          | `2.0.0-rc.1`  | CORS (replaces the oRPC `CORSPlugin`)                    |
 | `@elysia/static`        | `2.0.0-rc.0`  | ui `/public` assets                                      |
 | `@elysia/server-timing` | `2.0.0-rc.0`  | ui server timing                                         |
 | `@elysia/html`          | `2.0.0-rc.0`  | ui JSX (`@kitajs/html`)                                  |
-| `@elysia/eden`          | `2.0.0-rc.1`  | Eden Treaty (v2 rename of `@elysiajs/eden`)              |
-| `typebox`               | `^1.4.7`      | peer of `elysia`; unresolvable peer breaks **all** types |
+| `@elysia/eden`          | `2.0.0-rc.2`  | Eden Treaty (v2 rename of `@elysiajs/eden`)              |
+| `typebox`               | `^1.4.9`      | peer of `elysia`; unresolvable peer breaks **all** types |
 | `exact-mirror`          | `^1.2.8`      | peer of `elysia`                                         |
 | `openapi-types`         | `^12.1.3`     | peer of `@elysia/openapi`                                |
 
@@ -126,8 +126,8 @@ becomes `./src/app.ts`.
 ## `@arbitrator/sdk` — Eden client
 
 ```ts
-import { treaty } from "@elysia/eden";
 import type { App } from "@arbitrator/lister/app";
+import { treaty } from "@elysia/eden";
 
 export const lister = treaty<App>(env.LISTER_URL);
 ```
@@ -314,7 +314,8 @@ server does no per-route JIT compilation:
 - everything with import-time side effects is guarded with `inAotBuild()`:
   `listen()`, `startLastPriceScheduler()`, the orchestrator bootstrap, the UI
   asset bundling;
-- Dockerfiles build with `bun run build` and run `dist/index.js` unchanged.
+- Dockerfiles build with `bun run build`; the output is now a compiled
+  executable (see "`bun build --compile` — adopted for packaging" below).
 
 #### The rc.0 patch is gone
 
@@ -329,7 +330,7 @@ three bugs in the **default** `strip: 'auto'` path:
 2. `dist/cookie/error.mjs` — `InvalidCookie` eagerly extended `ElysiaError`, and
    once stubs reshuffled the module graph Bun emitted `cookie/error.mjs` before
    `error.mjs`, so the bundle died at startup with `The superclass is not a
-constructor`.
+   constructor`.
 3. `dist/plugin/aot/core.mjs` (`planFromReport`) — the stub plan computed
    `cookie = jit && !aliases.has("cc") && !wsCookie`, which stripped the cookie jar
    even for WS apps that need it at request time.
@@ -388,7 +389,8 @@ ui 235 ms → 100 ms and 100 MB → 56 MB. DB-bound routes are unchanged
 
 - no network happens at build time: env has dev defaults and the Postgres/AMQP
   clients are created lazily;
-- Dockerfiles build with `bun run build` and run `dist/index.js` unchanged.
+- Dockerfiles build with `bun run build`; the output is now a compiled
+  executable (see "`bun build --compile` — adopted for packaging" below).
 
 #### AOT options we don't set (rc.6)
 
@@ -430,6 +432,43 @@ RSS. Stay on `bun dist/index.js` and keep `oven/bun:slim` in the runtime stage.
 Worth revisiting only for CPU-bound typed code, where `--aot-order` (PGO for cold
 start) also applies. `apps/receiver` already builds with `compile: true`, which is
 Bun's older bytecode-embedding mode, not `aot`.
+
+#### `bun build --compile` — adopted; native AOT on Bun canary
+
+Every app's `build.ts` compiles a standalone executable
+(`scripts/compile-target.ts`), named `dist/arbitrator-<app>`. Plain `compile`
+embeds the bundle for the JIT: a packaging change (no bun or node_modules at
+runtime), not a speed-up. On Bun 1.5.0-canary.1, `--aot` (`compile.aot`)
+compiles to machine code instead; it cannot cross-compile, so the Dockerfiles
+build on `oven/bun:canary-alpine` (native musl) and run on plain `alpine` with
+`libstdc++`/`libgcc`. Healthchecks use BusyBox `wget` instead of `bun -e`.
+
+| app      | 1.4.5 plain | canary plain | canary `--aot` (glibc / musl) |
+| -------- | ----------- | ------------ | ----------------------------- |
+| lister   | 103 MB      | 157 MB       | 87 / 83 MB                    |
+| sender   | 121 MB      | 175 MB       | 90 / — MB (after the fixes)   |
+| ui       | 101 MB      | 155 MB       | 85 / 82 MB                    |
+| receiver | 100 MB      | 154 MB       | 82 / 78 MB                    |
+
+AOT type-checks and statically analyses the program. The sender needed two
+fixes. Its worker URLs were built from a variable (`new Worker(adapter.workerFile)`,
+TS100082 "can't tell which file this Worker starts from"): each adapter now has
+a `createWorker` with literal paths (`orchestrator/registry.ts`; a string path
+when compiled, a `new URL(…, import.meta.url)` from source, since no single form
+loads in source, plain compile and AOT). And the vendored
+`mexc-websocket-proto/gen` `Exact` type failed AOT's checker (TS2344/TS2536,
+then TS2345 in the nested `fromPartial` calls): it is simplified to the plain
+partial type, which only drops an excess-key check on `create`/`fromPartial`
+that nothing here calls. All 14 workers run on the AOT sender.
+
+Dependency bump alongside (elysia rc.6 → rc.9, eden/openapi rc.2, typebox
+1.4.9, zod 4.6.7, amqplib 2.4.4, exchange SDKs, oxfmt 0.82): no code changes
+needed; Elysia publishes no rc.7–rc.9 notes, so it was verified by typecheck,
+tests, AOT builds and a live run. oxlint stops at 1.96.0: 1.97.0 crashes the
+vendored anti-slop `padding-line-between-statements` rule (see its
+`UPSTREAM.md`). A compiled receiver
+detects itself by `import.meta.path` starting with `/$bunfs/` (`--aot` keeps
+`.ts` module names, so the suffix is not a signal).
 
 ### Resources are plugins
 

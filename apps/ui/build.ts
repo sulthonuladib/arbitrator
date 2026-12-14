@@ -1,5 +1,6 @@
 import { aot } from "elysia/plugin/aot/bun";
 
+import { assertBuilt, compileTo } from "../../scripts/compile-target";
 import { bundleClientSideResources } from "./src/bundler";
 
 /**
@@ -15,23 +16,19 @@ const AOT = true;
 // the runtime image can serve them without a Tailwind toolchain.
 await bundleClientSideResources();
 
-// Bundle the Elysia server itself, with ahead-of-time compiled routes: `aot()`
-// evaluates `src/main.ts` (exporting `app`) and emits the precompiled handlers,
-// so the server skips per-route JIT compilation on the first request.
+// Compile the Elysia server into a standalone executable, with ahead-of-time
+// compiled routes: `aot()` evaluates `src/main.ts` (exporting `app`) and emits
+// the precompiled handlers, so the server skips per-route JIT compilation on
+// the first request. `./public` stays on disk next to it (served by
+// `staticPlugin`); the runtime image needs neither bun nor node_modules (see
+// `scripts/compile-target.ts`).
 const result = await Bun.build({
     entrypoints: ["./src/main.ts"],
-    outdir: "./dist",
     target: "bun",
     plugins: AOT ? [aot("./src/main.ts", { target: "bun" })] : [],
+    compile: compileTo("./dist/arbitrator-ui"),
 });
 
-if (!result.success) {
-    for (const log of result.logs) console.error(log);
-    process.exit(1);
-}
+assertBuilt(result, "ui");
 
-console.log(
-    result.outputs
-        .map((output) => `${output.path} | ${output.type}`)
-        .join("\n"),
-);
+console.log(result.outputs.map((output) => output.path).join("\n"));

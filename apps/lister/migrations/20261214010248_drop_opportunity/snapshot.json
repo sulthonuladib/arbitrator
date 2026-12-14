@@ -1,0 +1,99 @@
+{
+    "type": "diff",
+    "version": "10",
+    "dialect": "postgres",
+    "id": "71c0ada5-24a6-4dba-abbb-6c0605b5d1f4",
+    "prevIds": ["275cf9ef-d7b9-408c-8aaf-f268b988f1ae"],
+    "footprints": [
+        {
+            "statementType": "drop_table",
+            "statementTarget": ["table", "public", "opportunity"],
+            "writes": [
+                "s|tbl|public.opportunity",
+                "n|tbl|public.opportunity",
+                "e|tbl|public.opportunity",
+                "n|rel|public.opportunity",
+                "n|type|public.opportunity"
+            ],
+            "reads": ["n|sch|public"]
+        }
+    ],
+    "deltas": [
+        {
+            "op": "drop",
+            "key": "tables\u0000[\"public\",\"opportunity\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"id\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"cmcId\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"buyExchangeId\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"sellExchangeId\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"buyPrice\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"sellPrice\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"buyVolume\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"sellVolume\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"profitPercentage\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"profitVolume\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"buyExchangeSymbol\"]"
+        },
+        {
+            "op": "drop",
+            "key": "columns\u0000[\"public\",\"opportunity\",\"sellExchangeSymbol\"]"
+        },
+        {
+            "op": "drop",
+            "key": "indexes\u0000[\"public\",\"opportunity_buyExchangeId_cmcId_idx\"]"
+        },
+        {
+            "op": "drop",
+            "key": "indexes\u0000[\"public\",\"opportunity_sellExchangeId_cmcId_idx\"]"
+        },
+        {
+            "op": "drop",
+            "key": "fks\u0000[\"public\",\"opportunity\",\"opportunity_buyExchangeId_exchange_id_fkey\"]"
+        },
+        {
+            "op": "drop",
+            "key": "fks\u0000[\"public\",\"opportunity\",\"opportunity_sellExchangeId_exchange_id_fkey\"]"
+        },
+        {
+            "op": "drop",
+            "key": "fks\u0000[\"public\",\"opportunity\",\"opportunity_cmcId_cryptocurrency_cmcId_fkey\"]"
+        },
+        {
+            "op": "drop",
+            "key": "pks\u0000[\"public\",\"opportunity\",\"opportunity_pkey\"]"
+        }
+    ]
+}

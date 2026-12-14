@@ -82,19 +82,19 @@ sequenceDiagram
     participant X as "Exchange WS"
     participant W as "Worker thread"
     participant R as "RabbitMQ"
-    participant RC as "Receiver (one per CPU)"
+    participant RC as "Receiver (worker owning the exchange)"
     participant RD as "Redis"
-    participant PG as "PostgreSQL"
 
     X-->>W: orderbook diff
     W->>W: normalize to { exchange, cmcId, asks, bids }
     W->>R: sendToQueue arbitrator.orderbook.<exchange>
     Note over W,R: default exchange, no binding —<br/>the receiver declares the queue at boot
-    R->>RC: deliver to exactly one competing consumer
-    RC->>RC: cross-exchange opportunity
+    R->>RC: deliver (one worker per exchange queue, sharded by slug)
+    RC->>R: ack the book it supersedes (newest per venue+coin wins)
     RC->>RD: read usdt/idr (cached 5 min, last good value on error)
-    RC->>PG: persist opportunity
-    RC->>R: ack (prefetch 64)
+    RC->>RD: HSET + HEXPIRE quote <exchangeId>:<cmcId> (batched, no locks)
+    RC->>R: ack the batch once written
+    Note over RD: lister joins the quotes onto the legs<br/>(also in Redis) for the signal board
 ```
 
 ## 4. Worker dies

@@ -1,30 +1,37 @@
-import { and, asc, desc, eq, gt, inArray, ne, or } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import {
+    decodeQuote,
+    type JsonValue,
+    type OpportunityLeg,
+    OpportunityLegsKey,
+    opportunityLegsSchema,
+    type OpportunityQuote,
+    OpportunityQuotesKey,
+    quoteField,
+} from "@arbitrator/contracts";
+import { redis } from "bun";
+import { inArray } from "drizzle-orm";
+import { Value } from "typebox/value";
 
 import { database } from "../../database/connection";
+import { logger } from "../../logger";
 import { chainLink } from "../chain-link/chain-link.sql";
 import { cryptocurrency } from "../cryptocurrency/cryptocurrency.sql";
 import { exchange } from "../exchange/exchange.sql";
 import { market } from "../market/market.sql";
-import {
-    OPPORTUNITY_ROUTES,
-    type OpportunityRouteKey,
-} from "./opportunity.constants";
-import type { OpportunitySignal } from "./opportunity.schema";
-import { opportunity } from "./opportunity.sql";
+import type { OpportunityRouteKey } from "./opportunity.constants";
+import type {
+    OpportunitySignal,
+    OpportunitySignalCoin,
+    OpportunitySignalExchange,
+} from "./opportunity.schema";
 
 /**
- * A directed arbitrage leg: acquire the coin on `buyExchangeId`, move it, and
- * dispose of it on `sellExchangeId`. One direction does not imply the other.
+ * Opportunities have no Postgres table. The legs (which coin can move from
+ * which exchange to which) are a JSON value in Redis, replaced by `sync`; the
+ * live prices are the receiver's quote hash. `list` joins the two in memory.
+ * Postgres is only read for the catalog the legs are derived from (markets,
+ * chain links) and the exchange/coin labels of the board.
  */
-export type OpportunityRoute = {
-    cmcId: number;
-    buyExchangeId: number;
-    sellExchangeId: number;
-    /** Per-exchange tickers, carried so the signal UI can label each side. */
-    buyExchangeSymbol: string;
-    sellExchangeSymbol: string;
-};
 
 export type OpportunitySortKey = "profitPercentage" | "profitVolume";
 
@@ -34,26 +41,8 @@ type ChainLinkSide = {
     depositEnabled: boolean;
 };
 
-function routeKey(route: OpportunityRoute): string {
-    return `${route.cmcId}:${route.buyExchangeId}:${route.sellExchangeId}`;
-}
-
-/**
- * Rows per statement in `sync`. Every row binds nine parameters and PostgreSQL
- * rejects a query above 65,535 of them, a limit a full reseed already reaches
- * (six exchanges ≈ 9.4k legs ≈ 85k parameters): the batch size is what keeps the
- * statement legal, not the route count staying small.
- */
-const SYNC_CHUNK = 500;
-
-function chunks<T>(rows: readonly T[], size: number): T[][] {
-    const batched: T[][] = [];
-
-    for (let start = 0; start < rows.length; start += size) {
-        batched.push(rows.slice(start, start + size));
-    }
-
-    return batched;
+function legKey(leg: OpportunityLeg): string {
+    return `${leg.cmcId}:${leg.buyExchangeId}:${leg.sellExchangeId}`;
 }
 
 export namespace Opportunity {
@@ -64,7 +53,7 @@ export namespace Opportunity {
      */
     export async function computeRoutes(
         exchangeIds: number[],
-    ): Promise<OpportunityRoute[]> {
+    ): Promise<OpportunityLeg[]> {
         if (exchangeIds.length < 2) return [];
 
         const markets = await database
@@ -121,7 +110,7 @@ export namespace Opportunity {
             byCryptocurrency.set(row.cryptocurrencyId, bucket);
         }
 
-        const routes = new Map<string, OpportunityRoute>();
+        const routes = new Map<string, OpportunityLeg>();
 
         for (const group of byCryptocurrency.values()) {
             for (let i = 0; i < group.length; i += 1) {
@@ -151,7 +140,7 @@ export namespace Opportunity {
 
                         // a → b: withdraw on a, deposit on b.
                         if (aLink.withdrawEnabled && bLink.depositEnabled) {
-                            const route: OpportunityRoute = {
+                            const route: OpportunityLeg = {
                                 cmcId,
                                 buyExchangeId: a.exchangeId,
                                 sellExchangeId: b.exchangeId,
@@ -159,12 +148,12 @@ export namespace Opportunity {
                                 sellExchangeSymbol: b.exchangeSymbol,
                             };
 
-                            routes.set(routeKey(route), route);
+                            routes.set(legKey(route), route);
                         }
 
                         // b → a: withdraw on b, deposit on a.
                         if (bLink.withdrawEnabled && aLink.depositEnabled) {
-                            const route: OpportunityRoute = {
+                            const route: OpportunityLeg = {
                                 cmcId,
                                 buyExchangeId: b.exchangeId,
                                 sellExchangeId: a.exchangeId,
@@ -172,7 +161,7 @@ export namespace Opportunity {
                                 sellExchangeSymbol: a.exchangeSymbol,
                             };
 
-                            routes.set(routeKey(route), route);
+                            routes.set(legKey(route), route);
                         }
                     }
                 }
@@ -183,110 +172,56 @@ export namespace Opportunity {
     }
 
     /**
-     * Level-triggered reconciliation of the opportunity table against the set of
-     * started exchanges: create legs that now exist, delete legs that no longer
-     * do, and refresh the exchange tickers when they were renamed. Idempotent —
-     * the sender calls it on start/stop and metadata changes.
-     *
-     * Rows are seeded with zero prices/volumes; the receiver owns updating them.
-     *
-     * Writes are batched and transactional: one `values()` call for every missing
-     * leg overflows the PostgreSQL parameter limit as soon as a reseed counts a
-     * few thousand rows, and because the delete ran first a failing insert used
-     * to leave the table empty for every retry after it.
+     * Level-triggered reconciliation of the stored legs against the started
+     * exchanges: derive every directed transferable leg and replace the set in
+     * Redis. Idempotent: the sender calls it on start/stop and metadata
+     * changes. The counts compare against the previous set (created, ticker
+     * renamed, deleted); prices are not part of a leg, so nothing is seeded.
      */
     export async function sync(
         exchangeIds: number[],
     ): Promise<{ created: number; updated: number; deleted: number }> {
         const desired = await computeRoutes(exchangeIds);
-        const desiredKeys = new Set(desired.map(routeKey));
 
-        return await database.transaction(async (tx) => {
-            const existing = await tx
-                .select({
-                    id: opportunity.id,
-                    cmcId: opportunity.cmcId,
-                    buyExchangeId: opportunity.buyExchangeId,
-                    sellExchangeId: opportunity.sellExchangeId,
-                    buyExchangeSymbol: opportunity.buyExchangeSymbol,
-                    sellExchangeSymbol: opportunity.sellExchangeSymbol,
-                })
-                .from(opportunity);
+        const previous = new Map(
+            (await readStoredLegs()).map((leg) => [legKey(leg), leg]),
+        );
 
-            const existingByKey = new Map<string, (typeof existing)[number]>();
-            const staleIds: number[] = [];
+        let created = 0;
+        let updated = 0;
 
-            for (const row of existing) {
-                const key = routeKey(row);
-                existingByKey.set(key, row);
+        for (const leg of desired) {
+            const before = previous.get(legKey(leg));
 
-                if (!desiredKeys.has(key)) staleIds.push(row.id);
-            }
+            if (!before) created += 1;
+            else if (
+                before.buyExchangeSymbol !== leg.buyExchangeSymbol ||
+                before.sellExchangeSymbol !== leg.sellExchangeSymbol
+            )
+                updated += 1;
+        }
 
-            const missing: OpportunityRoute[] = [];
-            const renamed: Array<{ id: number; route: OpportunityRoute }> = [];
+        const desiredKeys = new Set(desired.map(legKey));
 
-            for (const route of desired) {
-                const row = existingByKey.get(routeKey(route));
+        const deleted = [...previous.keys()].filter(
+            (key) => !desiredKeys.has(key),
+        ).length;
 
-                if (!row) {
-                    missing.push(route);
-                    continue;
-                }
+        await redis.set(OpportunityLegsKey, JSON.stringify(desired));
+        legCache = undefined;
 
-                if (
-                    row.buyExchangeSymbol !== route.buyExchangeSymbol ||
-                    row.sellExchangeSymbol !== route.sellExchangeSymbol
-                ) {
-                    renamed.push({ id: row.id, route });
-                }
-            }
-
-            for (const batch of chunks(staleIds, SYNC_CHUNK)) {
-                await tx
-                    .delete(opportunity)
-                    .where(inArray(opportunity.id, batch));
-            }
-
-            for (const batch of chunks(missing, SYNC_CHUNK)) {
-                await tx.insert(opportunity).values(
-                    batch.map((route) => ({
-                        cmcId: route.cmcId,
-                        buyExchangeId: route.buyExchangeId,
-                        sellExchangeId: route.sellExchangeId,
-                        buyExchangeSymbol: route.buyExchangeSymbol,
-                        sellExchangeSymbol: route.sellExchangeSymbol,
-                        buyPrice: 0,
-                        sellPrice: 0,
-                        buyVolume: 0,
-                        sellVolume: 0,
-                    })),
-                );
-            }
-
-            for (const { id, route } of renamed) {
-                await tx
-                    .update(opportunity)
-                    .set({
-                        buyExchangeSymbol: route.buyExchangeSymbol,
-                        sellExchangeSymbol: route.sellExchangeSymbol,
-                    })
-                    .where(eq(opportunity.id, id));
-            }
-
-            return {
-                created: missing.length,
-                updated: renamed.length,
-                deleted: staleIds.length,
-            };
-        });
+        return { created, updated, deleted };
     }
 
     /**
      * Profitable signals for the signal board. `route` narrows the read to one
      * or more transfer routes **before** the limit, so a filtered board still
-     * gets the top `limit` rows of that selection (60 by default) — never 60
+     * gets the top `limit` rows of that selection (60 by default), never 60
      * per route. Absent or empty `route` means every route.
+     *
+     * Every leg takes the ask of its buy venue and the bid of its sell venue
+     * from the quote hash; a leg missing either quote, or with a zero price or
+     * volume, or not profitable, is not a signal.
      */
     export async function list(input: {
         orderBy: OpportunitySortKey;
@@ -294,155 +229,229 @@ export namespace Opportunity {
         route?: OpportunityRouteKey | OpportunityRouteKey[];
         limit?: number;
     }): Promise<OpportunitySignal[]> {
-        const buyExchange = alias(exchange, "buy_exchange");
-        const sellExchange = alias(exchange, "sell_exchange");
+        const [legs, quotes] = await Promise.all([readLegs(), readQuotes()]);
 
-        const column =
-            input.orderBy === "profitVolume"
-                ? opportunity.profitVolume
-                : opportunity.profitPercentage;
-
-        const routes =
+        const routes = new Set(
             input.route === undefined
                 ? []
                 : Array.isArray(input.route)
                   ? input.route
-                  : [input.route];
+                  : [input.route],
+        );
 
-        // One OR of base-currency pairs. The filter runs before `limit`, so a
-        // route selection always gets the top rows of that selection.
-        const routeFilter =
-            routes.length > 0
-                ? or(
-                      ...routes.map((route) => {
-                          const pair = OPPORTUNITY_ROUTES[route];
+        const signals: OpportunitySignal[] = [];
 
-                          return and(
-                              eq(buyExchange.baseCurrency, pair.buy),
-                              eq(sellExchange.baseCurrency, pair.sell),
-                          );
-                      }),
-                  )
-                : undefined;
+        for (const leg of legs) {
+            if (routes.size > 0 && !routes.has(leg.route)) continue;
 
-        const rows = await database
-            .select({
-                id: opportunity.id,
-                cmcId: opportunity.cmcId,
-                buyExchangeId: opportunity.buyExchangeId,
-                sellExchangeId: opportunity.sellExchangeId,
-                buyExchangeSymbol: opportunity.buyExchangeSymbol,
-                sellExchangeSymbol: opportunity.sellExchangeSymbol,
-                buyPrice: opportunity.buyPrice,
-                sellPrice: opportunity.sellPrice,
-                buyVolume: opportunity.buyVolume,
-                sellVolume: opportunity.sellVolume,
-                profitPercentage: opportunity.profitPercentage,
-                profitVolume: opportunity.profitVolume,
-                buyExchange: {
-                    id: buyExchange.id,
-                    name: buyExchange.name,
-                    slug: buyExchange.slug,
-                    logo: buyExchange.logo,
-                    baseCurrency: buyExchange.baseCurrency,
-                },
-                sellExchange: {
-                    id: sellExchange.id,
-                    name: sellExchange.name,
-                    slug: sellExchange.slug,
-                    logo: sellExchange.logo,
-                    baseCurrency: sellExchange.baseCurrency,
-                },
-                coin: {
+            const buy = quotes.get(quoteField(leg.buyExchangeId, leg.cmcId));
+            const sell = quotes.get(quoteField(leg.sellExchangeId, leg.cmcId));
+
+            if (!buy || !sell) continue;
+
+            // Buying on the buy venue pays its ask; selling on the sell venue
+            // receives its bid (see `OpportunityQuote`).
+            const buyPrice = buy.buyPrice;
+            const buyVolume = buy.buyVolume;
+            const sellPrice = sell.sellPrice;
+            const sellVolume = sell.sellVolume;
+
+            if (
+                buyPrice === 0 ||
+                sellPrice === 0 ||
+                buyVolume === 0 ||
+                sellVolume === 0
+            )
+                continue;
+
+            const profitPercentage = (sellPrice - buyPrice) / buyPrice;
+
+            if (!(profitPercentage > 0)) continue;
+
+            signals.push({
+                ...leg,
+                buyPrice,
+                sellPrice,
+                buyVolume,
+                sellVolume,
+                profitPercentage,
+                profitVolume:
+                    Math.min(buyVolume, sellVolume) * profitPercentage,
+            });
+        }
+
+        const key = input.orderBy;
+        const direction = input.order === "asc" ? 1 : -1;
+
+        signals.sort((a, b) => (a[key] - b[key]) * direction);
+
+        return signals.slice(0, input.limit ?? 60);
+    }
+
+    /** A signal without its prices: a leg with its board labels. */
+    type SignalLeg = Omit<
+        OpportunitySignal,
+        | "buyPrice"
+        | "sellPrice"
+        | "buyVolume"
+        | "sellVolume"
+        | "profitPercentage"
+        | "profitVolume"
+    >;
+
+    /**
+     * Labelled legs are rebuilt at least this often even without a `sync` in
+     * this process (an exchange or coin renamed in the catalog).
+     */
+    const LEG_CACHE_MS = 30_000;
+
+    /** Reads within this window share one `HGETALL`. */
+    const QUOTE_CACHE_MS = 100;
+
+    let legCache: { legs: SignalLeg[]; loadedAt: number } | undefined;
+
+    let legLoad: Promise<SignalLeg[]> | undefined;
+
+    let quoteCache:
+        | { quotes: Map<string, OpportunityQuote>; loadedAt: number }
+        | undefined;
+
+    let quoteLoad: Promise<Map<string, OpportunityQuote>> | undefined;
+
+    /** The legs `sync` stored; none when absent or malformed (logged). */
+    async function readStoredLegs(): Promise<OpportunityLeg[]> {
+        const raw = await redis.get(OpportunityLegsKey);
+
+        if (raw === null) return [];
+
+        let value: JsonValue;
+
+        try {
+            value = JSON.parse(raw);
+        } catch {
+            logger.warn(`ignoring unparsable ${OpportunityLegsKey}`);
+
+            return [];
+        }
+
+        if (!Value.Check(opportunityLegsSchema, value)) {
+            logger.warn(`ignoring malformed ${OpportunityLegsKey}`);
+
+            return [];
+        }
+
+        return value;
+    }
+
+    async function readLegs(): Promise<SignalLeg[]> {
+        if (legCache && performance.now() - legCache.loadedAt < LEG_CACHE_MS)
+            return legCache.legs;
+
+        legLoad ??= loadLegs().finally(() => {
+            legLoad = undefined;
+        });
+
+        return await legLoad;
+    }
+
+    /** The stored legs, labelled with their exchanges and coin. */
+    async function loadLegs(): Promise<SignalLeg[]> {
+        const stored = await readStoredLegs();
+
+        if (stored.length === 0) {
+            legCache = { legs: [], loadedAt: performance.now() };
+
+            return [];
+        }
+
+        const exchangeIds = [
+            ...new Set(
+                stored.flatMap((leg) => [
+                    leg.buyExchangeId,
+                    leg.sellExchangeId,
+                ]),
+            ),
+        ];
+
+        const cmcIds = [...new Set(stored.map((leg) => leg.cmcId))];
+
+        const [exchanges, coins] = await Promise.all([
+            database
+                .select({
+                    id: exchange.id,
+                    name: exchange.name,
+                    slug: exchange.slug,
+                    logo: exchange.logo,
+                    baseCurrency: exchange.baseCurrency,
+                })
+                .from(exchange)
+                .where(inArray(exchange.id, exchangeIds)),
+            database
+                .select({
                     cmcId: cryptocurrency.cmcId,
                     name: cryptocurrency.name,
                     symbol: cryptocurrency.symbol,
                     logo: cryptocurrency.logo,
-                },
-            })
-            .from(opportunity)
-            .innerJoin(
-                buyExchange,
-                eq(opportunity.buyExchangeId, buyExchange.id),
-            )
-            .innerJoin(
-                sellExchange,
-                eq(opportunity.sellExchangeId, sellExchange.id),
-            )
-            .innerJoin(
-                cryptocurrency,
-                eq(opportunity.cmcId, cryptocurrency.cmcId),
-            )
-            .where(
-                and(
-                    gt(opportunity.profitPercentage, 0),
-                    ne(opportunity.buyPrice, 0),
-                    ne(opportunity.sellPrice, 0),
-                    ne(opportunity.buyVolume, 0),
-                    ne(opportunity.sellVolume, 0),
-                    routeFilter,
-                ),
-            )
-            .orderBy(input.order === "asc" ? asc(column) : desc(column))
-            .limit(input.limit ?? 60);
+                })
+                .from(cryptocurrency)
+                .where(inArray(cryptocurrency.cmcId, cmcIds)),
+        ]);
 
-        // The generated columns are typed nullable by drizzle, but their SQL is
-        // `COALESCE(..., 0)`, so they are always present.
-        return rows.map((row) => {
+        const exchangeById = new Map<number, OpportunitySignalExchange>(
+            exchanges.map((row) => [row.id, row]),
+        );
+
+        const coinByCmcId = new Map<number, OpportunitySignalCoin>(
+            coins.map((row) => [row.cmcId, row]),
+        );
+
+        const legs: SignalLeg[] = [];
+
+        for (const leg of stored) {
+            const buyExchange = exchangeById.get(leg.buyExchangeId);
+            const sellExchange = exchangeById.get(leg.sellExchangeId);
+            const coin = coinByCmcId.get(leg.cmcId);
+
+            // A leg whose exchange or coin left the catalog until the next sync.
+            if (!buyExchange || !sellExchange || !coin) continue;
+
             // Both sides are `usdt | idr`, so this is one of the four routes.
-            const route: OpportunityRouteKey = `${row.buyExchange.baseCurrency}-${row.sellExchange.baseCurrency}`;
+            const route: OpportunityRouteKey = `${buyExchange.baseCurrency}-${sellExchange.baseCurrency}`;
 
-            return {
-                ...row,
-                route,
-                profitPercentage: row.profitPercentage ?? 0,
-                profitVolume: row.profitVolume ?? 0,
-            };
+            legs.push({ ...leg, route, buyExchange, sellExchange, coin });
+        }
+
+        legCache = { legs, loadedAt: performance.now() };
+
+        return legs;
+    }
+
+    async function readQuotes(): Promise<Map<string, OpportunityQuote>> {
+        if (
+            quoteCache &&
+            performance.now() - quoteCache.loadedAt < QUOTE_CACHE_MS
+        )
+            return quoteCache.quotes;
+
+        quoteLoad ??= loadQuotes().finally(() => {
+            quoteLoad = undefined;
         });
+
+        return await quoteLoad;
     }
 
-    /**
-     * Set the acquisition side of every leg this exchange is the buy venue for.
-     *
-     * `searchOrderbook` labels the book's sides, not the taker's: bids drive its
-     * `buyPrice`, asks its `sellPrice`. A leg's buy price is the ask paid on the
-     * buy exchange, so the receiver passes `sellPrice`/`sellVolume` here.
-     */
-    export async function updateBuySide(input: {
-        exchangeId: number;
-        cmcId: number;
-        price: number;
-        volume: number;
-    }): Promise<void> {
-        await database
-            .update(opportunity)
-            .set({ buyPrice: input.price, buyVolume: input.volume })
-            .where(
-                and(
-                    eq(opportunity.cmcId, input.cmcId),
-                    eq(opportunity.buyExchangeId, input.exchangeId),
-                ),
-            );
-    }
+    async function loadQuotes(): Promise<Map<string, OpportunityQuote>> {
+        const entries = await redis.hgetall(OpportunityQuotesKey);
+        const quotes = new Map<string, OpportunityQuote>();
 
-    /**
-     * Set the disposal side of every leg this exchange is the sell venue for.
-     * The bid received is `searchOrderbook().buyPrice`/`buyVolume`.
-     */
-    export async function updateSellSide(input: {
-        exchangeId: number;
-        cmcId: number;
-        price: number;
-        volume: number;
-    }): Promise<void> {
-        await database
-            .update(opportunity)
-            .set({ sellPrice: input.price, sellVolume: input.volume })
-            .where(
-                and(
-                    eq(opportunity.cmcId, input.cmcId),
-                    eq(opportunity.sellExchangeId, input.exchangeId),
-                ),
-            );
+        for (const [field, value] of Object.entries(entries)) {
+            const quote = decodeQuote(field, value);
+
+            if (quote) quotes.set(field, quote);
+        }
+
+        quoteCache = { quotes, loadedAt: performance.now() };
+
+        return quotes;
     }
 }

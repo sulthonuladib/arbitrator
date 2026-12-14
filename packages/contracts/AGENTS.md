@@ -22,6 +22,11 @@ the consuming service.
   `postMessage` control protocol), `SymbolSubscription`, `WorkerState`.
 - `domain.ts` — domain value objects.
 - `last-price.ts` — `lastPriceKey(symbol)` for the Redis last-price cache.
+- `quote.ts` — opportunities in Redis (there is no Postgres table):
+  `OpportunityLegsKey` + `opportunityLegsSchema` (the transfer legs, written by
+  lister's `opportunity.sync`) and `OpportunityQuotesKey` / `quoteField` /
+  `encodeQuote` / `decodeQuote` (live per-venue quotes, written by the
+  receiver). Lister joins them to serve the signal board.
 - `sender.ts` — sender API response schemas used by the Elysia app.
 
 ## Schemas are TypeBox, not zod

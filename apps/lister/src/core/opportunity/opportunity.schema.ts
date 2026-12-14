@@ -1,52 +1,12 @@
-import { createInsertSchema, createSelectSchema } from "drizzle-typebox";
 import { t } from "elysia";
 import type { Static } from "typebox";
 
-import { fromDrizzle, typedSchema } from "../../common/typebox";
 import { OPPORTUNITY_ROUTE_KEYS } from "./opportunity.constants";
-import { opportunity } from "./opportunity.sql";
-
-/**
- * Static shapes of the drizzle-generated schemas. Drizzle stays the source of
- * truth: these are attached to the TypeBox values so `Static<typeof schema>`
- * agrees with the columns the repository reads and writes.
- */
-type OpportunityRow = typeof opportunity.$inferSelect;
-
-type OpportunityInsertRow = typeof opportunity.$inferInsert;
-
-type OpportunityUpdateRow = Omit<
-    OpportunityInsertRow,
-    "cmcId" | "buyExchangeId" | "sellExchangeId"
->;
-
-const opportunityInsertColumns = fromDrizzle(createInsertSchema(opportunity));
-
-export const opportunitySchema = fromDrizzle<OpportunityRow>(
-    createSelectSchema(opportunity),
-);
-
-export type Opportunity = Static<typeof opportunitySchema>;
-
-export const opportunityInsertSchema = typedSchema<OpportunityInsertRow>(
-    opportunityInsertColumns,
-);
-
-export type OpportunityInsert = Static<typeof opportunityInsertSchema>;
-
-export const opportunityUpdateSchema = typedSchema<OpportunityUpdateRow>(
-    t.Omit(opportunityInsertColumns, [
-        "cmcId",
-        "buyExchangeId",
-        "sellExchangeId",
-    ]),
-);
-
-export type OpportunityUpdate = Static<typeof opportunityUpdateSchema>;
 
 /**
  * Input for `opportunity.sync`: the currently started exchanges. The handler
- * derives every directed transferable leg from them and reconciles the table.
+ * derives every directed transferable leg from them and replaces the stored
+ * legs (Redis, `OpportunityLegsKey`).
  */
 export const opportunitySyncInputSchema = t.Object({
     exchangeIds: t.Array(t.Integer()),
@@ -90,7 +50,6 @@ export const opportunitySignalCoinSchema = t.Object({
 export type OpportunitySignalCoin = Static<typeof opportunitySignalCoinSchema>;
 
 export const opportunitySignalSchema = t.Object({
-    id: t.Integer(),
     cmcId: t.Integer(),
     /** Derived from the two exchanges' base currencies; never stored. */
     route: opportunityRouteSchema,
