@@ -1,0 +1,837 @@
+[
+    {
+        "id": 354,
+        "code": "MORPH",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Morph",
+        "nativeFlag": false,
+        "evidence": "Bitget lists BGB, BGBTC, USDC, USDe, USDGO and wrapped-stock tokens on raw label 'Morph'. Morph's own blog says BGB becomes the native token of the Morph chain (L2), and Bitget Onchain supports the MORPH chain. Contract addresses are Morph-specific (e.g. BGB on Morph 0x389c08bc23a7317000a1fd76c7c5b0cb0b4640b5 vs ERC20 0x54d2252757e1672eead234d27b1270728ff90581). No existing lister chain represents Morph (this pending chain is the only one), so keep it as its own chain named 'Morph'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=354",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://blog.morph.network/a-new-era-for-morph-with-bgb-as-the-native-token/",
+            "https://www.bitget.com/zh-CN/news/detail/12560605048531"
+        ]
+    },
+    {
+        "id": 308,
+        "code": "MOVEMENT",
+        "decision": "pending",
+        "targetCode": null,
+        "targetName": null,
+        "nativeFlag": false,
+        "evidence": "KuCoin's MOVE coin has raw network 'Movement' (native contract 0x1::aptos_coin::AptosCoin, USDC 0xba11833544a2f99eec743f41a228ca6ffa7f13c3b6b04681d5a79a8b75ff225e). Binance/Bybit/Bitget/LBank list the same MOVE token on chain code MOVE (id 96, known), and KuCoin's own price page calls it Movement (MOVE) whose mainnet launched December 2024. That strongly suggests 'Movement' is already represented by MOVE and should merge. However AGENTS.md ('Chain naming') and chains.test.ts ('MOVEMENT', // not MOVE) explicitly classify MOVEMENT as distinct, and the research brief lists MOVEMENT as not-to-merge. No merge should be applied without operator reconciliation of that rule.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=96",
+            "http://localhost:3001/analytics/chain-review?limit=100&page=1",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/price/MOVE",
+            "https://docs.movementnetwork.xyz/llms-full.txt",
+            "apps/chain-metadata-collector/AGENTS.md",
+            "apps/chain-metadata-collector/src/chains.test.ts"
+        ]
+    },
+    {
+        "id": 347,
+        "code": "ZKV2",
+        "decision": "merge",
+        "targetCode": "ZKSYNC",
+        "targetName": "zkSync Era",
+        "nativeFlag": false,
+        "evidence": "Bybit raw network 'ZKV2' carries ETH at 0x000000000000000000000000000000000000800a and ZK at 0x5A7d6b2F92C77FAD6CCaBd7EE0624E64907Eaf3E. Exact contract matches on existing ZKSYNC chain (id 45): binance ETH 0x...800a and binance/gate/bitget/kucoin ZK 0x5a7d6b2f92c77fad6ccabd7ee0624e64907eaf3e; zkToken docs place ZK at that address on ZKsync Era. Merge ZKV2 -> ZKSYNC.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=45",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.zknation.io/zk-token/zk-token.md",
+            "https://era.zksync.network/token/0x5A7d6b2F92C77FAD6CCaBd7EE0624E64907Eaf3E"
+        ]
+    },
+    {
+        "id": 323,
+        "code": "ADI_NETWORK",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "ADI Network",
+        "nativeFlag": false,
+        "evidence": "KuCoin's ADI coin has raw network 'ADI Network' plus ERC20 (0x8b1484d57abbe239bb280661377363b03c89caea). KuCoin's announcement 'Completes Mainnet Integration of ADI Network' says ADI is supported on ADI Network and ERC20. No existing lister chain covers ADI Network; keep it as its own chain named 'ADI Network'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=323",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/news/flash/kucoin-completes-mainnet-integration-of-adi-network"
+        ]
+    },
+    {
+        "id": 346,
+        "code": "ARBINOVA",
+        "decision": "merge",
+        "targetCode": "ARBNOVA",
+        "targetName": "Arbitrum Nova",
+        "nativeFlag": false,
+        "evidence": "Bybit's own announcement is explicitly about 'Arbitrum Nova (ARBINOVA)' and says it is ending Arbitrum Nova support, confirming ARBINOVA = Arbitrum Nova. Existing ARBNOVA chain (id 188) holds gate's raw label 'ARBNOVA' for ETH. Arbitrum Nova is distinct from Arbitrum One (existing ARB id 13). Bybit ETH deposits/withdrawals are disabled (f/f) because the network is being sunset, but it is the same network. Merge ARBINOVA -> ARBNOVA.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=188",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://announcements.bybit.com/zh-MY/article/-arbitrum-nova-arbinova--blt63ffa20a111a7f76/",
+            "https://docs.arbitrum.io/arbitrum-essentials/reference/chain-params"
+        ]
+    },
+    {
+        "id": 355,
+        "code": "AVAXX_CHAIN",
+        "decision": "merge",
+        "targetCode": "XAVAX",
+        "targetName": "Avalanche X-Chain",
+        "nativeFlag": false,
+        "evidence": "Bitget lists AVAX on two labels, 'AVAXC-Chain' (mapped to existing AVAXC id 14) and 'AVAXX-Chain'. Bybit's own AVAX network list distinguishes 'C-Avalanche' (CAVAX) from 'X-Avalanche' (XAVAX, existing chain id 340), and Avalanche docs describe the X-Chain as a separate asset chain. Neither label has a contract; both are native AVAX. AVAXX-Chain is the X-Chain, so merge it onto existing XAVAX and do not merge either with AVAXC.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=340",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.bybitx.global/pt-PT/help-center/article/Bybit-Wallet-Addresses-Ownership-Explained",
+            "https://support.avax.network/en/articles/4058255-what-is-the-exchange-chain-x-chain",
+            "https://nexualpha.com/es/coins/avalanche"
+        ]
+    },
+    {
+        "id": 341,
+        "code": "BBN",
+        "decision": "merge",
+        "targetCode": "BABY",
+        "targetName": "Babylon Genesis",
+        "nativeFlag": false,
+        "evidence": "Bybit lists coin BABY1 on raw network 'BBN'. Babylon Genesis's native token is BABY (KuCoin BABY has contract 'ubbn') and Babylon docs specify token name BABY, denomination ubbn. Existing BABY chain (id 107, Babylon Genesis) already holds binance/bitget/gate/kucoin/lbank BABY. BBN is Babylon's chain ticker. Merge BBN -> BABY.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=107",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.babylonlabs.io/guides/overview/babylon_genesis/baby_tokenomics/"
+        ]
+    },
+    {
+        "id": 46,
+        "code": "BEAM",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Beam",
+        "nativeFlag": true,
+        "evidence": "Binance coin BEAMX has raw network 'BEAM'. Beam is the gaming network by Merit Circle DAO whose native asset is BEAM (Etherscan token description), and it is distinct from the ERC-20 BEAM tokens (0x62d0a8458ed7719fdaf978fe5929c6d342b0bfce) on bybit/bitget. No other lister chain represents this gaming network; the existing BEAM chain is only this pending row. Keep it as its own chain named 'Beam'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=46",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://goto.etherscan.com/token/0x62D0A8458eD7719FDAF978fe5929C6D342B0bFcE"
+        ]
+    },
+    {
+        "id": 317,
+        "code": "BITLAYER",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Bitlayer",
+        "nativeFlag": false,
+        "evidence": "KuCoin BTR has raw network 'Bitlayer' with contract 0x0e4cf4affdb72b39ea91fa726d291781cbd020bf; bitget lists BTR on ERC20 at a different contract 0x6c76de483f1752ac8473e2b4983a873991e70da7. Bitlayer is its own Bitcoin L2 (Bitlayer docs). No existing lister chain represents it; keep it as its own chain named 'Bitlayer'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=317",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.bitlayer.org/docs/Learn/Bitlayer-Whitepaper/"
+        ]
+    },
+    {
+        "id": 318,
+        "code": "CAMP",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Camp Network",
+        "nativeFlag": true,
+        "evidence": "KuCoin CAMP has raw network 'Camp' plus ERC20 (0x84eaac1b2dc3f84d92ff84c3ec205b1fa74671fc); bybit snapshot also has CAMP on 'CAMP', and bitget only on ERC20. Camp's technical docs list chain key 'camp', Layer 1, chain ID 484, native currency CAMP. No existing lister chain matches; keep it as its own chain named 'Camp Network'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=318",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.campnetwork.xyz/tools/interoperability",
+            "https://www.campnetwork.xyz/l1-whitepaper"
+        ]
+    },
+    {
+        "id": 321,
+        "code": "CANTON_NETWORK",
+        "decision": "merge",
+        "targetCode": "CANTON",
+        "targetName": "Canton Network",
+        "nativeFlag": false,
+        "evidence": "KuCoin's CC coin has raw network 'Canton Network' with contract 'Amulet'. Canton docs state Canton Coin (CC) is implemented as 'Amulet' at the Daml contract level. Existing CANTON chain (id 342) holds bitget CC raw 'Canton' and bybit CC raw 'CANTON'. Merge CANTON_NETWORK -> CANTON.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=342",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.canton.network/overview/reference/canton-coin-tokenomics"
+        ]
+    },
+    {
+        "id": 296,
+        "code": "CASPER",
+        "decision": "merge",
+        "targetCode": "CSPR",
+        "targetName": "Casper",
+        "nativeFlag": false,
+        "evidence": "KuCoin CSPR has raw network 'Casper'. Existing CSPR chain (id 242) has bybit CSPR raw 'CSPR' and gate CSPR raw 'CSPR'. Casper docs describe the Casper blockchain and its CSPR token. Merge CASPER -> CSPR.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=242",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.casper.network/users/delegating"
+        ]
+    },
+    {
+        "id": 328,
+        "code": "CITREA_MAINNET",
+        "decision": "merge",
+        "targetCode": "CITREA",
+        "targetName": "Citrea",
+        "nativeFlag": false,
+        "evidence": "KuCoin CTR has raw network 'Citrea Mainnet' and contract 0x547afd93b9c47d552059feb556909e017f8a9b25. Citrea docs list the CTR token at exactly 0x547AfD93B9c47D552059FEb556909e017f8a9b25 on Citrea, with an explorer token link. Existing CITREA chain (id 368) has lbank CTR raw 'citrea'. Exact contract match: merge CITREA_MAINNET -> CITREA.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=368",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.citrea.xyz/ctr-token/supply-and-allocations",
+            "https://explorer.mainnet.citrea.xyz/token/0x547AfD93B9c47D552059FEb556909e017f8a9b25"
+        ]
+    },
+    {
+        "id": 351,
+        "code": "CODEX",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Codex",
+        "nativeFlag": false,
+        "evidence": "Bybit USDC has raw network 'CODEX' with contract 0xd996633a415985DBd7D6D12f4A4343E31f5037cf. Bybit's announcement 'Bybit has now opened the deposit service for USDC on Codex!' describes Codex as Ethereum's stablecoin chain, a high-throughput EVM-equivalent Layer 2. No existing lister chain covers Codex; keep it as its own chain named 'Codex'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=351",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://announcements.bybit.com/en/article/bybit-has-now-opened-the-deposit-service-for-usdc-on-codex--blt2d8f135ae9d503ab/"
+        ]
+    },
+    {
+        "id": 356,
+        "code": "COREDAO",
+        "decision": "merge",
+        "targetCode": "CORE",
+        "targetName": "Core",
+        "nativeFlag": false,
+        "evidence": "Bitget CORE has raw network 'CoreDAO'. CoreDAO/Core is the CORE blockchain (Core DAO docs; Bitget's own how-to-buy page calls it 'CoreDAO (CORE)' and describes the Core mainnet). Existing CORE chain (id 208) has bybit CORE, gate CORE and lbank CORE. Merge COREDAO -> CORE.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=208",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://github.com/coredao-org/CoreDAO-Docs",
+            "https://www.bitget.com/vi/how-to-buy/coredao/pakistan"
+        ]
+    },
+    {
+        "id": 343,
+        "code": "CORN",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Corn",
+        "nativeFlag": true,
+        "evidence": "Bybit CORN has raw network 'CORN' plus ETH contract 0x44f49ff0da2498bCb1D3Dc7C0f999578F67FD8C6. Corn is an Ethereum L2 for Bitcoin (Bybit listing; Corn docs describe the Corn Network and $CORN token). No existing lister chain matches; keep it as its own chain named 'Corn'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=343",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.usecorn.com/docs/users/CornToken",
+            "https://announcements.bybit.com/ro-RO/article/bybit-spot-pre-market-unveils-corn-corn-trade-corn-ahead-of-the-crowd-blt59a71062da62cd8f/"
+        ]
+    },
+    {
+        "id": 144,
+        "code": "CYBER",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Cyber",
+        "nativeFlag": true,
+        "evidence": "Binance CYBER has raw network 'CYBER' (plus BSC/ETH/OP). Cyber's own Cyber mainnet is a distinct network; Binance's announcement says the Cyber project decided to shut down the Cyber mainnet and it stopped supporting CYBER mainnet deposits/withdrawals. No existing lister chain maps to it; keep it as its own chain named 'Cyber'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=144",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.binance.com/zh-CN/support/announcement/detail/3c3351ff4aff4e0b89f43141c76ac104"
+        ]
+    },
+    {
+        "id": 310,
+        "code": "DATA_NETWORK",
+        "decision": "merge",
+        "targetCode": "STORY",
+        "targetName": "Story (now Data Network)",
+        "nativeFlag": false,
+        "evidence": "KuCoin DATA has raw network 'Data Network' and coin name 'Data Network (prev. Story)'. KuCoin's announcement 'Completes Rename of Story (IP) to Data Network (DATA)' confirms the project/token rename; bybit/bitget/lbank list the same DATA token on STORY (existing STORY chain id 344), and gate uses label IP. 'Data Network' is therefore the Story network after the rename. Merge DATA_NETWORK -> STORY.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=344",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/news/flash/kucoin-completes-rename-of-story-ip-to-data-network-data",
+            "https://blockworks.com/token-transparency/filing/story/4a116f3a-07ac-43a1-b4a4-c9fe380dc9bb"
+        ]
+    },
+    {
+        "id": 345,
+        "code": "DOTAH",
+        "decision": "merge",
+        "targetCode": "DOT",
+        "targetName": "Polkadot",
+        "nativeFlag": false,
+        "evidence": "Bybit DOT has raw network 'DOTAH' = DOT Asset Hub. Existing DOT chain (id 44) already aggregates Asset Hub labels: binance 'STATEMINT', bitget 'PolkadotAssetHub', gate 'DOTSM', kucoin 'Asset Hub(Polkadot)', lbank 'assethub-polkadot'. Polkadot docs say Asset Hub is the system chain formerly known as Statemint. Merge DOTAH -> DOT.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=44",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://developers.polkadot.com/wiki/learn/how-to/what-is-asset-hub.md",
+            "https://bykaranteli.com/withdrawals/dot"
+        ]
+    },
+    {
+        "id": 293,
+        "code": "DVPN",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Sentinel",
+        "nativeFlag": false,
+        "evidence": "KuCoin P2P has raw network 'DVPN' with native denom contract 'udvpn'. Sentinel docs state P2P (formerly DVPN) is the native coin of the Sentinel blockchain. There is no existing lister chain for Sentinel; keep it as its own chain, suggested canonical name 'Sentinel' (code DVPN).",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=293",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.sentinel.co/p2p-coin"
+        ]
+    },
+    {
+        "id": 103,
+        "code": "ENDURANCE",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Endurance",
+        "nativeFlag": false,
+        "evidence": "Binance ACE has raw network 'ENDURANCE' plus BSC contract 0xaa1487fad055c96ba211182e451eec0648e79910. Endurance is Fusionist's own chain (chain ID 648, ACE token; Fusionist FAQ). No existing lister chain covers it; keep it as its own chain named 'Endurance'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=103",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://ace.fusionist.io/faq"
+        ]
+    },
+    {
+        "id": 309,
+        "code": "FRACTAL",
+        "decision": "merge",
+        "targetCode": "FB",
+        "targetName": "Fractal Bitcoin",
+        "nativeFlag": false,
+        "evidence": "KuCoin FB has raw network 'Fractal'. Fractal Bitcoin docs state its token is called FB (Fractal Bitcoin). Existing FB chain (id 170) has gate FB raw 'FB'; bybit lists FB on ETH (0xFB19075D77a0F111796FB259819830F4780f1429) and bitget on 'FB'. Merge FRACTAL -> FB.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=170",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.fractalbitcoin.io/for-users/overview/faqs/token-utility"
+        ]
+    },
+    {
+        "id": 329,
+        "code": "GNOT",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Gno.land",
+        "nativeFlag": true,
+        "evidence": "KuCoin GNOT has raw network 'GNOT' with contract 'ugnot'. Gno.land's official blog announces Gno.land Mainnet with chain ID gnoland-1 and native GNOT; it is distinct from Gnosis (GNO). No existing lister chain matches; keep it as its own chain named 'Gno.land'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=329",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://gno.land/r/gnoland/blog:p/gnoland-1"
+        ]
+    },
+    {
+        "id": 322,
+        "code": "GOBOB",
+        "decision": "merge",
+        "targetCode": "BOB",
+        "targetName": "BOB",
+        "nativeFlag": false,
+        "evidence": "KuCoin BOB has raw network 'gobob' with contract 0xb0bd54846a92b214c04a63b26ad7dc5e19a60808. BOB docs list the BOB token at exactly that contract on BOB Mainnet (chain ID 60808); existing BOB chain (id 153) has gate BOB with the same contract. Exact contract match: merge GOBOB -> BOB.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=153",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.gobob.xyz/docs/reference/bob-token"
+        ]
+    },
+    {
+        "id": 298,
+        "code": "HMND",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Humanode",
+        "nativeFlag": true,
+        "evidence": "KuCoin HMND has raw network 'HMND' (no contract). Humanode is its own EVM-compatible network/platform with native HMND; Humanode's Biomapper docs describe its chain. No existing lister chain matches; keep it as its own chain named 'Humanode'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=298",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.biomapper.hmnd.app/about"
+        ]
+    },
+    {
+        "id": 327,
+        "code": "HPP_MAINET",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "HPP Mainnet",
+        "nativeFlag": false,
+        "evidence": "KuCoin HPP has raw network 'HPP Mainet' with contract 0xb48334e7938367bc24fe1f19000d6f06c622e6c7; the same HPP coin is on ERC20 at 0xe33fbe7584eb79e2673abe576b7ac8c0de62565c (gate/bitget). HPP is House Party Protocol's own mainnet, distinct from the ERC20 token. No existing lister chain covers it; keep it as its own chain named 'HPP Mainnet'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=327",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.coinlore.com/coin/house-party-protocol/exchanges"
+        ]
+    },
+    {
+        "id": 330,
+        "code": "INCENTIV",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Incentiv",
+        "nativeFlag": false,
+        "evidence": "KuCoin CENT has raw network 'incentiv'. KuCoin's listing announcement describes Incentiv as an EVM-compatible PoW Layer 1 with native CENT and lists the supported network as Incentiv Network. No existing lister chain covers it; keep it as its own chain named 'Incentiv'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=330",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/announcement/de-world-premiere-incentiv-cent-listed-on-kucoin"
+        ]
+    },
+    {
+        "id": 358,
+        "code": "KLEVER",
+        "decision": "merge",
+        "targetCode": "KLV",
+        "targetName": "Klever",
+        "nativeFlag": false,
+        "evidence": "Bitget KLV has raw network 'Klever'. Existing KLV chain (id 216) has kucoin KLV raw 'klv' with contract 'KLV' and gate KLV raw 'KLV'. Klever docs confirm the Klever blockchain and KLV. Merge KLEVER -> KLV.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=216",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.klever.org/getting-started-with-klever-blockchain"
+        ]
+    },
+    {
+        "id": 348,
+        "code": "KSMAH",
+        "decision": "merge",
+        "targetCode": "KSM",
+        "targetName": "Kusama",
+        "nativeFlag": false,
+        "evidence": "Bybit KSM has raw network 'KSMAH' = Kusama Asset Hub. Existing KSM chain (id 95) already aggregates Asset Hub labels: bitget 'AssetHubKusama', gate 'KSMSM', kucoin 'Asset Hub Kusama', lbank 'assethub-kusama'. Polkadot docs describe Asset Hub (including Kusama Asset Hub); the OnFinality guide notes Kusama balances/staking/governance moved to Asset Hub. Merge KSMAH -> KSM.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=95",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://developers.polkadot.com/wiki/learn/how-to/what-is-asset-hub.md",
+            "https://onfinality.io/zh/rpc-assistant/kusama-asset-hub-guide",
+            "https://bykaranteli.com/withdrawals/ksm"
+        ]
+    },
+    {
+        "id": 291,
+        "code": "LUK",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "LUK (Luniverse)",
+        "nativeFlag": false,
+        "evidence": "KuCoin and Bybit MLK both have raw network 'LUK' (KuCoin contract 0x2d768b4ab787771631a28022092bf295d6f72d55). CoinDesk's MiL.k page says MLK is built on LUK with explorer scan.luniverse.io, and MiL.k operates on Luniverse's BaaS platform. No existing lister chain matches; keep it as its own chain named 'LUK (Luniverse)'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=291",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.coindesk.com/ru/price/mlk"
+        ]
+    },
+    {
+        "id": 299,
+        "code": "LUKSO",
+        "decision": "merge",
+        "targetCode": "LYX",
+        "targetName": "LUKSO",
+        "nativeFlag": false,
+        "evidence": "KuCoin LYX has raw network 'LUKSO'. Existing LYX chain (id 223) has gate LYX raw 'LYX' and bitget LYX raw 'LYX'. LUKSO docs state the mainnet network name is LUKSO and the currency symbol is LYX. Merge LUKSO -> LYX.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=223",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.lukso.network/networks/mainnet/parameters/"
+        ]
+    },
+    {
+        "id": 349,
+        "code": "LUNANEW",
+        "decision": "merge",
+        "targetCode": "LUNA",
+        "targetName": "Terra",
+        "nativeFlag": false,
+        "evidence": "Bybit LUNA has raw network 'LUNANEW'. Terra docs describe the Phoenix-1 mainnet with native LUNA (Terra 2.0). Existing LUNA chain (id 111, name Terra) already holds binance LUNA (contract uluna) and gate LUNA, and bybit's LUNC/USTC links are on it. Merge LUNANEW -> LUNA. (Note: existing TERRA chain id 290 duplicates this same Terra network from bitget/kucoin/lbank labels and should be reviewed separately.)",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=111",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.terra.money/migration/exchange-faq/",
+            "https://bykaranteli.com/withdrawals/luna"
+        ]
+    },
+    {
+        "id": 352,
+        "code": "MATIC_E",
+        "decision": "merge",
+        "targetCode": "MATIC",
+        "targetName": "Polygon",
+        "nativeFlag": false,
+        "evidence": "Bybit USDC has raw network 'MATIC.E' with contract 0x2791bca1f2de4661ed88a30c99a7a9449aa84174. Blockscan/PolygonScan identify that address as Circle USDC.e on Polygon PoS. Existing MATIC chain (id 41) is Polygon PoS (binance/gate/kucoin USDC native 0x3c499c542cef5e3811e1192ce70d8cc03d5c3359). Merge MATIC_E -> MATIC.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=41",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://blockscan.com/address/0x2791bca1f2de4661ed88a30c99a7a9449aa84174",
+            "https://polygonscan.com/address/0x2791bca1f2de4661ed88a30c99a7a9449aa84174"
+        ]
+    },
+    {
+        "id": 303,
+        "code": "NIBIRU",
+        "decision": "merge",
+        "targetCode": "NIBI",
+        "targetName": "Nibiru",
+        "nativeFlag": false,
+        "evidence": "KuCoin NIBI has raw network 'Nibiru' with contract 'unibi'. Existing NIBI chain (id 192) has gate NIBI raw 'NIBI'; the bybit snapshot also lists NIBI on raw 'NIBI'. Nibiru docs describe the Nibiru chain/EVM. Merge NIBIRU -> NIBI.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=192",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://nibiru.fi/docs/dev/evm/oracle"
+        ]
+    },
+    {
+        "id": 312,
+        "code": "NILLION",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Nillion",
+        "nativeFlag": false,
+        "evidence": "KuCoin NIL has raw network 'nillion' with contract 'unil' (plus ERC20 0x7cf9a80db3b29ee8efe3710aadb7b95270572d47). Nillion's nilChain is a distinct Cosmos chain (Nillion docs note the NILchain was halted and NIL migrated); no existing lister chain matches. Keep it as its own chain named 'Nillion'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=312",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://nillion.com/legal/mica/submitted-white-paper.html"
+        ]
+    },
+    {
+        "id": 294,
+        "code": "NUMBERS",
+        "decision": "merge",
+        "targetCode": "NUM",
+        "targetName": "Numbers Protocol",
+        "nativeFlag": false,
+        "evidence": "KuCoin NUM has raw network 'Numbers'. KuCoin's announcement says it completed mainnet integration of Numbers Protocol (NUM) and supports NUM on NUM Mainnet and BEP20. Existing NUM chain (id 231) has gate NUM raw 'NUM' for Numbers Protocol. Merge NUMBERS -> NUM.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=231",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/th/announcement/th-kucoin-has-completed-the-mainnet-integration-of-numbers-protocol-num-0113"
+        ]
+    },
+    {
+        "id": 357,
+        "code": "PAYCOIN",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "PayProtocol (Paycoin)",
+        "nativeFlag": false,
+        "evidence": "Bitget PCI has raw network 'PAYCOIN'. PayProtocol states Paycoin (PCI) is a digital asset issued on the PayProtocol network, and PayProtocol runs an in-house mainnet (Hyperledger Fabric). No existing lister chain covers it; keep it as its own chain named 'PayProtocol (Paycoin)'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=357",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://payprotocol.io/about",
+            "https://help.payprotocol.io/"
+        ]
+    },
+    {
+        "id": 292,
+        "code": "PHA",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Phala Network",
+        "nativeFlag": true,
+        "evidence": "KuCoin PHA has raw network 'PHA' (no contract) plus ERC20 0x6c5ba91642f10282b576d91922ae6448c9d52f4e. Phala docs describe Phala's own network/L2 with native PHA, distinct from Ethereum/BSC. No existing lister chain represents Phala; keep it as its own chain named 'Phala Network'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=292",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.phala.com/network/overview/get-pha-and-transfer"
+        ]
+    },
+    {
+        "id": 335,
+        "code": "PHANTASMA",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Phantasma",
+        "nativeFlag": false,
+        "evidence": "KuCoin SOUL has raw network 'PHANTASMA' with contract 'SOUL'. Phantasma docs describe SOUL as the primary native staking/governance asset of Phantasma mainnet. No existing lister chain for SOUL/Phantasma; keep it as its own chain named 'Phantasma'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=335",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://phantasma.gitbook.io/main/content/economy/soul"
+        ]
+    },
+    {
+        "id": 315,
+        "code": "PLATON",
+        "decision": "merge",
+        "targetCode": "LAT",
+        "targetName": "PlatON",
+        "nativeFlag": false,
+        "evidence": "KuCoin LAT has raw network 'PlatON'. Existing LAT chain (id 220) has gate LAT raw 'LAT' and bitget LAT raw 'LAT'. PlatON docs describe the PlatON network and its native LAT. Merge PLATON -> LAT.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=220",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://devdocs.platon.network/docs/en/Network_Description/"
+        ]
+    },
+    {
+        "id": 311,
+        "code": "REACT",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Reactive Network",
+        "nativeFlag": true,
+        "evidence": "KuCoin REACT has raw network 'react' plus ERC20 0x817162975186d4d53dbf5a7377dd45376e2d2fc5. Reactive Network's blog describes Reactive Mainnet running on the Omni fork with the REACT token; KuCoin's REACT page confirms the token swap from PRQ to Reactive Network. No existing lister chain matches; keep it as its own chain named 'Reactive Network'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=311",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://blog.reactive.network/reactive-mainnet-migration-complete/"
+        ]
+    },
+    {
+        "id": 331,
+        "code": "RITUAL_CHAIN",
+        "decision": "merge",
+        "targetCode": "RITUAL",
+        "targetName": "Ritual",
+        "nativeFlag": false,
+        "evidence": "KuCoin RITUAL has raw network 'Ritual Chain'. Existing RITUAL chain (id 210) has gate RITUAL raw 'RITUAL'. Ritual's white paper describes RITUAL as the native utility token of the Ritual ecosystem. Merge RITUAL_CHAIN -> RITUAL.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=210",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://ritualfoundation.com/whitepapers/regulatory/ritual-micar-whitepaper-v1-viewer.xhtml"
+        ]
+    },
+    {
+        "id": 314,
+        "code": "SHARDEUM",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Shardeum",
+        "nativeFlag": false,
+        "evidence": "KuCoin SHM has raw network 'Shardeum'; the bitget snapshot also has SHM on raw 'Shardeum'. Shardeum is its own EVM network with native SHM (Shardeum staking docs). No existing lister chain matches; keep it as its own chain named 'Shardeum'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=314",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://shardeum.org/blog/delegate-stake-shm-earn-rewards/"
+        ]
+    },
+    {
+        "id": 120,
+        "code": "SOPH",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Sophon",
+        "nativeFlag": true,
+        "evidence": "Binance SOPH has raw network 'SOPH' with contract 0x000000000000000000000000000000000000800a (a ZK Stack L2 system contract) plus ETH 0x6b7774cb12ed7573a7586e7d0e62a2a563ddd3f0. Binance's SOPH page describes Sophon as a ZK Stack-based Layer 2/Validium and SOPH as its native token. No existing lister chain matches; keep it as its own chain named 'Sophon'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=120",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.binance.com/en/price/sophon"
+        ]
+    },
+    {
+        "id": 289,
+        "code": "TT",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "ThunderCore",
+        "nativeFlag": true,
+        "evidence": "KuCoin TT has raw network 'TT' plus BEP20 (0x990e7154bb999faa9b2fa5ed29e822703311ea85) and ERC20 (0x1e053d89e08c24aa2ce5c5b4206744dc2d7bd8f5). KuCoin's announcement says it completed the ThunderCore (TT) migration to BSC and no longer supports TT deposits/withdrawals on ThunderCore Mainnet or Ethereum. TT/ThunderCore is its own chain (link currently f/f); no existing chain matches. Keep it as its own chain named 'ThunderCore'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=289",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/news/flash/kucoin-completes-thundercore-tt-token-migration-to-bsc-network"
+        ]
+    },
+    {
+        "id": 350,
+        "code": "VALUECHAIN",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "ValueChain",
+        "nativeFlag": false,
+        "evidence": "Bybit SOSO has raw network 'VALUECHAIN' plus BASE 0x624e2e7fDc8903165F64891672267AB0FCB98831 and ETH 0x76A0e27618462bDAC7a29104bdcfFf4E6BFCea2D. Bybit's announcement says it now supports SOSO deposits via ValueChain. No existing lister chain covers it; keep it as its own chain named 'ValueChain'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=350",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://announcements.bybit.com/zh-TW/article/bybit-now-supports-soso-deposits-on-valuechain-blt1d9fec7edeb582b6/"
+        ]
+    },
+    {
+        "id": 332,
+        "code": "VSYS",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "V Systems",
+        "nativeFlag": true,
+        "evidence": "KuCoin VSYS has raw network 'VSYS' plus BEP20/ERC20. V Systems is its own L1 with native VSYS (V Systems docs). No existing lister chain matches; keep it as its own chain named 'V Systems'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=332",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://v.systems/resources"
+        ]
+    },
+    {
+        "id": 300,
+        "code": "WORLD_CHAIN",
+        "decision": "merge",
+        "targetCode": "WLD",
+        "targetName": "World Chain",
+        "nativeFlag": false,
+        "evidence": "KuCoin WLD has raw network 'World Chain' with contract 0x2cfc85d8e48f8eab294be644d9e25c3030863003. World Chain docs list WLD at exactly that address; existing WLD chain (id 29) has binance/bitget/gate/tokocrypto WLD with the same contract (and binance/gate USDC on WLD 0x79a02482a880bce3f13e09da970dc34db4cd24d1). Merge WORLD_CHAIN -> WLD.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=29",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.world.org/world-chain/reference/useful-contracts",
+            "https://whitepaper.world.org/designing-for-scale/2026-03-24"
+        ]
+    },
+    {
+        "id": 340,
+        "code": "XAVAX",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Avalanche X-Chain",
+        "nativeFlag": false,
+        "evidence": "Bybit AVAX has raw network 'XAVAX' = X-Avalanche (X-Chain); Bybit's help center distinguishes C-Avalanche AVAX (CAVAX, mapped to existing AVAXC id 14) from X-Avalanche AVAX. Avalanche docs describe the X-Chain as a separate asset chain. Bitget's 'AVAXX-Chain' is the same X-Chain (see row 355). Keep XAVAX as its own canonical chain named 'Avalanche X-Chain'; do not merge with AVAXC.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=340",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.bybitx.global/pt-PT/help-center/article/Bybit-Wallet-Addresses-Ownership-Explained",
+            "https://support.avax.network/en/articles/4058255-what-is-the-exchange-chain-x-chain",
+            "https://bykaranteli.com/withdrawals/avax"
+        ]
+    },
+    {
+        "id": 353,
+        "code": "XION",
+        "decision": "merge",
+        "targetCode": "VERONA",
+        "targetName": "Verona (prev. XION)",
+        "nativeFlag": false,
+        "evidence": "Bybit coin VERONA has raw network 'XION'. KuCoin's page titles the coin 'Verona (prev. Xion)', and existing VERONA chain (id 163) has bitget VERONA raw 'VERONA', gate VERONA raw 'VERONA', and kucoin VERONA raw 'Verona' with contract 'uxion'. Bybit's XION label is therefore the same chain now called Verona. Merge XION -> VERONA.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=163",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://www.kucoin.com/price/verona"
+        ]
+    },
+    {
+        "id": 114,
+        "code": "XVG",
+        "decision": "own",
+        "targetCode": null,
+        "targetName": "Verge",
+        "nativeFlag": true,
+        "evidence": "Binance XVG has raw network 'XVG' (no contract). Verge is its own chain with native XVG (official Verge Core repository). No existing lister chain matches; keep it as its own chain named 'Verge'.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=114",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://github.com/vergecurrency/verge"
+        ]
+    },
+    {
+        "id": 337,
+        "code": "ZEROGRAVITY",
+        "decision": "merge",
+        "targetCode": "0G",
+        "targetName": "0G (Zero Gravity)",
+        "nativeFlag": false,
+        "evidence": "Bybit 0G has raw network 'ZEROGRAVITY'. 0G docs identify the chain as '0G (Zero Gravity)' with the 0G token, and network trackers list Bybit's 0G network as ZEROGRAVITY. Existing 0G chain (id 124) has binance/bitget/gate/kucoin/lbank 0G. Merge ZEROGRAVITY -> 0G.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=124",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.0g.ai/introduction/understanding-0g",
+            "https://bykaranteli.com/zh/withdrawals/0g"
+        ]
+    },
+    {
+        "id": 324,
+        "code": "ZIG_FINANCE",
+        "decision": "merge",
+        "targetCode": "ZIG",
+        "targetName": "ZIGChain",
+        "nativeFlag": false,
+        "evidence": "KuCoin ZIG has raw network 'Zig Finance' with contract 'azig'. KuCoin's announcement says it completed the rebrand of ZigChain (ZIG) to ZIG Finance (ZIG) with no change to contract or ticker; ZIGChain docs describe the ZIGChain L1 and ZIG token. Existing ZIG chain (id 271) has bybit ZIG and gate ZIG. Merge ZIG_FINANCE -> ZIG.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=271",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.zigchain.com/about-zigchain/",
+            "https://www.kucoin.com/ms/news/flash/kucoin-completes-rebranding-of-zigchain-zig-to-zig-finance-zig"
+        ]
+    },
+    {
+        "id": 320,
+        "code": "ZKVERIFY",
+        "decision": "merge",
+        "targetCode": "VFY",
+        "targetName": "zkVerify",
+        "nativeFlag": false,
+        "evidence": "KuCoin VFY has raw network 'Zkverify'. Existing VFY chain (id 255) has gate VFY raw 'VFY'; bitget lists VFY on BASE at a different contract, so BASE is not the target. zkVerify docs describe the zkVerify network with its single native asset VFY. Merge ZKVERIFY -> VFY.",
+        "sources": [
+            "http://localhost:3001/chain?limit=-1",
+            "http://localhost:3001/chain-link?chainId=255",
+            "apps/chain-metadata-collector/data/networks.json",
+            "https://docs.zkverify.io/architecture/VFlow/VFY-Bridging/token-teleport"
+        ]
+    }
+]

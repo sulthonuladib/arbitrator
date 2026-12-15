@@ -1,0 +1,1091 @@
+[
+    {
+        "id": 187,
+        "code": "ABS",
+        "decision": "own",
+        "targetCode": "ABS",
+        "targetName": "Abstract",
+        "nativeFlag": false,
+        "evidence": "Gate's ABS network is Abstract Chain: Gate's announcement is titled 'Gate supports ETH deposit/withdrawal on Abstract Chain (ABS)' and its later ABS-Chain migration notice links @abstractchain; Abstract docs describe an Ethereum L2. Gate lists ETH native on ABS plus GUSD 0x12d3e796d1f625eb6131aeb670bcd210bbb0f903 and GTBTC 0x0035b877c3ab50cffa9ed52ba05282c7045f78dd. No ABSTRACT chain exists in lister, so keep ABS as its own known chain named Abstract. Gate says Abstract is ceasing operations on 2026-12-15, so it is probably inactive.",
+        "sources": [
+            "https://www.gate.com/fr/announcements/article/47881",
+            "https://www.gate.com/fr/announcements/article/102321",
+            "https://docs.abs.xyz/what-is-abstract",
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 238,
+        "code": "BONE",
+        "decision": "own",
+        "targetCode": "BONE",
+        "targetName": "Shibarium",
+        "nativeFlag": true,
+        "evidence": "Gate's BONE label is the Shibarium network: SHIB is on Gate network BONE with contract 0x495eea66B0f8b636D441dC6a98d8F5C3D455C4c0, and Shiba Inu's official token page lists exactly 0x495eea...C4c0 as the Shibarium SHIB contract. BONE itself is native on BONE. So this label denotes Shibarium L2, not Ethereum and not a chain named after the BONE token. No SHIBARIUM chain exists in lister; keep code BONE as a known chain and name it Shibarium.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://shib.io/tokens",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 198,
+        "code": "GAS",
+        "decision": "merge",
+        "targetCode": "NEO",
+        "targetName": "NEO",
+        "nativeFlag": true,
+        "evidence": "Gate labels Neo N3 as 'GAS': NEO is listed by Gate only on network GAS with native contract marker NEO@GASNEW, and GAS itself is on GAS. Binance/Bitget list NEO on NEO3 with native NEO 0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5 and GAS 0xd2a4cff31913016155e38e474a2c06d08be276cf; KuCoin uses NEON3. Merge into existing known chain NEO.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.binance.com/bapi/capital/v1/public/capital/getNetworkCoinAll",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 172,
+        "code": "GATELAYER",
+        "decision": "own",
+        "targetCode": "GATELAYER",
+        "targetName": "Gate Layer",
+        "nativeFlag": false,
+        "evidence": "Gate's GATELAYER is Gate Layer, a distinct OP Stack L2 settled on GateChain (GateChain docs 'What is Gate Layer'); Gate lists GT native on GATELAYER and GUSD 0xece3f96198a5e6b9b2278edbea8d548f66050d1c on it. GateChain's announcement separates GateChain mainnet from GateLayer with an on-chain bridge, so this is not GateChain/GT or the GTEVM address form. Keep as own known chain 'Gate Layer'.",
+        "sources": [
+            "https://www.gatechain.io/docs/GateLayer/Introduction/",
+            "https://www.gate.com/zh/announcements/article/49375",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 162,
+        "code": "GTEVM",
+        "decision": "merge",
+        "targetCode": "GT",
+        "targetName": "GateChain",
+        "nativeFlag": false,
+        "evidence": "GTEVM is the EVM address form of GateChain mainnet, not a second chain: GateChain docs give mainnet chain id 86, gas token GT, EVM-compatible L1; Gate's announcement says GateChain EVM-format accounts and GateChain native accounts interoperate and GT moves between them with no cross-chain step. Gate lists GT native on both GT and GTEVM, and GUSD/SUPE/USDT contracts on GTEVM. Merge GTEVM into existing chain GT (canonical name GateChain); keep GATELAYER separate.",
+        "sources": [
+            "https://www.gatechain.io/docs/tools/AccountAbstraction/",
+            "https://www.gate.com/zh/announcements/article/49375",
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 280,
+        "code": "3ULL",
+        "decision": "own",
+        "targetCode": "3ULL",
+        "targetName": "PLAYA3ULL GAMES",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists 3ULL ('PLAYA3ULL GAMES') on network 3ULL with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'PLAYA3ULL GAMES'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 146,
+        "code": "A",
+        "decision": "merge",
+        "targetCode": "EOS",
+        "targetName": "EOS",
+        "nativeFlag": true,
+        "evidence": "Gate's network A is Vaulta, which is the same mainnet as EOS: Vaulta's official token-swap page says Vaulta is 'the EOS network reimagined and rebranded' with $A replacing $EOS, and its FAQ says it operates on the same mainnet previously called EOS Network. Binance/Bybit/KuCoin label coin A on EOS/Vaulta with native contract core.vaulta. Merge into existing known chain EOS.",
+        "sources": [
+            "https://www.vaulta.com/resources/vaulta-token-swap-a-begins-may-14",
+            "https://vaulta.gitbook.io/vaulta-guides/user-guides/support/faqs/vaulta",
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.binance.com/bapi/capital/v1/public/capital/getNetworkCoinAll",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 283,
+        "code": "ACU",
+        "decision": "own",
+        "targetCode": "ACU",
+        "targetName": "Acurast",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists ACU ('Acurast') on network ACU with no contract address; Gate also lists it on bridged network(s) BSC, ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Acurast'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 167,
+        "code": "AE",
+        "decision": "own",
+        "targetCode": "AE",
+        "targetName": "Aeternity",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists AE ('Aeternity') on network AE with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Aeternity'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 237,
+        "code": "ALEO",
+        "decision": "own",
+        "targetCode": "ALEO",
+        "targetName": "Aleo",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists ALEO ('Aleo') on network ALEO with no contract address; Gate also lists it on bridged network(s) BSC. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Aleo'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 168,
+        "code": "AO",
+        "decision": "own",
+        "targetCode": "AO",
+        "targetName": "AO",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists AO ('AO') on network AO with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'AO'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 286,
+        "code": "APE",
+        "decision": "own",
+        "targetCode": "APE",
+        "targetName": "ApeChain",
+        "nativeFlag": true,
+        "evidence": "Gate's APE network is ApeChain (APE native, no contract) in addition to APE's Ethereum listing 0x4d224452801aced8b2f0aebe155379bb5d594381. ApeCoin's official site and ApeChain docs say APE is ApeChain's native gas token. No APECHAIN chain exists in lister; keep APE as its own known chain named ApeChain.",
+        "sources": [
+            "https://apecoin.com/",
+            "https://docs.apechain.com/",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 188,
+        "code": "ARBNOVA",
+        "decision": "own",
+        "targetCode": "ARBNOVA",
+        "targetName": "Arbitrum Nova",
+        "nativeFlag": false,
+        "evidence": "Gate lists ETH on a separate ARBNOVA network (deposit/withdraw disabled), distinct from Arbitrum One (ARB). Arbitrum's official chain table gives Arbitrum Nova its own chain id 42170 and calls it a separate chain. Per the repo's explicit distinct list, do not merge into ARB. Keep ARBNOVA as its own known chain named Arbitrum Nova.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://developer.arbitrum.io/chain-info",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 253,
+        "code": "ARCH",
+        "decision": "own",
+        "targetCode": "ARCH",
+        "targetName": "Archway",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists ARCH ('Archway') on network ARCH with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Archway'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 254,
+        "code": "ARRR",
+        "decision": "own",
+        "targetCode": "ARRR",
+        "targetName": "Pirate Chain",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists ARRR ('Pirate Chain') on network ARRR with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Pirate Chain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 268,
+        "code": "AURA",
+        "decision": "own",
+        "targetCode": "AURA",
+        "targetName": "Aura Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists AURA ('Aura Network') on network AURA with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Aura Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 196,
+        "code": "BELLS",
+        "decision": "own",
+        "targetCode": "BELLS",
+        "targetName": "Bellscoin",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists BELLS ('Bellscoin') on network BELLS with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Bellscoin'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 150,
+        "code": "BLD",
+        "decision": "own",
+        "targetCode": "BLD",
+        "targetName": "Agoric",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists BLD ('Agoric') on network BLD with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Agoric'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 151,
+        "code": "BNC",
+        "decision": "own",
+        "targetCode": "BNC",
+        "targetName": "Bifrost Kusama",
+        "nativeFlag": true,
+        "evidence": "Gate lists BNC on two distinct Bifrost networks, BNC and BNCDOT. Bifrost's site/blog confirm BNC is a dual-chain asset on the separate Bifrost Kusama and Bifrost Polkadot networks; BNCDOT is the Polkadot network. BNC is therefore Bifrost Kusama. Keep as own known chain 'Bifrost Kusama'; do not merge with BNCDOT.",
+        "sources": [
+            "https://bifrost.io/blog/bifrost-has-finished-migration-from-bifrost-kusama-to-bifrost-polkadot",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 152,
+        "code": "BNCDOT",
+        "decision": "own",
+        "targetCode": "BNCDOT",
+        "targetName": "Bifrost Polkadot",
+        "nativeFlag": false,
+        "evidence": "Gate lists BNC coin on both BNC and BNCDOT networks. Bifrost confirms BNC is a dual-chain asset on Bifrost Kusama and Bifrost Polkadot; the BNCDOT label names the Polkadot chain. Keep as own known chain 'Bifrost Polkadot'; do not merge with BNC (Bifrost Kusama).",
+        "sources": [
+            "https://bifrost.io/blog/bifrost-has-finished-migration-from-bifrost-kusama-to-bifrost-polkadot",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 153,
+        "code": "BOB",
+        "decision": "own",
+        "targetCode": "BOB",
+        "targetName": "BOB (Build on Bitcoin)",
+        "nativeFlag": true,
+        "evidence": "Gate's BOB is the BOB (Build on Bitcoin) chain: BOB coin is on Gate network BOB with contract 0xb0bd54846a92b214c04a63b26ad7dc5e19a60808. KuCoin lists the same coin/contract 0xb0bd... on its network 'gobob' (existing pending chain GOBOB) - a duplicate, not a different network. Code BOB is the clearer canonical code; keep BOB as own known chain 'BOB (Build on Bitcoin)' and merge GOBOB into BOB rather than the reverse.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 158,
+        "code": "BTRBTC",
+        "decision": "merge",
+        "targetCode": "BITLAYER",
+        "targetName": "Bitlayer",
+        "nativeFlag": false,
+        "evidence": "Gate labels Bitlayer 'BTRBTC': BTR coin is on Gate BTRBTC with contract 0x0e4cf4affdb72b39ea91fa726d291781cbd020bf; KuCoin lists the same BTR contract 0x0e4cf4... on network Bitlayer (existing pending chain BITLAYER). Merge into BITLAYER.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 157,
+        "code": "BTS",
+        "decision": "own",
+        "targetCode": "BTS",
+        "targetName": "BitShares",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists BTS ('BitShares') on network BTS with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'BitShares'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 159,
+        "code": "BXN",
+        "decision": "merge",
+        "targetCode": "BLACKFORT",
+        "targetName": "BlackFort",
+        "nativeFlag": true,
+        "evidence": "Gate's BXN is the BlackFort chain: Gate's BXN coin 'Blackfort' is native on network BXN, and LBank lists the same BXN coin on network blackfort (existing pending chain BLACKFORT). BlackFort's official site says BXN is the native L1 token of its EVM-compatible blockchain, chain id 488. Merge into BLACKFORT.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.lbank.info/v2/assetConfigs.do",
+            "https://blackfort.com/blockchain",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 165,
+        "code": "CRU",
+        "decision": "own",
+        "targetCode": "CRU",
+        "targetName": "Crust",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists CRU ('Crust') on network CRU with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Crust'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 279,
+        "code": "DESO",
+        "decision": "own",
+        "targetCode": "DESO",
+        "targetName": "DeSo",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists DESO ('Decentralized Social') on network DESO with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'DeSo'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 185,
+        "code": "ELF",
+        "decision": "own",
+        "targetCode": "ELF",
+        "targetName": "aelf",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists ELF ('aelf') on network ELF with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'aelf'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 225,
+        "code": "EVER",
+        "decision": "own",
+        "targetCode": "EVER",
+        "targetName": "Everscale",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists EVER ('Everscale(EVER)') on network EVER with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Everscale'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 170,
+        "code": "FB",
+        "decision": "merge",
+        "targetCode": "FRACTAL",
+        "targetName": "Fractal Bitcoin",
+        "nativeFlag": true,
+        "evidence": "Gate labels Fractal Bitcoin 'FB': FB coin ('Fractal Bitcoin') is native on Gate network FB. KuCoin lists the same FB coin on network Fractal (existing pending chain FRACTAL). Same coin and native network; merge into FRACTAL.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 194,
+        "code": "FIO",
+        "decision": "own",
+        "targetCode": "FIO",
+        "targetName": "FIO Protocol",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists FIO ('FIO Protocol') on network FIO with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'FIO Protocol'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 207,
+        "code": "FUSE",
+        "decision": "own",
+        "targetCode": "FUSE",
+        "targetName": "Fuse Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists FUSE ('Fuse Network') on network FUSE with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Fuse Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 277,
+        "code": "GMMT",
+        "decision": "own",
+        "targetCode": "GMMT",
+        "targetName": "Giant Mammoth",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists GMMT ('Giant Mammoth') on network GMMT with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Giant Mammoth'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 160,
+        "code": "GRIN",
+        "decision": "own",
+        "targetCode": "GRIN",
+        "targetName": "Grin",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists GRIN ('Grin') on network GRIN with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Grin'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 171,
+        "code": "GT",
+        "decision": "own",
+        "targetCode": "GT",
+        "targetName": "GateChain",
+        "nativeFlag": true,
+        "evidence": "Gate's GT network is GateChain: GateChain docs describe mainnet chain id 86, EVM-compatible L1, native gas token GT; Gate lists native GT on network GT. Keep GT as own known chain named GateChain. GTEVM is GateChain's EVM address form (merge into GT); GATELAYER is the separate Gate Layer L2.",
+        "sources": [
+            "https://www.gatechain.io/docs/tools/AccountAbstraction/",
+            "https://www.gate.com/zh/announcements/article/49375",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 173,
+        "code": "HP",
+        "decision": "own",
+        "targetCode": "HP",
+        "targetName": "Hippo Protocol",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists HP ('Hippo Protocol') on network HP with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Hippo Protocol'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 202,
+        "code": "HSK",
+        "decision": "merge",
+        "targetCode": "HASHKEY",
+        "targetName": "HashKey",
+        "nativeFlag": true,
+        "evidence": "Gate lists HSK ('HashKey Platform Token') natively on network HSK plus Ethereum; KuCoin lists HSK on network HashKey and LBank on hashkey (existing known chain HASHKEY). HashKey's official listing says HSK is the native token and gas token of HashKey Chain, its L2 public chain. Merge into HASHKEY.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "https://support.hashkey.com/hc/en-gb/articles/55041028845337-New-Listing-on-HashKey-Exchange-HashKey-Platform-Token-HSK",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 272,
+        "code": "IP",
+        "decision": "merge",
+        "targetCode": "STORY",
+        "targetName": "STORY",
+        "nativeFlag": false,
+        "evidence": "Gate lists DATA on network IP. Story's native gas token is IP, and DATA Network is the project formerly named Story (HTX). KuCoin calls the same DATA network 'Data Network' with chainId 'story', while Bitget/Bybit/LBank label DATA on STORY (existing known chain STORY). Merge IP into STORY.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.story.foundation/blog/introducing-ip",
+            "https://www.htx.com/zh-cn/news/the-data-network-to-migrate-to-sui-and-abandon-its-own-block-UKoQ8Ch3/",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 211,
+        "code": "JOC",
+        "decision": "own",
+        "targetCode": "JOC",
+        "targetName": "Japan Open Chain",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists JOC ('Japan Open Chain') on network JOC with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Japan Open Chain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 213,
+        "code": "KASPLEX",
+        "decision": "own",
+        "targetCode": "KASPLEX",
+        "targetName": "Kasplex L2",
+        "nativeFlag": false,
+        "evidence": "Gate's KASPLEX is Kasplex L2: Gate's announcement says it supports KAS deposit/withdraw on the Kasplex L2 mainnet, an L2 built in the Kaspa ecosystem, sequenced by Kaspa L1, using KAS as its sole native token. It is distinct from Kaspa L1 (existing known chain KAS); keep KASPLEX as its own known chain 'Kasplex L2'.",
+        "sources": [
+            "https://www.gate.com/de/announcements/article/50787",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 274,
+        "code": "KCALP",
+        "decision": "merge",
+        "targetCode": "PHANTASMA",
+        "targetName": "Phantasma",
+        "nativeFlag": false,
+        "evidence": "Gate labels Phantasma SOUL on network KCALP with native contract marker 'SOUL'; Gate's own wiki says Phantasma operates on the KCALP chain. KuCoin labels the same SOUL native contract on network PHANTASMA (existing pending chain PHANTASMA). Merge KCALP into PHANTASMA.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.gate.com/uk/crypto-wiki/article/is-phantasma-soul-a-good-investment-a-comprehensive-analysis-of-market-potential-technology-and-risk-factors-20260201",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 215,
+        "code": "KDA",
+        "decision": "own",
+        "targetCode": "KDA",
+        "targetName": "Kadena",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists KDA ('Kadena') on network KDA with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Kadena'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 276,
+        "code": "KYVE",
+        "decision": "own",
+        "targetCode": "KYVE",
+        "targetName": "KYVE Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists KYVE ('KYVE Network') on network KYVE with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'KYVE Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 222,
+        "code": "LWP",
+        "decision": "own",
+        "targetCode": "LWP",
+        "targetName": "LumiWave Protocol",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists LWP ('LumiWave Protocol') on network LWP with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'LumiWave Protocol'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 223,
+        "code": "LYX",
+        "decision": "merge",
+        "targetCode": "LUKSO",
+        "targetName": "LUKSO",
+        "nativeFlag": true,
+        "evidence": "Gate lists LYX ('LUKSO') natively on network LYX; KuCoin lists the same LYX coin on network LUKSO (existing pending chain LUKSO). LUKSO's native token is LYX, so the network is LUKSO. Merge into LUKSO.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 148,
+        "code": "M",
+        "decision": "merge",
+        "targetCode": "MEMECORE",
+        "targetName": "MEMECORE",
+        "nativeFlag": true,
+        "evidence": "Gate lists M ('MemeCore') natively on network M; Bitget and LBank list the same M coin on network MEMECORE (existing known chain MEMECORE). Same coin and native MemeCore network; merge into MEMECORE.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.bitget.com/api/v2/spot/public/coins",
+            "https://api.lbank.info/v2/assetConfigs.do",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 224,
+        "code": "MAN",
+        "decision": "own",
+        "targetCode": "MAN",
+        "targetName": "MatrixAI",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists MAN ('MatrixAI') on network MAN with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'MatrixAI'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 189,
+        "code": "MERLBTC",
+        "decision": "merge",
+        "targetCode": "MERLIN",
+        "targetName": "Merlin",
+        "nativeFlag": false,
+        "evidence": "Gate labels Merlin Chain 'MERLBTC': MERL contract 0x5c46bFF4B38dc1EAE09C5BAc65872a1D8bc87378 is identical on Gate MERLBTC, Bitget/Bybit/KuCoin MERLIN, and LBank merlinchain (MERLIN is existing known chain). Gate chain review also suggests MERLIN with sharedContracts:1. MERLBTC is distinct from BTC, but it is the same network as MERLIN; merge into MERLIN.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "https://api.bitget.com/api/v2/spot/public/coins",
+            "http://localhost:3001/analytics/chain-review?limit=100&page=2",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 229,
+        "code": "MOB",
+        "decision": "own",
+        "targetCode": "MOB",
+        "targetName": "MobileCoin",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists MOB ('MobileCoin') on network MOB with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'MobileCoin'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 256,
+        "code": "MVRK",
+        "decision": "own",
+        "targetCode": "MVRK",
+        "targetName": "Mavryk Network",
+        "nativeFlag": false,
+        "evidence": "Gate lists MVRK ('Mavryk Network') only on network MVRK with no contract. Mavryk's official docs/blog describe Mavryk as its own L1 blockchain and MVRK as its native L1/governance token. No other existing chain code matches; keep MVRK as own known chain 'Mavryk Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://blog.mavryk.org/mavryk-mvrk-tokenomics-and-vesting-contracts-e73da32fb3b4",
+            "https://docs.mavryk.org/node-validating/overview/"
+        ]
+    },
+    {
+        "id": 199,
+        "code": "NAC",
+        "decision": "own",
+        "targetCode": "NAC",
+        "targetName": "NA Chain",
+        "nativeFlag": false,
+        "evidence": "Gate lists GAT ('Gather') on network NAC with contract '16' and NAC on NAC. Gather's official site lists NA Chain as its high-performance EVM-compatible chain, and the NAC Blockchain repo says NAC is an independently developed RWA-native public chain (Charter language, NRPC3.0). Gate's NAC network is NA Chain; keep NAC as own known chain 'NA Chain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.gather.top/about",
+            "https://git.newassetchain.io/nacadmin/NAC_Blockchain/src/commit/8ae7ae25016c93f865582e46f352ec4b45d16da4",
+            "https://www.coindesk.com/zh/price/gat"
+        ]
+    },
+    {
+        "id": 154,
+        "code": "NEON",
+        "decision": "own",
+        "targetCode": "NEON",
+        "targetName": "NEON EVM",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists NEON ('NEON EVM') on network NEON with no contract address; Gate also lists it on bridged network(s) SOL. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'NEON EVM'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 264,
+        "code": "NEURO",
+        "decision": "own",
+        "targetCode": "NEURO",
+        "targetName": "NeuroWeb",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists NEURO ('NeuroWeb') on network NEURO with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'NeuroWeb'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 192,
+        "code": "NIBI",
+        "decision": "merge",
+        "targetCode": "NIBIRU",
+        "targetName": "Nibiru",
+        "nativeFlag": true,
+        "evidence": "Gate lists NIBI ('Nibiru') natively on network NIBI; KuCoin lists the same NIBI coin on network Nibiru with native contract unibi (existing pending chain NIBIRU). Merge into NIBIRU.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 231,
+        "code": "NUM",
+        "decision": "merge",
+        "targetCode": "NUMBERS",
+        "targetName": "Numbers",
+        "nativeFlag": true,
+        "evidence": "Gate lists NUM ('Numbers Protocol') natively on network NUM (plus BSC/ETH); KuCoin lists the same NUM coin on network Numbers (existing pending chain NUMBERS). Merge into NUMBERS.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 233,
+        "code": "OAS",
+        "decision": "own",
+        "targetCode": "OAS",
+        "targetName": "Oasys",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists OAS ('Oasys') on network OAS with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Oasys'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 275,
+        "code": "OCTA",
+        "decision": "own",
+        "targetCode": "OCTA",
+        "targetName": "Octaspace",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists OCTA ('Octaspace') on network OCTA with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Octaspace'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 244,
+        "code": "QKC",
+        "decision": "own",
+        "targetCode": "QKC",
+        "targetName": "QuarkChain",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists QKC ('QuarkChain') on network QKC with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'QuarkChain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 205,
+        "code": "QUAI",
+        "decision": "own",
+        "targetCode": "QUAI",
+        "targetName": "Quai Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists QUAI ('Quai Network') on network QUAI with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Quai Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 252,
+        "code": "RBNT",
+        "decision": "own",
+        "targetCode": "RBNT",
+        "targetName": "Redbelly Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists RBNT ('Redbelly Network') on network RBNT with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Redbelly Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 259,
+        "code": "REEF",
+        "decision": "own",
+        "targetCode": "REEF",
+        "targetName": "Reef",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists REEF ('Reef') on network REEF with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Reef'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 210,
+        "code": "RITUAL",
+        "decision": "merge",
+        "targetCode": "RITUAL_CHAIN",
+        "targetName": "Ritual Chain",
+        "nativeFlag": true,
+        "evidence": "Gate lists RITUAL ('Ritual') natively on network RITUAL; KuCoin lists the same RITUAL coin on network Ritual Chain (existing pending chain RITUAL_CHAIN). Merge into RITUAL_CHAIN.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 177,
+        "code": "SCLEGACY",
+        "decision": "pending",
+        "targetCode": null,
+        "targetName": null,
+        "nativeFlag": false,
+        "evidence": "Gate lists Siacoin SC on two networks, SC (enabled) and SCLEGACY (deposit and withdraw disabled). Sia's v2 hardfork activated at block 526,000 on 2025-06-06 and requires every user/wallet/exchange to upgrade; Gate announced it completed the upgrade, upgraded tokens to the new mainnet, and updated SC deposit addresses. So SCLEGACY is a legacy Sia network distinct from current Sia (existing known chain SC). Official Sia material does not name a separate legacy chain or say whether Gate's label is the retired pre-v2 Sia chain, SiaClassic, or just a retired address format; do not merge into SC, and hold pending operator confirmation.",
+        "sources": [
+            "https://docs.sia.tech/miscellaneous/v2",
+            "https://www.gate.com/zh-tw/announcements/article/45618/gate-supports-siacoin-sc-hard-fork-upgrade",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 247,
+        "code": "SCRT",
+        "decision": "own",
+        "targetCode": "SCRT",
+        "targetName": "Secret",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists SCRT ('Secret') on network SCRT with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Secret'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 258,
+        "code": "SHFT",
+        "decision": "own",
+        "targetCode": "SHFT",
+        "targetName": "Shyft Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists SHFT ('Shyft Network') on network SHFT with no contract address; Gate also lists it on bridged network(s) ETH. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Shyft Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 246,
+        "code": "SHM",
+        "decision": "merge",
+        "targetCode": "SHARDEUM",
+        "targetName": "Shardeum",
+        "nativeFlag": true,
+        "evidence": "Gate lists SHM ('Shardeum') natively on network SHM; KuCoin lists the same SHM coin on network Shardeum (existing pending chain SHARDEUM). Merge into SHARDEUM.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 204,
+        "code": "SMART",
+        "decision": "own",
+        "targetCode": "SMART",
+        "targetName": "SMART",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists SMART ('SMART') on network SMART with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'SMART'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 245,
+        "code": "SOVRBTC",
+        "decision": "merge",
+        "targetCode": "RSK",
+        "targetName": "RSK",
+        "nativeFlag": false,
+        "evidence": "Gate labels Rootstock 'SOVRBTC': RIF token contract 0x2aCc95758f8b5F583470bA265Eb685a8f45fC9D5 is identical on Gate SOVRBTC and on Binance/Bitget/LBank RSK; KuCoin lists RIF on chainId 'rbtc' (Rootstock) with the same contract. Gate chain review also suggests RSK with sharedContracts:1. SOVRBTC is distinct from BTC but the same network as RSK; merge into RSK.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "https://www.binance.com/bapi/capital/v1/public/capital/getNetworkCoinAll",
+            "http://localhost:3001/analytics/chain-review?limit=100&page=2",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 287,
+        "code": "STOC",
+        "decision": "own",
+        "targetCode": "STOC",
+        "targetName": "STO Chain",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists STOC ('STO Chain') on network STOC with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'STO Chain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 249,
+        "code": "STT",
+        "decision": "own",
+        "targetCode": "STT",
+        "targetName": "Statter Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists STT ('Statter Network') on network STT with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Statter Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 250,
+        "code": "TBC",
+        "decision": "merge",
+        "targetCode": "TURINGBITCHAIN",
+        "targetName": "TuringBitChain",
+        "nativeFlag": true,
+        "evidence": "Gate lists TBC ('TuringBitChain') natively on network TBC; LBank lists the same TBC coin on network turingbitchain (existing pending chain TURINGBITCHAIN). Merge into TURINGBITCHAIN.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.lbank.info/v2/assetConfigs.do",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 178,
+        "code": "TX",
+        "decision": "own",
+        "targetCode": "TX",
+        "targetName": "TX",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists TX ('TX') on network TX with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'TX'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 251,
+        "code": "U2U",
+        "decision": "own",
+        "targetCode": "U2U",
+        "targetName": "U2U Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists U2U ('U2U Network') on network U2U with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'U2U Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 201,
+        "code": "VARA",
+        "decision": "own",
+        "targetCode": "VARA",
+        "targetName": "Vara Network",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists VARA ('VaraNetwork') on network VARA with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Vara Network'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 179,
+        "code": "VC",
+        "decision": "own",
+        "targetCode": "VC",
+        "targetName": "VinuChain",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists VC ('VinuChain') on network VC with no contract address; Gate also lists it on bridged network(s) BSC. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'VinuChain'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 255,
+        "code": "VFY",
+        "decision": "merge",
+        "targetCode": "ZKVERIFY",
+        "targetName": "zkVerify",
+        "nativeFlag": true,
+        "evidence": "Gate lists VFY ('zkVerify') natively on network VFY; KuCoin lists the same VFY coin on network Zkverify (existing pending chain ZKVERIFY). Merge into ZKVERIFY.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.kucoin.com/api/v3/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 181,
+        "code": "WAXL",
+        "decision": "merge",
+        "targetCode": "AXL",
+        "targetName": "AXL",
+        "nativeFlag": false,
+        "evidence": "Gate's currency WAXL is named 'Axelar' and is native on the WAXL network, with bridged ARBEVM/BASEEVM/BSC/ETH/LINEAETH/MATIC/OPETH entries. Binance/Bybit list Axelar (AXL) natively on network AXL (existing known chain AXL). Gate uses ticker WAXL for Axelar while the lister coin is AXL. Merge WAXL into AXL.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://www.binance.com/bapi/capital/v1/public/capital/getNetworkCoinAll",
+            "https://api.bybit.com/v5/asset/coin/query-info",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 262,
+        "code": "XEM",
+        "decision": "own",
+        "targetCode": "XEM",
+        "targetName": "NEM",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists XEM ('NEM') on network XEM with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'NEM'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 263,
+        "code": "XNA",
+        "decision": "own",
+        "targetCode": "XNA",
+        "targetName": "Neurai",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists XNA ('Neurai') on network XNA with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Neurai'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 241,
+        "code": "XPLA",
+        "decision": "own",
+        "targetCode": "XPLA",
+        "targetName": "XPLA",
+        "nativeFlag": true,
+        "evidence": "Gate lists coin XPLA (Gate display name CONX) only on network XPLA with no contract address; code equals the coin ticker. XPLA is its own Layer 1 chain and no cross-exchange label or shared contract points it at another existing chain. Keep XPLA as own known chain named XPLA.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://xpla.io/",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    },
+    {
+        "id": 267,
+        "code": "XYM",
+        "decision": "own",
+        "targetCode": "XYM",
+        "targetName": "Symbol",
+        "nativeFlag": true,
+        "evidence": "Gate /spot/currencies lists XYM ('Symbol') on network XYM with no contract address; no other Gate network is listed for it. Code equals the coin ticker and no cross-exchange label or shared contract points this label at a different existing chain. Keep as its own known chain 'Symbol'.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "http://localhost:3001/chain?limit=-1"
+        ]
+    }
+]

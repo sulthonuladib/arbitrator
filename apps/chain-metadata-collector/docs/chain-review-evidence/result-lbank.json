@@ -1,0 +1,554 @@
+[
+    {
+        "id": 379,
+        "code": "ETHERLINK",
+        "decision": "merge",
+        "targetCode": "XTZ",
+        "targetName": "Tezos",
+        "nativeFlag": false,
+        "evidence": "LBank's 'etherlink' rail is Tezos Etherlink, not a separate unrelated network: LBank's own announcement says XTZ tokens support deposits/withdrawals on the ETHERLINK chain (explorer.etherlink.com), and LBank's XU3O8 row on 'etherlink' carries contract 0x79052Ab3C166D4899a1e0DD033aC3b379AF0B1fD, identical to Gate 'XTZEVM' and KuCoin 'XTZ EVM' rows that already resolve to XTZ. The chain-review suggestion also points to XTZ (sharedContracts=1). Merge into existing canonical XTZ.",
+        "sources": [
+            "https://www.lbank.com/id/support/articles/1999068204424495104",
+            "https://explorer.etherlink.com/",
+            "https://docs.etherlink.com/"
+        ]
+    },
+    {
+        "id": 399,
+        "code": "XLAYER",
+        "decision": "own",
+        "targetCode": "XLAYER",
+        "targetName": "X Layer",
+        "nativeFlag": false,
+        "evidence": "LBank's 'xlayer' rail holds OKB and XDOG (XDOG contract 0x0cc24c51bf89c00c5affbfcf5e856c25ecbdb48e). X Layer is OKX's own zkEVM/Polygon-CDK Layer 2 (OKX announcements), distinct from Ethereum and from OKC/OKT. No other canonical chain represents it, so keep XLAYER known as 'X Layer'.",
+        "sources": [
+            "https://www.okx.com/help/announcement-on-the-pp-upgrade-of-x-layer-and-optimisation-of-the-okb-gas",
+            "https://api.lbank.info/v2/assetConfigs.do?assetCode=XDOG"
+        ]
+    },
+    {
+        "id": 361,
+        "code": "XP",
+        "decision": "own",
+        "targetCode": "XP",
+        "targetName": "Xphere",
+        "nativeFlag": true,
+        "evidence": "LBank lists both XP and XEF (XEFFY) on chain 'xp'; LBank's XEF listing describes Xphere (XP) as a Layer 1 with a PoW Proof Chain plus a BFT Main Chain and native token XP. Xphere is its own chain, not another existing chain code. Keep XP known as Xphere.",
+        "sources": [
+            "https://www.lbank.info/zh-TC/support/articles/2130201858268995584",
+            "https://xphere.io/"
+        ]
+    },
+    {
+        "id": 363,
+        "code": "ACCES",
+        "decision": "own",
+        "targetCode": "ACCES",
+        "targetName": "Metacces",
+        "nativeFlag": true,
+        "evidence": "LBank's 'acces' rail is Metacces's own mainnet: Metacces docs give Network Name 'Metacces', Chain ID 2071, RPC https://oli.metacces.com, coin ACCES and explorer explorer.metacces.com. The BEP-20 ACCES token on BSC is a separate bridged representation, not the 'acces' rail. Keep ACCES known as Metacces.",
+        "sources": [
+            "https://docs.metacces.com/whitepaper/metacces-general/blockchain-layer-1/developers/metamask",
+            "https://www.lbank.com/zh-TC/support/articles/1972888479868125184"
+        ]
+    },
+    {
+        "id": 403,
+        "code": "APERTUM",
+        "decision": "own",
+        "targetCode": "APERTUM",
+        "targetName": "Apertum",
+        "nativeFlag": false,
+        "evidence": "LBank's 'apertum' rail is for APTM; Apertum is an EVM-compatible Layer 1 built as an Avalanche subnet with native APTM (Gate project page, apertum.io). It is its own chain, distinct from Avalanche C-Chain (AVAXC), and no existing canonical chain covers it. Keep APERTUM known as Apertum.",
+        "sources": [
+            "https://www.gate.com/no-eu/price/market-data/institutions/fundraising/apertum-26236",
+            "https://apertum.io/"
+        ]
+    },
+    {
+        "id": 395,
+        "code": "APEX",
+        "decision": "own",
+        "targetCode": "APEX",
+        "targetName": "Apex Fusion",
+        "nativeFlag": false,
+        "evidence": "LBank's 'apex' rail is for AP3X; AP3X is Apex Fusion's native token, issued on its PRIME chain (UTXO L1) within the Prime/Vector/Nexus ecosystem (CoinMarketCap, mefmobile overview). No existing canonical chain covers Apex Fusion, so keep APEX known as Apex Fusion (PRIME chain).",
+        "sources": [
+            "https://coinmarketcap.com/currencies/apex-fusion/",
+            "https://mefmobile.org/apex-fusions-prime-chain-and-ap3x-token-what-launched-and-what-remains-unproven/"
+        ]
+    },
+    {
+        "id": 372,
+        "code": "BBSCAN",
+        "decision": "merge",
+        "targetCode": "BOUNCEBIT",
+        "targetName": "BounceBit",
+        "nativeFlag": false,
+        "evidence": "LBank's 'bbscan' rail is for BB, and bbscan.io redirects to BounceBit's explorer explorer.bouncebit.io, so 'bbscan' is BounceBit's own chain (LBank also lists BB's BEP-20 rail separately on BSC). KuCoin ('BounceBit') and Bybit already use existing canonical BOUNCEBIT. Merge BBSCAN into BOUNCEBIT.",
+        "sources": [
+            "https://bbscan.io/",
+            "https://docs.bouncebit.io/",
+            "https://api.lbank.info/v2/assetConfigs.do?assetCode=BB"
+        ]
+    },
+    {
+        "id": 383,
+        "code": "BDAG",
+        "decision": "own",
+        "targetCode": "BDAG",
+        "targetName": "BlockDAG",
+        "nativeFlag": true,
+        "evidence": "LBank's 'bdag' rail is for BDAG; BlockDAG is its own PoW/DAG Layer-1 network with native BDAG (docs.blockdagnetwork.io, MEXC overview). Keep BDAG known as BlockDAG.",
+        "sources": [
+            "https://docs.blockdagnetwork.io/",
+            "https://blog.mexc.com/zh-hant/crypto-knowledge/blockdag-bdag-proof-of-work-network-use-cases-zh-hant/"
+        ]
+    },
+    {
+        "id": 376,
+        "code": "BLACKFORT",
+        "decision": "merge",
+        "targetCode": "BXN",
+        "targetName": "BlackFort",
+        "nativeFlag": false,
+        "evidence": "LBank's 'blackfort' rail is for BXN; Gate lists the same coin BXN with coin name 'Blackfort' on chain 'BXN' (no contract), and BlackFort is an EVM Layer 1 (chain ID 488) with native BXN (blackfort.com). Gate's BXN chain (currently pending) is the same network; merge BLACKFORT into BXN.",
+        "sources": [
+            "https://blackfort.com/developers",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 393,
+        "code": "BOTCHAIN",
+        "decision": "own",
+        "targetCode": "BOTCHAIN",
+        "targetName": "BotChain",
+        "nativeFlag": false,
+        "evidence": "LBank's 'botchain' rail is for METAKPK; BitMart describes Botchain (METAKPK) as the native utility currency of the Metabot ecosystem, built on the Botchain network (a permissioned blockchain). Keep BOTCHAIN known as BotChain.",
+        "sources": [
+            "https://www.bitmart.com/en-US/support/articles/7923014477723/360001026214/51103239141915",
+            "https://botchain.io/"
+        ]
+    },
+    {
+        "id": 384,
+        "code": "BTY",
+        "decision": "own",
+        "targetCode": "BTY",
+        "targetName": "BitYuan",
+        "nativeFlag": true,
+        "evidence": "LBank's 'bty' rail is for BTY; LBank's BTY page describes 'Bit BTY' as its own public-chain network implementing parallel-chain technology, and BitYuan (BTY) is a documented blockchain platform with BTY as its main-chain token. Keep BTY known as BitYuan.",
+        "sources": [
+            "https://www.lbank.com/trade/bty_usdt",
+            "https://bityuan.com/",
+            "https://docs.bityuan.com/zh/guide/00.%E7%BB%8F%E6%B5%8E%E6%A8%A1%E5%9E%8B/4.%E7%87%83%E6%96%99%E6%B6%88%E8%80%97/"
+        ]
+    },
+    {
+        "id": 368,
+        "code": "CITREA",
+        "decision": "merge",
+        "targetCode": "CITREA_MAINNET",
+        "targetName": "Citrea Mainnet",
+        "nativeFlag": false,
+        "evidence": "LBank's 'citrea' rail is for CTR; KuCoin already lists CTR on network 'Citrea Mainnet' → chain CITREA_MAINNET, and Citrea is the Bitcoin ZK rollup with CTR governance token (citrea.xyz). Same network; merge CITREA into existing CITREA_MAINNET. Note CITREA_MAINNET is still pending (code != CTR), so the operator should mark it known; alternatively swap so the shorter CITREA survives, but the two must not both remain.",
+        "sources": [
+            "https://citrea.xyz/",
+            "https://github.com/claude-dev-suite/claude-dev-suite/blob/4a29f4a8e82844212ec6a4d4595c6460ab340e8f/skills/bitcoin/l2/citrea/SKILL.md"
+        ]
+    },
+    {
+        "id": 396,
+        "code": "CPC",
+        "decision": "own",
+        "targetCode": "CPC",
+        "targetName": "CPCoin",
+        "nativeFlag": true,
+        "evidence": "LBank's 'cpc' rail is for CPC; Coinbase describes CPCoin (CPC) as the native coin of the CryptoPerformance CHAIN, its own proprietary blockchain. KuCoin also lists CPC on chain 'CPC'. Keep CPC known as CPCoin.",
+        "sources": ["https://www.coinbase.com/price/cpcoin"]
+    },
+    {
+        "id": 362,
+        "code": "CRATD2C",
+        "decision": "own",
+        "targetCode": "CRATD2C",
+        "targetName": "CratD2C",
+        "nativeFlag": false,
+        "evidence": "LBank's 'cratd2c' rail is for CRAT; CratD2C is a DPoS Layer-1 blockchain (CoinMarketCap; built on an XDC subnet framework but its own chain, cratd2csmartchain.io) with native CRAT. Distinct from XDC; keep CRATD2C known as CratD2C.",
+        "sources": [
+            "https://coinmarketcap.com/currencies/cratd2c/",
+            "https://cratd2csmartchain.io/",
+            "https://www.gate.com/pt-eu/price/market-data/institutions/fundraising/cratd2c-11099"
+        ]
+    },
+    {
+        "id": 385,
+        "code": "CRP",
+        "decision": "own",
+        "targetCode": "CRP",
+        "targetName": "Crypton (Utopia)",
+        "nativeFlag": true,
+        "evidence": "LBank's 'crp' rail is for CRP; LBank's CRP page identifies Crypton (CRP) as the payment unit of the Utopia P2P ecosystem, and Coinbase describes Crypton as operating within its own Utopia P2P network (not an ERC-20). Keep CRP known as Crypton/Utopia.",
+        "sources": [
+            "https://www.lbank.com/trade/crp_usdt",
+            "https://www.coinbase.com/price/utopia"
+        ]
+    },
+    {
+        "id": 375,
+        "code": "DAGS",
+        "decision": "own",
+        "targetCode": "DAGS",
+        "targetName": "Dagcoin",
+        "nativeFlag": true,
+        "evidence": "LBank's 'dags' rail is for DAGS (coin Dagcoin on LBank's token page), separate from LBank's 'bep20(bsc)' rail for the same coin. Dagcoin is a distinct project from Constellation's DAG chain (chain DAG) — do NOT merge into DAG. Keep DAGS known as Dagcoin.",
+        "sources": [
+            "https://www.lbank.com/tokens/lbank-dags",
+            "https://www.lbank.com/ro/support/articles/2008787054351089664"
+        ]
+    },
+    {
+        "id": 380,
+        "code": "DIGIBYTE",
+        "decision": "merge",
+        "targetCode": "DGB",
+        "targetName": "DigiByte",
+        "nativeFlag": false,
+        "evidence": "LBank's 'digibyte' rail is for DGB; Gate lists DGB as coin 'DigiByte' on chain 'DGB', and existing canonical DGB is shared by Binance/Gate/KuCoin/Bybit/Tokocrypto. Same network; merge DIGIBYTE into DGB. (Pintu's 'Digibyte' label has the same duplicate.)",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.lbank.info/v2/assetConfigs.do?assetCode=DGB"
+        ]
+    },
+    {
+        "id": 382,
+        "code": "ECASH",
+        "decision": "merge",
+        "targetCode": "XEC",
+        "targetName": "eCash",
+        "nativeFlag": false,
+        "evidence": "LBank's 'ecash' rail is for XEC; eCash's ticker is XEC and Gate lists XEC as coin 'eCashxec' on chain 'XEC', matching existing canonical XEC shared by Binance/Gate/KuCoin/Bybit/Tokocrypto. Merge ECASH into XEC.",
+        "sources": [
+            "https://api.gateio.ws/api/v4/spot/currencies",
+            "https://api.lbank.info/v2/assetConfigs.do?assetCode=XEC"
+        ]
+    },
+    {
+        "id": 366,
+        "code": "ELCASH",
+        "decision": "own",
+        "targetCode": "ELCASH",
+        "targetName": "Electric Cash",
+        "nativeFlag": true,
+        "evidence": "LBank's 'elcash' rail is for ELCASH; Electric Cash is its own SHA-256 blockchain merged-mined with Bitcoin (CoinMarketCap), not an Ethereum token. Keep ELCASH known as Electric Cash.",
+        "sources": ["https://coinmarketcap.com/currencies/electric-cash/"]
+    },
+    {
+        "id": 394,
+        "code": "ELYSIUM",
+        "decision": "own",
+        "targetCode": "ELYSIUM",
+        "targetName": "Elysium",
+        "nativeFlag": false,
+        "evidence": "LBank's 'elysium' rail is for MONTRA (contract 0x063F7Cc5339f92a5FD7BaF3D22233044FdA1F327); Elysium is a separate optimistic Layer-2 rollup built by Kinetiq on Arbitrum Orbit that settles to HyperEVM and uses HYPE as gas. It is a distinct network, not HyperEVM/HYPE itself. Keep ELYSIUM known as Elysium.",
+        "sources": [
+            "https://www.bitrue.com/blog/how-to-launch-and-trade-tokens-on-montra-elysium",
+            "https://pintu.co.id/en/academy/post/what-is-elysium-hyperliquid"
+        ]
+    },
+    {
+        "id": 401,
+        "code": "ENERGI",
+        "decision": "merge",
+        "targetCode": "NRG",
+        "targetName": "Energi",
+        "nativeFlag": false,
+        "evidence": "LBank's 'energi' rail is for NRG; Energi is its own Gen-3 blockchain with native NRG (wiki.energi.world) and KuCoin lists NRG on network 'NRG'. There is no ENERGI canonical chain; the NRG chain row is not yet in current lister DB but is the KuCoin snapshot code and is clearly canonical (coin ticker), so merge ENERGI into NRG rather than keeping two codes.",
+        "sources": [
+            "https://wiki.energi.world/docs/about",
+            "https://wiki.energi.world/docs/energiswap/connect-energi-network"
+        ]
+    },
+    {
+        "id": 374,
+        "code": "EVM",
+        "decision": "merge",
+        "targetCode": "CFXEVM",
+        "targetName": "Conflux eSpace",
+        "nativeFlag": false,
+        "evidence": "LBank's 'evm' rail is for CFX: LBank's announcement says it supports CFX deposits/withdrawals on the 'Conflux eSpace (EVM)' chain. LBank separately lists CFX on 'conflux' (Core, chain CFX); Binance and Gate list CFX on CFXEVM (known: Conflux eSpace). Merge EVM into CFXEVM.",
+        "sources": [
+            "https://www.lbank.com/zh-TC/support/articles/22290170999193",
+            "http://doc.confluxnetwork.org/docs/espace/DeveloperQuickstart/"
+        ]
+    },
+    {
+        "id": 388,
+        "code": "FRTS",
+        "decision": "own",
+        "targetCode": "FRTS",
+        "targetName": "Fruits",
+        "nativeFlag": true,
+        "evidence": "LBank's 'frts' rail is for FRTS; Fruits has its own Proof-of-Capacity blockchain (Fruits whitepaper/Fruits Blockchain docs) and LBank lists it as its own network. Keep FRTS known as Fruits.",
+        "sources": [
+            "https://whitepaper.fruitsblockchain.com/1.-basic-development-of-fsfp-fruits-social-finance-platform/1-6.-overview-of-fruits-poc-technology-and-original-blockchain/1-6-3.-low-power-consumption",
+            "https://www.htx.co.zw/ur-pk/price/frts"
+        ]
+    },
+    {
+        "id": 391,
+        "code": "HAVAH",
+        "decision": "own",
+        "targetCode": "HAVAH",
+        "targetName": "HAVAH",
+        "nativeFlag": false,
+        "evidence": "LBank's 'havah' rail is for HVH; HAVAH Chain is its own proprietary blockchain whose native coin is HVH (docs.havah.io), and Gate lists HVH as coin 'HAVAH Chain' on chain 'HVH'. No canonical HVH chain exists in lister yet (only HAVAH), so keep HAVAH known as HAVAH and alias Gate's HVH label into HAVAH, otherwise the import will create a duplicate HVH chain.",
+        "sources": [
+            "https://docs.havah.io/havah/what-is-havah/havah-chain",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    },
+    {
+        "id": 387,
+        "code": "KATAN",
+        "decision": "merge",
+        "targetCode": "KATANA",
+        "targetName": "Katana",
+        "nativeFlag": false,
+        "evidence": "LBank's 'katan' rail is for KAT; LBank's listing announcement names KAT (Katana), and Binance/Gate/KuCoin already list KAT on Katana (existing canonical KATANA; contract 0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d). Merge KATAN into KATANA.",
+        "sources": [
+            "https://www.lbank.com/id/support/articles/2034250535485308928",
+            "https://docs.katana.network/"
+        ]
+    },
+    {
+        "id": 364,
+        "code": "KITEAI",
+        "decision": "own",
+        "targetCode": "KITEAI",
+        "targetName": "Kite AI",
+        "nativeFlag": false,
+        "evidence": "LBank's 'kiteai' rail is for KITE; Kite AI is a sovereign PoS EVM Layer-1 with chain name 'KiteAI Mainnet' (docs.gokite.ai), distinct from ETH/BSC/AVAX where the KITE token also trades. Keep KITEAI known as Kite AI.",
+        "sources": ["https://docs.gokite.ai/", "https://gokite.ai/"]
+    },
+    {
+        "id": 397,
+        "code": "LAYERK",
+        "decision": "own",
+        "targetCode": "LAYERK",
+        "targetName": "LayerK",
+        "nativeFlag": false,
+        "evidence": "LBank's 'layerk' rail is for LYK; LayerK is its own operational blockchain network with LYK token (docs.layerk.com, layerk.com). Keep LAYERK known as LayerK.",
+        "sources": ["https://docs.layerk.com/", "https://layerk.com/"]
+    },
+    {
+        "id": 371,
+        "code": "LIGHTCHAIN",
+        "decision": "own",
+        "targetCode": "LIGHTCHAIN",
+        "targetName": "Lightchain AI",
+        "nativeFlag": false,
+        "evidence": "LBank's 'lightchain' rail is for LCAI; Lightchain AI runs its own mainnet (genesis 2026-05-05, native LCAI; docs.lightchain.ai). Keep LIGHTCHAIN known as Lightchain AI.",
+        "sources": [
+            "https://docs.lightchain.ai/docs/getting-started/mainnet/mainnet-overview",
+            "https://lightchain.ai/"
+        ]
+    },
+    {
+        "id": 367,
+        "code": "MCOIN",
+        "decision": "own",
+        "targetCode": "MCOIN",
+        "targetName": "mCoin Chain",
+        "nativeFlag": true,
+        "evidence": "LBank's 'mcoin' rail is for MCOIN; mCoin Chain is a sharded multichain/relay network with MCOIN as native token (Coinbase). Keep MCOIN known as mCoin Chain.",
+        "sources": ["https://www.coinbase.com/price/mcoin1"]
+    },
+    {
+        "id": 369,
+        "code": "MERLINCHAIN",
+        "decision": "merge",
+        "targetCode": "MERLIN",
+        "targetName": "Merlin",
+        "nativeFlag": false,
+        "evidence": "LBank's 'merlinchain' rail is for MERL with contract 0x5c46bff4b38dc1eae09c5bac65872a1d8bc87378, identical to the MERL contract on KuCoin/Bybit/Bitget 'Merlin' rows that already resolve to existing canonical MERLIN (known). Merge MERLINCHAIN into MERLIN (LBank's MERL page describes Merlin Chain, a Bitcoin L2).",
+        "sources": [
+            "https://www.lbank.com/trade/merl_usdt",
+            "https://docs.merlinchain.io/",
+            "https://api.lbank.info/v2/assetConfigs.do?assetCode=MERL"
+        ]
+    },
+    {
+        "id": 377,
+        "code": "MINTSCAN",
+        "decision": "merge",
+        "targetCode": "SAGA",
+        "targetName": "Saga",
+        "nativeFlag": false,
+        "evidence": "LBank's SAGA row uses 'mintscan' as the chain label — that is the Cosmos explorer mintscan.io, and LBank's own SAGA listing links explorer mintscan.io/saga. SAGA is Saga's own Layer-1 and existing canonical SAGA (known) is used by Binance/Gate/Bitget/Pintu/Tokocrypto. Merge MINTSCAN into SAGA.",
+        "sources": [
+            "https://www.lbank.com/zh-TC/support/articles/1956244550846513152",
+            "https://saga.xyz/"
+        ]
+    },
+    {
+        "id": 398,
+        "code": "MOBICK",
+        "decision": "own",
+        "targetCode": "MOBICK",
+        "targetName": "Mobick",
+        "nativeFlag": false,
+        "evidence": "LBank's 'mobick' rail is for BMB; Mobick is a PoW blockchain forked from Bitcoin with native BMB (mobick.io docs). BMB also exists on Solana per KuCoin, but the 'mobick' rail is Mobick's own mainnet. Keep MOBICK known as Mobick.",
+        "sources": [
+            "https://mobick.io/docs/network-overview",
+            "https://mobick.io/wallet"
+        ]
+    },
+    {
+        "id": 392,
+        "code": "NEO_X",
+        "decision": "own",
+        "targetCode": "NEO_X",
+        "targetName": "Neo X",
+        "nativeFlag": false,
+        "evidence": "LBank's 'neo-x' rail is for GAS; Neo X mainnet (chain ID 47763) uses GAS as its native currency (xdocs.ngd.network). LBank separately lists GAS on 'neo-n3' and 'neo legacy' (which resolve to NEO), so 'neo-x' is Neo X, a distinct EVM L1 — not Neo N3. Keep NEO_X known as Neo X.",
+        "sources": [
+            "https://xdocs.ngd.network/development/networks",
+            "https://xdocs.ngd.network/governance/governance-in-neo-x"
+        ]
+    },
+    {
+        "id": 402,
+        "code": "OGY",
+        "decision": "merge",
+        "targetCode": "ICP",
+        "targetName": "Internet Computer",
+        "nativeFlag": true,
+        "evidence": "LBank's OGY page states 'Underlying Blockchain: Internet Computer', and ORIGYN (OGY) is built on the Internet Computer with its ledger/governance on an ICP SNS. So LBank's 'ogy' chain label actually denotes Internet Computer; existing canonical ICP (known) is the target. Merge OGY into ICP.",
+        "sources": [
+            "https://www.lbank.com/trade/ogy_usdt",
+            "https://www.binance.com/en/square/post/345356477681233",
+            "https://dashboard.origyn.com/"
+        ]
+    },
+    {
+        "id": 404,
+        "code": "OROBIT",
+        "decision": "own",
+        "targetCode": "OROBIT",
+        "targetName": "OroBit",
+        "nativeFlag": false,
+        "evidence": "LBank lists XRB on both 'orobit' and 'erc20' (ERC-20 contract 0xe3338e684c636e913763a2e369455eA3E7AEce70). OroBit has its own explorer (explorer.orobit.ai) and describes its own Layer-2 infrastructure on Bitcoin (orobit.ai); the 'orobit' rail is therefore the project's own network, separate from the ERC-20 rail. Keep OROBIT known as OroBit.",
+        "sources": [
+            "https://explorer.orobit.ai/",
+            "https://www.lbank.com/zh-TC/support/articles/2026483903862145024"
+        ]
+    },
+    {
+        "id": 370,
+        "code": "PHI",
+        "decision": "own",
+        "targetCode": "PHI",
+        "targetName": "Phicoin",
+        "nativeFlag": true,
+        "evidence": "LBank's 'phi' rail is for PHI; LBank's PHI page identifies PHI as PHICOIN, its own PoW infrastructure/blockchain with the Phihash algorithm (phicoin.net whitepaper). This is not the 'Phi' on-chain identity protocol (on Base). Keep PHI known as Phicoin.",
+        "sources": [
+            "https://www.lbank.com/trade/phi_usdt",
+            "https://phicoin.net/assets/files/phicoin-whitepaper-c5ad7ff077bbf8439765dcd626062580.pdf"
+        ]
+    },
+    {
+        "id": 378,
+        "code": "RELAY",
+        "decision": "merge",
+        "targetCode": "ENJ",
+        "targetName": "Enjin",
+        "nativeFlag": false,
+        "evidence": "LBank's ENJ row uses 'relay' as the chain label and LBank's ENJ page lists 'relay' as the underlying blockchain. Enjin's blockchain has a Relaychain where Enjin Coin (ENJ) is the native token (enjin.io; docs.enjin.io), matching existing canonical ENJ (known) that other exchanges label 'ENJ'/'Enjin'. Merge RELAY into ENJ.",
+        "sources": [
+            "https://www.lbank.com/price/enjincoin",
+            "https://enjin.io/enjin-coin/",
+            "https://docs.enjin.io/"
+        ]
+    },
+    {
+        "id": 381,
+        "code": "RIASPACE",
+        "decision": "own",
+        "targetCode": "RIASPACE",
+        "targetName": "RiaSpace",
+        "nativeFlag": false,
+        "evidence": "LBank's 'riaspace' rail is for RIA; RiaSpace is a public PoW+PoS blockchain with native RIA (LBank listing article, Coinbase). Keep RIASPACE known as RiaSpace.",
+        "sources": [
+            "https://www.advfn.com/stock-market/stock-news/98820878/lbank-exchange-listed-riariaspace",
+            "https://www.coinbase.com/price/riaspace"
+        ]
+    },
+    {
+        "id": 405,
+        "code": "RUBY",
+        "decision": "own",
+        "targetCode": "RUBY",
+        "targetName": "Ruby Chain",
+        "nativeFlag": false,
+        "evidence": "LBank's 'ruby' rail is for RBC; Ruby Currency launched its own POA blockchain (Ruby Chain, chain ID 18359) in September 2023 with RBC as its token (Ruby whitepaper; ruby-manager-web3 supports Ruby Chain/RBC20). Keep RUBY known as Ruby Chain.",
+        "sources": [
+            "https://coinpaprika.com/storage/cdn/whitepapers/2355943088.pdf",
+            "https://pypi.org/project/ruby-manager-web3/"
+        ]
+    },
+    {
+        "id": 386,
+        "code": "SOON",
+        "decision": "own",
+        "targetCode": "SOON",
+        "targetName": "SOON Mainnet",
+        "nativeFlag": true,
+        "evidence": "LBank's 'soon' rail is for SOON; SOON Mainnet is a general-purpose Ethereum Layer 2 powered by Decoupled SVM (docs.soo.network). The SOON token also trades on BSC/SOL, but the 'soon' rail is its own mainnet. Keep SOON known as SOON Mainnet.",
+        "sources": [
+            "https://docs.soo.network/introduction/what-is-soon",
+            "https://www.gate.com/learn/articles/what-is-soon-network/5975"
+        ]
+    },
+    {
+        "id": 389,
+        "code": "TAYCAN",
+        "decision": "own",
+        "targetCode": "TAYCAN",
+        "targetName": "Taycan",
+        "nativeFlag": false,
+        "evidence": "LBank's 'taycan' rail is for GAIA (contract 0x324147fc69415ef9dce49cf2610d76cb51c08334); Taycan is its own EVM+Cosmos chain (chain ID 22023, HUPAYX; chainlist/rpc.info). Distinct from Arbitrum where GAIA also trades. Keep TAYCAN known as Taycan.",
+        "sources": [
+            "https://chainlist.org/chain/22023",
+            "https://rpc.info/taycan",
+            "https://www.taycan.io/"
+        ]
+    },
+    {
+        "id": 373,
+        "code": "THEQRL",
+        "decision": "own",
+        "targetCode": "THEQRL",
+        "targetName": "Quantum Resistant Ledger",
+        "nativeFlag": false,
+        "evidence": "LBank's 'theqrl' rail is for QRL; the Quantum Resistant Ledger is its own post-quantum PoW Layer-1 (theqrl.org; QRL 2.0 testnet). No existing canonical chain; keep THEQRL known as Quantum Resistant Ledger (a code rename to QRL would also be reasonable).",
+        "sources": [
+            "https://www.theqrl.org/",
+            "https://www.theqrl.org/press/qrl-launches-testnet-v2-for-its-postquantum-evmfriendly-blockchain/"
+        ]
+    },
+    {
+        "id": 400,
+        "code": "TURINGBITCHAIN",
+        "decision": "merge",
+        "targetCode": "TBC",
+        "targetName": "TuringBitChain",
+        "nativeFlag": false,
+        "evidence": "LBank's 'turingbitchain' rail is for TBC; Gate lists TBC as coin 'TuringBitChain' on chain 'TBC', and TuringBitChain is its own PoW chain (turingbitchain.com). Gate's TBC chain row is currently pending (code==coin TBC, single exchange) and is auto-known-eligible; merge TURINGBITCHAIN into TBC.",
+        "sources": [
+            "https://turingbitchain.com/",
+            "https://api.gateio.ws/api/v4/spot/currencies"
+        ]
+    }
+]
