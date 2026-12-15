@@ -5,6 +5,7 @@ import {
     ChartIcon,
     CoinsIcon,
     ExchangeIcon,
+    ReviewIcon,
     ServerIcon,
     SignalIcon,
 } from "./icons";
@@ -80,6 +81,13 @@ export const Sidebar = ({ active }: { active?: string }) => (
             </SideBarItem>
             <SideBarItem title="Chains" path="chain" active={active}>
                 <ChainIcon />
+            </SideBarItem>
+            <SideBarItem
+                title="Chain review"
+                path="chain-review"
+                active={active}
+            >
+                <ReviewIcon />
             </SideBarItem>
             <SideBarItem title="Analytics" path="analytics" active={active}>
                 <ChartIcon />

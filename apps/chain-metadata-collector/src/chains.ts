@@ -12,6 +12,7 @@
  * and editable — add entries as mismatches show up in a scrape.
  */
 
+import type { ExchangeSlug } from "./config";
 import { UNMAPPED_CHAIN } from "./config";
 
 type CanonicalChain = { code: string; name: string };
@@ -122,6 +123,17 @@ const CHR: CanonicalChain = { code: "CHR", name: "Chromia" };
 const CHEQ: CanonicalChain = { code: "CHEQ", name: "Cheqd" };
 const ALLO: CanonicalChain = { code: "ALLO", name: "Allora" };
 
+const AR: CanonicalChain = { code: "AR", name: "Arweave" };
+const BABY: CanonicalChain = { code: "BABY", name: "Babylon Genesis" };
+const LUNA: CanonicalChain = { code: "LUNA", name: "Terra" };
+const METIS: CanonicalChain = { code: "METIS", name: "Metis Andromeda" };
+const PEAQ: CanonicalChain = { code: "PEAQ", name: "peaq" };
+const PLASMA: CanonicalChain = { code: "PLASMA", name: "Plasma" };
+const STX: CanonicalChain = { code: "STX", name: "Stacks" };
+const STRAX: CanonicalChain = { code: "STRAX", name: "Stratis" };
+const WAXP: CanonicalChain = { code: "WAXP", name: "WAX" };
+const TAO: CanonicalChain = { code: "TAO", name: "Bittensor" };
+
 const LIGHTNING: CanonicalChain = {
     code: "LIGHTNING",
     name: "Lightning Network",
@@ -130,6 +142,54 @@ const LIGHTNING: CanonicalChain = {
 const ZETA: CanonicalChain = { code: "ZETA", name: "ZetaChain" };
 const ABCORE: CanonicalChain = { code: "ABCORE", name: "AB Core" };
 const BTC: CanonicalChain = { code: "BTC", name: "Bitcoin" };
+
+// New canonical chains verified in the chain-review pass (Gate/LBank/KuCoin/
+// Bybit/Bitget/Binance). See the alias table and chains.test.ts.
+const XAVAX: CanonicalChain = { code: "XAVAX", name: "Avalanche X-Chain" };
+const ARBNOVA: CanonicalChain = { code: "ARBNOVA", name: "Arbitrum Nova" };
+const BITLAYER: CanonicalChain = { code: "BITLAYER", name: "Bitlayer" };
+const BOUNCEBIT: CanonicalChain = { code: "BOUNCEBIT", name: "BounceBit" };
+const BXN: CanonicalChain = { code: "BXN", name: "BlackFort" };
+const CANTON: CanonicalChain = { code: "CANTON", name: "Canton Network" };
+const CSPR: CanonicalChain = { code: "CSPR", name: "Casper" };
+const CITREA: CanonicalChain = { code: "CITREA", name: "Citrea" };
+const CORE: CanonicalChain = { code: "CORE", name: "Core" };
+const STORY: CanonicalChain = { code: "STORY", name: "Story" };
+const DGB: CanonicalChain = { code: "DGB", name: "DigiByte" };
+const XEC: CanonicalChain = { code: "XEC", name: "eCash" };
+const NRG: CanonicalChain = { code: "NRG", name: "Energi" };
+const FB: CanonicalChain = { code: "FB", name: "Fractal Bitcoin" };
+const BOB: CanonicalChain = { code: "BOB", name: "BOB (Build on Bitcoin)" };
+const HASHKEY: CanonicalChain = { code: "HASHKEY", name: "HashKey" };
+const KATANA: CanonicalChain = { code: "KATANA", name: "Katana" };
+const PHANTASMA: CanonicalChain = { code: "PHANTASMA", name: "Phantasma" };
+const KLV: CanonicalChain = { code: "KLV", name: "Klever" };
+const LYX: CanonicalChain = { code: "LYX", name: "LUKSO" };
+const MERLIN: CanonicalChain = { code: "MERLIN", name: "Merlin" };
+const NIBI: CanonicalChain = { code: "NIBI", name: "Nibiru" };
+const NUM: CanonicalChain = { code: "NUM", name: "Numbers Protocol" };
+const ICP: CanonicalChain = { code: "ICP", name: "Internet Computer" };
+const LAT: CanonicalChain = { code: "LAT", name: "PlatON" };
+const RITUAL: CanonicalChain = { code: "RITUAL", name: "Ritual" };
+const SHARDEUM: CanonicalChain = { code: "SHARDEUM", name: "Shardeum" };
+const RSK: CanonicalChain = { code: "RSK", name: "RSK" };
+const TBC: CanonicalChain = { code: "TBC", name: "TuringBitChain" };
+const AXL: CanonicalChain = { code: "AXL", name: "Axelar" };
+const WLD: CanonicalChain = { code: "WLD", name: "World Chain" };
+const VERONA: CanonicalChain = { code: "VERONA", name: "Verona" };
+const ZERO_G: CanonicalChain = { code: "0G", name: "0G (Zero Gravity)" };
+const ZIG: CanonicalChain = { code: "ZIG", name: "ZIGChain" };
+const VFY: CanonicalChain = { code: "VFY", name: "zkVerify" };
+const SAGA: CanonicalChain = { code: "SAGA", name: "Saga" };
+const GT: CanonicalChain = { code: "GT", name: "GateChain" };
+const MEMECORE: CanonicalChain = { code: "MEMECORE", name: "MemeCore" };
+const ETHERLINK: CanonicalChain = { code: "ETHERLINK", name: "Etherlink" };
+const XLAYER: CanonicalChain = { code: "XLAYER", name: "X Layer" };
+const ROBINHOOD: CanonicalChain = { code: "ROBINHOOD", name: "Robinhood" };
+const ETHW: CanonicalChain = { code: "ETHW", name: "EthereumPoW" };
+const IOTA: CanonicalChain = { code: "IOTA", name: "IOTA" };
+const UNICHAIN: CanonicalChain = { code: "UNICHAIN", name: "Unichain" };
+const CRONOS_POS: CanonicalChain = { code: "CRONOS_POS", name: "Cronos POS" };
 
 /**
  * Sentinel labels venues use to mean "this coin is not on a chain" (KuCoin
@@ -349,6 +409,46 @@ const CHAIN_ALIASES = new Map(
         seievm: SEI,
         zksera: ZKSYNC,
         ron: RONIN,
+        // Arbitrator-rs chain table additions (Pintu/Reku/Indodax/Mobee/Bitget/Gate).
+        ar: AR,
+        arweave: AR,
+        baby: BABY,
+        babylon: BABY,
+        gram: TON,
+        kip7: KLAY,
+        luna: LUNA,
+        metis: METIS,
+        metistoken: METIS,
+        oep4: ONT,
+        peaq: PEAQ,
+        peaqevm: PEAQ,
+        plasma: PLASMA,
+        polkadotassethub: DOT,
+        spl: SOL,
+        stacks: STX,
+        statemint: DOT,
+        stellarlumens: XLM,
+        stellartoken: XLM,
+        stratisevm: STRAX,
+        strax: STRAX,
+        stx: STX,
+        wax: WAXP,
+        waxp: WAXP,
+        xdcnetworkxdc: XDC,
+        xpl: PLASMA,
+        zrc2: ZIL,
+        bittensor: TAO,
+        tao: TAO,
+        cchain: AVAXC,
+        chiliz: CHZ,
+        chr: CHR,
+        dym: DYM,
+        enj: ENJ,
+        hyperliquid: HYPE,
+        iotex: IOTX,
+        nervos: CKB,
+        neolegacy: NEO,
+        trc10: TRX,
         // "not a chain" sentinels
         itsnotachain: NOT_A_CHAIN,
         fiatmoney: NOT_A_CHAIN,
@@ -415,8 +515,110 @@ const CHAIN_ALIASES = new Map(
         vaulta: EOS,
         zrc: ETH,
         zircuit: ETH,
+        // Evidence-backed mappings from the chain-review pass. Each label was
+        // checked against the exchange's own docs/network list, contract
+        // addresses, or explorer data; chains.test.ts pins each pair.
+        arbinova: ARBNOVA,
+        avaxxchain: XAVAX,
+        bbn: BABY,
+        bbscan: BOUNCEBIT,
+        blackfort: BXN,
+        btrbtc: BITLAYER,
+        cantonnetwork: CANTON,
+        casper: CSPR,
+        citreamainnet: CITREA,
+        coredao: CORE,
+        datanetwork: STORY,
+        digibyte: DGB,
+        dotah: DOT,
+        ecash: XEC,
+        energi: NRG,
+        fractal: FB,
+        gobob: BOB,
+        gtevm: GT,
+        hsk: HASHKEY,
+        katan: KATANA,
+        kcalp: PHANTASMA,
+        klever: KLV,
+        ksmah: KSM,
+        lukso: LYX,
+        lunanew: LUNA,
+        matice: MATIC,
+        merlbtc: MERLIN,
+        merlinchain: MERLIN,
+        nibiru: NIBI,
+        numbers: NUM,
+        ogy: ICP,
+        platon: LAT,
+        ritualchain: RITUAL,
+        shm: SHARDEUM,
+        sovrbtc: RSK,
+        turingbitchain: TBC,
+        waxl: AXL,
+        worldchain: WLD,
+        xion: VERONA,
+        zerogravity: ZERO_G,
+        zigfinance: ZIG,
+        zkverify: VFY,
+        zkv2: ZKSYNC,
+        // Etherlink is Tezos' EVM L2, its own network rather than Tezos L1.
+        // Gate/KuCoin spell it XTZEVM / XTZ EVM, LBank says etherlink; the
+        // generic EVM qualifier pass must not fold it onto XTZ.
+        etherlink: ETHERLINK,
+        xtzevm: ETHERLINK,
+        tezosevm: ETHERLINK,
+        // Alternative labels published by OKX/Indodax/Pintu for networks that
+        // already have a canonical chain above.
+        xlayer: XLAYER,
+        avalanchexchain: XAVAX,
+        enjinrelaychain: ENJ,
+        ethereumpow: ETHW,
+        n3: NEO,
+        internetcomputer: ICP,
+        iotastardust: IOTA,
+        chia: XCH,
+        robinhoodchain: ROBINHOOD,
+        tfuel: THETA,
+        unichain: UNICHAIN,
+        cronospos: CRONOS_POS,
     } satisfies Record<string, CanonicalChain>),
 );
+
+/**
+ * Labels too generic to resolve globally: `EVM`, `A`, `GAS`, `IP`, `M` or
+ * `RELAY` could mean different things at another venue. These apply only to
+ * the exchange that uses them, backed by that venue's own docs/announcements;
+ * chains.test.ts pins them. Checked before the global alias map.
+ */
+const EXCHANGE_CHAIN_ALIASES = new Map<
+    ExchangeSlug,
+    ReadonlyMap<string, CanonicalChain>
+>([
+    [
+        "gate",
+        new Map<string, CanonicalChain>([
+            ["a", EOS],
+            ["gas", NEO],
+            ["ip", STORY],
+            ["m", MEMECORE],
+        ]),
+    ],
+    [
+        "lbank",
+        new Map<string, CanonicalChain>([
+            ["evm", CFXEVM],
+            ["mintscan", SAGA],
+            ["relay", ENJ],
+        ]),
+    ],
+    [
+        "okx",
+        new Map<string, CanonicalChain>([
+            // OKX's `Data` network is the renamed Story/Data Network chain.
+            ["data", STORY],
+        ]),
+    ],
+]);
 
 export type ResolvedChain = {
     code: string;
@@ -544,24 +746,61 @@ function sanitizeCode(value: string): string {
         .replace(/^_+|_+$/g, "");
 }
 
+/** `Name(TICKER)` → (`Name`, `TICKER`), as MEXC writes chain labels. */
+function splitParens(label: string): [string | undefined, string | undefined] {
+    const open = label.indexOf("(");
+
+    if (open === -1) return [undefined, undefined];
+
+    const close = label.indexOf(")", open);
+
+    if (close === -1) return [undefined, undefined];
+
+    const outer = label.slice(0, open).trim();
+    const inner = label.slice(open + 1, close).trim();
+
+    return [outer || undefined, inner || undefined];
+}
+
 /**
  * Resolve an exchange network label to the chain code/name to store in lister.
  *
- * Lookup order: the raw label, then the adapter's `hint` (KuCoin's `chainId`),
- * then a derivation pass that strips network qualifiers (`ETH`, `EVM`,
- * `MAINNET`, `CHAIN`, …) and folds Bitcoin spellings (SegWit, BRC-20, Runes,
- * Taproot, Ordinals) onto `BTC`. An empty label means "unknown" and resolves to
- * the `UNMPD` placeholder. `canonicalize: false` skips all of it, keeping each
- * venue's own naming untouched.
+ * Lookup order: an exchange-scoped override for labels that are only
+ * meaningful at one venue (`EVM` at LBank, `A`/`GAS` at Gate, …), then the raw
+ * label, then the adapter's `hint` (KuCoin's `chainId`, Pintu's token type),
+ * then the parenthesized parts MEXC uses (`Name(TICKER)`), then a derivation
+ * pass that strips network qualifiers (`ETH`, `EVM`, `MAINNET`, `CHAIN`, …) and
+ * folds Bitcoin spellings (SegWit, BRC-20, Runes, Taproot, Ordinals) onto
+ * `BTC`. An empty label means "unknown" and resolves to the `UNMPD`
+ * placeholder; MEXC's `NONE` is the same placeholder. `canonicalize: false`
+ * skips all of it, keeping each venue's own naming untouched.
  */
 export function resolveChain(
     network: string,
     hint?: string,
     canonicalize = true,
+    exchange?: ExchangeSlug,
 ): ResolvedChain {
     const raw = network.trim();
+    const [outer, inner] = splitParens(raw);
 
     if (canonicalize) {
+        if (squash(raw) === "none") {
+            return {
+                code: UNMAPPED_CHAIN.code,
+                name: UNMAPPED_CHAIN.name,
+                canonical: false,
+            };
+        }
+
+        const exchangeMatch = exchange
+            ? EXCHANGE_CHAIN_ALIASES.get(exchange)?.get(squash(raw))
+            : undefined;
+
+        if (exchangeMatch) {
+            return { ...exchangeMatch, canonical: true };
+        }
+
         const candidates = [raw, hint ?? ""];
 
         for (const candidate of candidates) {
@@ -573,10 +812,22 @@ export function resolveChain(
             }
         }
 
-        const derived = resolveByDerivation(raw, hint);
+        for (const candidate of [outer, inner]) {
+            if (!candidate) continue;
+            const match = CHAIN_ALIASES.get(squash(candidate));
 
-        if (derived) {
-            return { ...derived, canonical: true };
+            if (match) {
+                return { ...match, canonical: true };
+            }
+        }
+
+        for (const candidate of [raw, hint ?? "", outer, inner]) {
+            if (!candidate) continue;
+            const derived = resolveByDerivation(candidate, hint);
+
+            if (derived) {
+                return { ...derived, canonical: true };
+            }
         }
     }
 
@@ -588,7 +839,10 @@ export function resolveChain(
         };
     }
 
-    const code = sanitizeCode(raw);
+    // An unknown `Name(TICKER)` keeps the ticker, matching how other venues
+    // spell the chain (`Bittensor(TAO)` meets `TAO`).
+    const fallback = canonicalize ? (inner ?? raw) : raw;
+    const code = sanitizeCode(fallback);
 
     if (!code) {
         return {
@@ -598,5 +852,5 @@ export function resolveChain(
         };
     }
 
-    return { code, name: raw, canonical: false };
+    return { code, name: outer ?? raw, canonical: false };
 }

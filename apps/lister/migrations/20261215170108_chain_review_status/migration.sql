@@ -1,0 +1,2 @@
+CREATE TYPE "chain_review_status" AS ENUM('known', 'pending', 'approved');--> statement-breakpoint
+ALTER TABLE "chain" ADD COLUMN "reviewStatus" "chain_review_status" DEFAULT 'known'::"chain_review_status" NOT NULL;

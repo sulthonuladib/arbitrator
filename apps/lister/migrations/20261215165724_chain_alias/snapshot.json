@@ -1,0 +1,296 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "52b138b7-8751-400e-9063-b614390c6987",
+  "prevIds": [
+    "6a576a6b-e584-4d60-836c-cbfe2128ecd8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "chain_alias"
+      ],
+      "writes": [
+        "s|tbl|public.chain_alias",
+        "n|tbl|public.chain_alias",
+        "e|tbl|public.chain_alias",
+        "n|rel|public.chain_alias",
+        "n|type|public.chain_alias",
+        "n|rel|public.chain_alias_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chain_alias",
+        "chain_alias_exchange_label_key"
+      ],
+      "writes": [
+        "s|idx|public.chain_alias_exchange_label_key",
+        "n|idx|public.chain_alias_exchange_label_key",
+        "e|idx|public.chain_alias_exchange_label_key",
+        "n|rel|public.chain_alias_exchange_label_key"
+      ],
+      "reads": [
+        "n|tbl|public.chain_alias",
+        "n|sch|public",
+        "n|col|public.chain_alias.exchangeId",
+        "n|col|public.chain_alias.label"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chain_alias"
+      ],
+      "writes": [
+        "s|fk|public.chain_alias.chain_alias_exchangeId_exchange_id_fkey",
+        "n|fk|public.chain_alias.chain_alias_exchangeId_exchange_id_fkey",
+        "e|fk|public.chain_alias.chain_alias_exchangeId_exchange_id_fkey",
+        "n|con|public.chain_alias.chain_alias_exchangeId_exchange_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chain_alias",
+        "n|sch|public",
+        "n|tbl|public.exchange",
+        "n|sch|public",
+        "n|col|public.chain_alias.exchangeId",
+        "n|col|public.exchange.id",
+        "e|uniqueness|public.exchange.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "chain_alias"
+      ],
+      "writes": [
+        "s|fk|public.chain_alias.chain_alias_chainId_chain_id_fkey",
+        "n|fk|public.chain_alias.chain_alias_chainId_chain_id_fkey",
+        "e|fk|public.chain_alias.chain_alias_chainId_chain_id_fkey",
+        "n|con|public.chain_alias.chain_alias_chainId_chain_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.chain_alias",
+        "n|sch|public",
+        "n|tbl|public.chain",
+        "n|sch|public",
+        "n|col|public.chain_alias.chainId",
+        "n|col|public.chain.id",
+        "e|uniqueness|public.chain.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chain_alias",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "chain_alias_id_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "2147483647",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "exchangeId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "label",
+        "type": "varchar(255)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "chainId",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "createdAt",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "updatedAt",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "chain_alias_exchange_label_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "exchangeId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "label",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "chain_alias_exchangeId_exchange_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "exchangeId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "exchange",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "chain_alias_chainId_chain_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "chainId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "chain",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain_alias",
+        "name": "chain_alias_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -15,3 +15,5 @@ export * from "./workers.controller";
 export * from "./signal.controller";
 
 export * from "./analytics.controller";
+
+export * from "./chain-review.controller";

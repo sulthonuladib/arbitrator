@@ -1,0 +1,63 @@
+{
+    "type": "diff",
+    "version": "10",
+    "dialect": "postgres",
+    "id": "6a576a6b-e584-4d60-836c-cbfe2128ecd8",
+    "prevIds": ["71c0ada5-24a6-4dba-abbb-6c0605b5d1f4"],
+    "footprints": [
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "public", "chain_link", "network"],
+            "writes": [
+                "s|col|public.chain_link.network",
+                "n|col|public.chain_link.network",
+                "e|col|public.chain_link.network"
+            ],
+            "reads": ["n|tbl|public.chain_link", "n|sch|public"]
+        },
+        {
+            "statementType": "add_column",
+            "statementTarget": ["column", "public", "chain_link", "contract"],
+            "writes": [
+                "s|col|public.chain_link.contract",
+                "n|col|public.chain_link.contract",
+                "e|col|public.chain_link.contract"
+            ],
+            "reads": ["n|tbl|public.chain_link", "n|sch|public"]
+        }
+    ],
+    "deltas": [
+        {
+            "op": "create",
+            "row": {
+                "schema": "public",
+                "table": "chain_link",
+                "name": "network",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        },
+        {
+            "op": "create",
+            "row": {
+                "schema": "public",
+                "table": "chain_link",
+                "name": "contract",
+                "type": "text",
+                "typeSchema": null,
+                "notNull": false,
+                "dimensions": 0,
+                "default": null,
+                "generated": null,
+                "identity": null,
+                "entityType": "columns"
+            }
+        }
+    ]
+}

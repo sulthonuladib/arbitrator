@@ -41,8 +41,8 @@ export const mexcAdapter: ExchangeAdapter = {
     reportsChains: true,
 
     async fetchNetworks(): Promise<RawCoinNetwork[]> {
-        const apiKey = env.MEXC_API_KEY;
-        const apiSecret = env.MEXC_API_SECRET;
+        const apiKey = env.MEXC_API_KEY ?? env.MEXC_ACCESS_KEY;
+        const apiSecret = env.MEXC_API_SECRET ?? env.MEXC_SECRET_KEY;
 
         if (!apiKey || !apiSecret) {
             throw new MissingCredentialsError(

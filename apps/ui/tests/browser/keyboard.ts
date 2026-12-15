@@ -80,6 +80,7 @@ const chain: ChainSelect = {
     id: 6,
     name: "Test Bitcoin network",
     code: "BTC",
+    reviewStatus: "known",
     ...timestamps,
 };
 
@@ -87,6 +88,7 @@ const availableChain: ChainSelect = {
     id: 7,
     name: "Test Ethereum network",
     code: "ERC20",
+    reviewStatus: "known",
     ...timestamps,
 };
 
@@ -98,6 +100,8 @@ const links: ChainLinkWithChain[] = [
         chain,
         depositEnabled: true,
         withdrawEnabled: false,
+        network: "BTC",
+        contract: null,
         depositDisabledAt: null,
         withdrawDisabledAt: timestamps.createdAt,
         ...timestamps,
@@ -234,6 +238,8 @@ globalThis.fetch = Object.assign(
                 marketId: 4,
                 depositEnabled: true,
                 withdrawEnabled: true,
+                network: "ERC20",
+                contract: null,
                 depositDisabledAt: null,
                 withdrawDisabledAt: null,
                 ...timestamps,

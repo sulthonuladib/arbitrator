@@ -47,6 +47,7 @@ const chain: ChainSelect = {
     id: 3,
     name: "Bitcoin",
     code: "BTC",
+    reviewStatus: "known",
     ...timestamps,
 };
 

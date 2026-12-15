@@ -55,11 +55,20 @@ const envSchema = z.object({
     CMC_API_KEY: optionalString,
     MEXC_API_KEY: optionalString,
     MEXC_API_SECRET: optionalString,
+    /** Aliases used by the local ~/secrets file. */
+    MEXC_ACCESS_KEY: optionalString,
+    MEXC_SECRET_KEY: optionalString,
     OKX_API_KEY: optionalString,
     OKX_API_SECRET: optionalString,
     OKX_API_PASSPHRASE: optionalString,
     BYBIT_API_KEY: optionalString,
     BYBIT_API_SECRET: optionalString,
+    INDODAX_API_KEY: optionalString,
+    INDODAX_API_SECRET: optionalString,
+    /** Alias used by the local ~/secrets file. */
+    INDODAX_SECRET_KEY: optionalString,
+    MOBEE_API_KEY: optionalString,
+    MOBEE_API_SECRET: optionalString,
 
     // nginx TLS reverse proxy
     LOCAL_DOMAIN: z.string().default("localhost"),

@@ -136,7 +136,8 @@ Modes (default: --scrape):
 Scrape options:
   --only <a,b>         Only crawl these exchanges.
                        (binance, gate, indodax, kucoin, mexc, okx, bybit,
-                       bitget; gate-io is an alias)
+                       bitget, pintu, rekeningku-com, mobee, lbank,
+                       tokocrypto, pluang; gate-io/reku are aliases)
   --no-canonicalize    Keep each exchange's raw chain label (skip alias rules).
 
 Import options:
@@ -153,15 +154,27 @@ General:
 
 Environment:
   LISTER_URL           lister service (default: http://localhost:3001).
-  MEXC_API_KEY         MEXC API key (required to crawl MEXC).
+  MEXC_API_KEY         MEXC API key (required to crawl MEXC chains).
   MEXC_API_SECRET      MEXC API secret.
+  OKX_API_KEY / OKX_API_SECRET / OKX_API_PASSPHRASE
+                       Optional; without them OKX falls back to the keyless
+                       fee-amount-infos endpoint (network labels, no state).
+  BYBIT_API_KEY / BYBIT_API_SECRET
+  INDODAX_API_KEY / INDODAX_API_SECRET
+                       Indodax Trade API 2.0; without them Indodax falls back
+                       to public pairs (coin-level UNMPD).
+  MOBEE_API_KEY / MOBEE_API_SECRET
+                       Mobee Open API; without them Mobee falls back to the
+                       public summary (coin-level UNMPD).
 
 Chain names are resolved deterministically (src/chains.ts): the alias table
-plus qualifier rules (XETH/XEVM -> X, Bitcoin SegWit/BRC/Runes -> BTC). Labels
-that still do not resolve become their own chain.
+plus qualifier rules (XETH/XEVM -> X, Bitcoin SegWit/BRC/Runes -> BTC) and
+MEXC's Name(TICKER) labels. Labels that still do not resolve become their own
+chain.
 
-Other exchanges are crawled keylessly. Indodax publishes no chain data, so its
-coins are kept on the UNMPD placeholder.`);
+Binance, Gate, KuCoin, Bitget, Pintu, Reku, LBank, Tokocrypto and Pluang are
+crawled keylessly. Coin-level venues keep unknown networks on the UNMPD
+placeholder.`);
 }
 
 async function runScrape(options: CliOptions): Promise<Snapshot> {
@@ -179,8 +192,9 @@ function printImportSummary(summary: ImportSummary): void {
     const prefix = summary.dryRun ? "[dry-run] " : "";
     console.log(`\n${prefix}import complete.`);
     console.log(
-        `${prefix}chains:   +${summary.chains.created} reused:${summary.chains.reused}`,
+        `${prefix}chains:   +${summary.chains.created} reused:${summary.chains.reused} ->pending:${summary.chains.markedPending} ->known:${summary.chains.markedKnown}`,
     );
+    console.log(`${prefix}mapped by chain review: ${summary.aliased} rows`);
     console.log(
         `${prefix}links:    +${summary.links.created} ~${summary.links.updated} =${summary.links.unchanged}`,
     );

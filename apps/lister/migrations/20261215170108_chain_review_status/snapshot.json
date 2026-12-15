@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b3f810c3-d121-4633-85a9-e502972f0047",
+  "prevIds": [
+    "52b138b7-8751-400e-9063-b614390c6987"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "chain_review_status"
+      ],
+      "writes": [
+        "s|enum|public.chain_review_status",
+        "n|enum|public.chain_review_status",
+        "e|enum|public.chain_review_status",
+        "n|type|public.chain_review_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chain",
+        "reviewStatus"
+      ],
+      "writes": [
+        "s|col|public.chain.reviewStatus",
+        "n|col|public.chain.reviewStatus",
+        "e|col|public.chain.reviewStatus"
+      ],
+      "reads": [
+        "n|tbl|public.chain",
+        "n|sch|public",
+        "n|enum|public.chain_review_status"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "chain_review_status",
+        "values": [
+          "known",
+          "pending",
+          "approved"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chain",
+        "name": "reviewStatus",
+        "type": "chain_review_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'known'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

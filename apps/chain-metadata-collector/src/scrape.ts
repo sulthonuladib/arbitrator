@@ -1,5 +1,12 @@
+import { lister } from "@arbitrator/sdk";
+
 import { resolveChain } from "./chains";
-import { DEFAULT_EXCHANGES, type ExchangeSlug, SOURCE } from "./config";
+import {
+    DEFAULT_EXCHANGES,
+    type ExchangeSlug,
+    isExchangeSlug,
+    SOURCE,
+} from "./config";
 import { getAdapter } from "./exchanges";
 import { MissingCredentialsError } from "./exchanges/types";
 import { formatError } from "./http";
@@ -16,6 +23,44 @@ export type ScrapeOptions = {
 };
 
 /**
+ * Symbols lister tracks per venue, used to extend an adapter's own asset
+ * enumeration (LBank's spot pairs omit some wallet assets). Best-effort: a
+ * missing lister just means scraping falls back to the exchange's own lists.
+ */
+async function listedSymbolsBySlug(): Promise<Map<ExchangeSlug, string[]>> {
+    const bySlug = new Map<ExchangeSlug, Set<string>>();
+
+    try {
+        const exchanges = await lister.exchange.get({ query: { limit: -1 } });
+
+        if (exchanges.error || !exchanges.data?.data) return new Map();
+
+        const slugByExchangeId = new Map(
+            exchanges.data.data.map((exchange) => [exchange.id, exchange.slug]),
+        );
+
+        const markets = await lister.market.get({ query: {} });
+
+        if (markets.error || !markets.data) return new Map();
+
+        for (const market of markets.data) {
+            const slug = slugByExchangeId.get(market.exchangeId);
+
+            if (!slug || !isExchangeSlug(slug)) continue;
+
+            const symbols = bySlug.get(slug) ?? new Set<string>();
+
+            symbols.add(market.exchangeSymbol.toUpperCase());
+            bySlug.set(slug, symbols);
+        }
+    } catch {
+        return new Map();
+    }
+
+    return new Map([...bySlug].map(([slug, symbols]) => [slug, [...symbols]]));
+}
+
+/**
  * Crawl every target exchange's own API and normalize the result into one
  * snapshot of `(exchange, coin, network, flags)` rows.
  *
@@ -29,14 +74,22 @@ export async function scrape(options: ScrapeOptions = {}): Promise<Snapshot> {
 
     const networks: NetworkSnapshot[] = [];
     const exchanges: ExchangeScrapeResult[] = [];
+    const listedSymbols = await listedSymbolsBySlug();
 
     for (const slug of slugs) {
         const adapter = getAdapter(slug);
         process.stdout.write(`scraping ${adapter.label}... `);
 
         try {
-            const raw = await adapter.fetchNetworks();
+            const raw = await adapter.fetchNetworks({
+                listedSymbols: listedSymbols.get(slug),
+            });
+
             const coins = new Set<string>();
+
+            const reportsChains = adapter.hasChainData
+                ? adapter.hasChainData()
+                : adapter.reportsChains;
 
             for (const entry of raw) {
                 coins.add(entry.exchangeSymbol);
@@ -45,6 +98,7 @@ export async function scrape(options: ScrapeOptions = {}): Promise<Snapshot> {
                     entry.network,
                     entry.networkHint,
                     canonicalize,
+                    slug,
                 );
 
                 networks.push({
@@ -59,7 +113,7 @@ export async function scrape(options: ScrapeOptions = {}): Promise<Snapshot> {
                     withdrawEnabled: entry.withdrawEnabled,
                     contractAddress: entry.contractAddress,
                     unmapped: !resolved.canonical,
-                    unknown: !adapter.reportsChains,
+                    unknown: !reportsChains,
                 });
             }
 

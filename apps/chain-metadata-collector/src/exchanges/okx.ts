@@ -1,14 +1,16 @@
 /**
  * OKX chain metadata.
  *
- * OKX's keyless web endpoints (e.g. `/v2/asset/withdraw/fee-amount-infos`)
- * publish withdrawal network labels only: no contract address and no
- * deposit/withdraw switches. The full per-chain state lives behind the signed
- * `GET /api/v5/asset/currencies` endpoint, so this adapter signs the request
- * with OKX's HMAC scheme. Set `OKX_API_KEY`, `OKX_API_SECRET` and
- * `OKX_API_PASSPHRASE` (read-only access is enough). Without them the adapter
- * throws `MissingCredentialsError`, which the scrape records as a skip rather
- * than failing the whole run.
+ * The full per-chain state (contract address + deposit/withdraw switches) lives
+ * behind the signed `GET /api/v5/asset/currencies` endpoint. Set
+ * `OKX_API_KEY`, `OKX_API_SECRET` and `OKX_API_PASSPHRASE` (read-only access
+ * is enough) to use it.
+ *
+ * Without keys, the keyless web endpoint `/v2/asset/withdraw/fee-amount-infos`
+ * still publishes the network labels per coin, so the adapter falls back to it
+ * (like Mobee/Indodax's public fallbacks). Those labels carry no contract
+ * address and no deposit/withdraw switches, so a listed network counts as open
+ * in both directions, matching the other venues that publish no state.
  */
 
 import { createHmac } from "node:crypto";
@@ -17,16 +19,16 @@ import { env } from "@arbitrator/env-loader";
 
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";
-import { type ExchangeAdapter, MissingCredentialsError } from "./types";
+import type { ExchangeAdapter } from "./types";
 
 const OKX_CURRENCIES_URL = "https://www.okx.com/api/v5/asset/currencies";
 
+/** Keyless web fallback: withdrawal-fee rows list each coin's networks. */
+const OKX_FEE_AMOUNT_INFOS_URL =
+    "https://www.okx.com/v2/asset/withdraw/fee-amount-infos";
+
 /** requestPath signed over — must include the query string, if any. */
 const OKX_CURRENCIES_PATH = "/api/v5/asset/currencies";
-
-const OKX_API_KEY_ENV = "OKX_API_KEY";
-const OKX_API_SECRET_ENV = "OKX_API_SECRET";
-const OKX_API_PASSPHRASE_ENV = "OKX_API_PASSPHRASE";
 
 type OkxCurrency = {
     ccy?: string;
@@ -41,6 +43,18 @@ type OkxResponse = {
     code?: string;
     msg?: string;
     data?: OkxCurrency[];
+};
+
+type OkxFeeInfo = {
+    symbol?: string;
+    fullName?: string;
+    networkName?: string[];
+};
+
+type OkxFeeResponse = {
+    code?: string | number;
+    msg?: string;
+    data?: OkxFeeInfo[];
 };
 
 /**
@@ -73,6 +87,44 @@ function chainLabel(chain: string, ccy: string): string {
     return trimmed;
 }
 
+/**
+ * Read the keyless withdrawal-fee catalogue. It has no switches or contracts,
+ * so every listed network counts as open (the same convention as Pluang,
+ * Pintu and keyless Mobee). `None` networks resolve to the placeholder in
+ * `chains.ts`.
+ */
+export function parseOkxFeeInfos(body: OkxFeeResponse): RawCoinNetwork[] {
+    if (body.code !== undefined && String(body.code) !== "0") {
+        throw new Error(
+            `OKX error: ${body.msg ?? String(body.code ?? "request failed")}`,
+        );
+    }
+
+    const networks: RawCoinNetwork[] = [];
+
+    for (const coin of body.data ?? []) {
+        const exchangeSymbol = coin.symbol?.trim().toUpperCase();
+
+        if (!exchangeSymbol) continue;
+
+        for (const rawLabel of coin.networkName ?? []) {
+            const label = rawLabel.trim();
+
+            if (!label) continue;
+
+            networks.push({
+                exchangeSymbol,
+                coinName: coin.fullName?.trim() || undefined,
+                network: label,
+                depositEnabled: true,
+                withdrawEnabled: true,
+            });
+        }
+    }
+
+    return networks;
+}
+
 export const okxAdapter: ExchangeAdapter = {
     slug: "okx",
     label: "OKX",
@@ -84,10 +136,11 @@ export const okxAdapter: ExchangeAdapter = {
         const passphrase = env.OKX_API_PASSPHRASE;
 
         if (!apiKey || !apiSecret || !passphrase) {
-            throw new MissingCredentialsError(
-                "OKX",
-                `${OKX_API_KEY_ENV} + ${OKX_API_SECRET_ENV} + ${OKX_API_PASSPHRASE_ENV}`,
+            const body = await fetchJson<OkxFeeResponse>(
+                OKX_FEE_AMOUNT_INFOS_URL,
             );
+
+            return parseOkxFeeInfos(body);
         }
 
         const timestamp = new Date().toISOString();

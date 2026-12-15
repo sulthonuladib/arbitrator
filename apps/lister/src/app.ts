@@ -3,6 +3,7 @@ import { openapi } from "@elysia/openapi";
 import { Elysia } from "elysia";
 
 import { analyticsRoutes } from "./core/analytics/analytics.route";
+import { chainAliasRoutes } from "./core/chain-alias/chain-alias.route";
 import { chainLinkRoutes } from "./core/chain-link/chain-link.route";
 import { chainRoutes } from "./core/chain/chain.route";
 import { cryptocurrencyRoutes } from "./core/cryptocurrency/cryptocurrency.route";
@@ -37,6 +38,7 @@ export const app = new Elysia()
     .use(cryptocurrencyRoutes)
     .use(marketRoutes)
     .use(chainLinkRoutes)
+    .use(chainAliasRoutes)
     .use(chainRoutes)
     .use(opportunityRoutes)
     .use(lastPriceRoutes)

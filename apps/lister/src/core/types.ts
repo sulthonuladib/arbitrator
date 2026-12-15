@@ -25,3 +25,17 @@ export type {
     TransferGapOrderBy,
     TransferGapQuery,
 } from "./analytics/analytics.schema";
+
+export type {
+    ChainReview,
+    ChainReviewList,
+    ChainReviewOrderBy,
+    ChainReviewQuery,
+} from "./analytics/chain-review.schema";
+
+export type {
+    ChainAlias,
+    ChainAliasApplyBody,
+    ChainAliasApplyResult,
+    ChainAliasPreview,
+} from "./chain-alias/chain-alias.schema";

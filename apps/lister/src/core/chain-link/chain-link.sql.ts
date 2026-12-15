@@ -22,6 +22,10 @@ export const chainLink = pg.pgTable("chain_link", {
         }),
     withdrawEnabled: pg.boolean().notNull().default(true),
     depositEnabled: pg.boolean().notNull().default(true),
+    /** Exchange's own network label(s) for this chain, e.g. `TRC20` or `BTC, SEGWITBTC`. */
+    network: pg.text(),
+    /** Token contract the exchange reports on this network, when it reports one. */
+    contract: pg.text(),
     /**
      * When the matching flag last went from enabled to disabled; null while
      * enabled. Maintained by the repository, never written by clients.
