@@ -92,7 +92,7 @@ sequenceDiagram
     R->>RC: deliver (one worker per exchange queue, sharded by slug)
     RC->>R: ack the book it supersedes (newest per venue+coin wins)
     RC->>RD: read usdt/idr (cached 5 min, last good value on error)
-    RC->>RD: HSET + HEXPIRE quote <exchangeId>:<cmcId> (batched, no locks)
+    RC->>RD: HSET quote <exchangeId>:<cmcId> (batched, no locks)
     RC->>R: ack the batch once written
     Note over RD: lister joins the quotes onto the legs<br/>(also in Redis) for the signal board
 ```

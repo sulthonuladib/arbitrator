@@ -20,7 +20,6 @@ import {
     normalizedOrderbookSchema,
     type OpportunityQuote,
     OpportunityQuotesKey,
-    QUOTE_TTL_SECONDS,
     quoteField,
     Queues,
 } from "@arbitrator/contracts";
@@ -498,13 +497,12 @@ async function runWriter(): Promise<void> {
 
 /**
  * Store one batch of quotes, then ack it; on failure hand it back to
- * `pending`. One `HSET` for the batch, then one `HEXPIRE` that restarts the
- * TTL of every field just written.
+ * `pending`. One `HSET` for the batch; the last quote per venue+coin persists
+ * until a newer book overwrites it.
  */
 async function writeBatch(batch: PendingBook[]): Promise<void> {
     const startedAt = performance.now();
     const fields: Record<string, string> = {};
-    const names: string[] = [];
 
     try {
         for (const book of batch) {
@@ -514,17 +512,9 @@ async function writeBatch(batch: PendingBook[]): Promise<void> {
             );
             const field = quoteField(book.quote.exchangeId, book.quote.cmcId);
             fields[field] = encodeQuote(book.quote);
-            names.push(field);
         }
 
         await redis.hset(OpportunityQuotesKey, fields);
-        await redis.send("HEXPIRE", [
-            OpportunityQuotesKey,
-            String(QUOTE_TTL_SECONDS),
-            "FIELDS",
-            String(names.length),
-            ...names,
-        ]);
     } catch (cause) {
         stats.failedFlushes += 1;
         logger.error(

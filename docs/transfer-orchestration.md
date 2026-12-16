@@ -262,7 +262,7 @@ orderbook.normalized.<exchange>
   is handled by exactly one process, in order.
 - Per book: price conversion → volume search → the venue's quote for the coin,
   conflated to the newest per (venue, coin) and batch-written to the Redis hash
-  `OpportunityQuotesKey` (`HSET`, per-field `HEXPIRE` 60 s). No database and no
+  `OpportunityQuotesKey` (`HSET`; the last quote persists). No database and no
   locks.
 - Manual acks with `prefetch`: a book is acked once its batch is written (or a
   newer book replaced it), so a crash redelivers rather than loses it.

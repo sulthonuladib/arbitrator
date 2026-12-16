@@ -12,6 +12,7 @@ import { redis } from "bun";
 import { inArray } from "drizzle-orm";
 import { Value } from "typebox/value";
 
+import { FreshCache } from "../../common/fresh-cache";
 import { database } from "../../database/connection";
 import { logger } from "../../logger";
 import { chainLink } from "../chain-link/chain-link.sql";
@@ -208,7 +209,7 @@ export namespace Opportunity {
         ).length;
 
         await redis.set(OpportunityLegsKey, JSON.stringify(desired));
-        legCache = undefined;
+        legCache.invalidate();
 
         return { created, updated, deleted };
     }
@@ -308,15 +309,12 @@ export namespace Opportunity {
     /** Reads within this window share one `HGETALL`. */
     const QUOTE_CACHE_MS = 100;
 
-    let legCache: { legs: SignalLeg[]; loadedAt: number } | undefined;
+    const legCache = new FreshCache<SignalLeg[]>(LEG_CACHE_MS, loadLegs);
 
-    let legLoad: Promise<SignalLeg[]> | undefined;
-
-    let quoteCache:
-        | { quotes: Map<string, OpportunityQuote>; loadedAt: number }
-        | undefined;
-
-    let quoteLoad: Promise<Map<string, OpportunityQuote>> | undefined;
+    const quoteCache = new FreshCache<Map<string, OpportunityQuote>>(
+        QUOTE_CACHE_MS,
+        loadQuotes,
+    );
 
     /** The legs `sync` stored; none when absent or malformed (logged). */
     async function readStoredLegs(): Promise<OpportunityLeg[]> {
@@ -344,25 +342,14 @@ export namespace Opportunity {
     }
 
     async function readLegs(): Promise<SignalLeg[]> {
-        if (legCache && performance.now() - legCache.loadedAt < LEG_CACHE_MS)
-            return legCache.legs;
-
-        legLoad ??= loadLegs().finally(() => {
-            legLoad = undefined;
-        });
-
-        return await legLoad;
+        return await legCache.get();
     }
 
     /** The stored legs, labelled with their exchanges and coin. */
     async function loadLegs(): Promise<SignalLeg[]> {
         const stored = await readStoredLegs();
 
-        if (stored.length === 0) {
-            legCache = { legs: [], loadedAt: performance.now() };
-
-            return [];
-        }
+        if (stored.length === 0) return [];
 
         const exchangeIds = [
             ...new Set(
@@ -421,23 +408,11 @@ export namespace Opportunity {
             legs.push({ ...leg, route, buyExchange, sellExchange, coin });
         }
 
-        legCache = { legs, loadedAt: performance.now() };
-
         return legs;
     }
 
     async function readQuotes(): Promise<Map<string, OpportunityQuote>> {
-        if (
-            quoteCache &&
-            performance.now() - quoteCache.loadedAt < QUOTE_CACHE_MS
-        )
-            return quoteCache.quotes;
-
-        quoteLoad ??= loadQuotes().finally(() => {
-            quoteLoad = undefined;
-        });
-
-        return await quoteLoad;
+        return await quoteCache.get();
     }
 
     async function loadQuotes(): Promise<Map<string, OpportunityQuote>> {
@@ -449,8 +424,6 @@ export namespace Opportunity {
 
             if (quote) quotes.set(field, quote);
         }
-
-        quoteCache = { quotes, loadedAt: performance.now() };
 
         return quotes;
     }

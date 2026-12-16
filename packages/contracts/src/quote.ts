@@ -11,9 +11,9 @@ import { type Static, Type as t } from "typebox";
  * Live per-venue quotes. One hash holds every quote: field
  * `<exchangeId>:<cmcId>`, value the encoded quote. A field is written by
  * exactly one receiver process (the one that owns the exchange's queue), with
- * a plain `HSET`: no row, no lock, no ordering between venues. Each field
- * expires `QUOTE_TTL_SECONDS` after its last write (`HEXPIRE`), so a market
- * that stops streaming drops out on its own.
+ * a plain `HSET`: no row, no lock, no ordering between venues. The last quote
+ * persists until the venue sends a newer book or the field is removed, so a
+ * sparse market that only pushes when its book changes stays available.
  */
 export const OpportunityQuotesKey = "opportunity-quotes" as const;
 
@@ -41,9 +41,6 @@ export const opportunityLegSchema = t.Object({
 export type OpportunityLeg = Static<typeof opportunityLegSchema>;
 
 export const opportunityLegsSchema = t.Array(opportunityLegSchema);
-
-/** A quote not refreshed for this long is gone (per-field `HEXPIRE`). */
-export const QUOTE_TTL_SECONDS = 60;
 
 /**
  * One venue's quote for one coin, as both sides of a leg read it.
