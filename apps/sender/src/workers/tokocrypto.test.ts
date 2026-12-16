@@ -11,6 +11,7 @@ import {
     parseStreamData,
     TokocryptoDepthBodySchema,
     TokocryptoStreamEventSchema,
+    snapshotBook,
     snapshotStream,
     streamTicker,
     toLevel,
@@ -215,6 +216,18 @@ describe("tokocrypto", () => {
             }),
         ).toBe(true);
         expect(parseDepthSnapshot({ code: 0 })).toBeUndefined();
+    });
+
+    test("a REST depth snapshot becomes a publishable book", () => {
+        const snapshot = parseDepthSnapshot(DEPTH_RESPONSE);
+
+        if (!snapshot) throw new Error("live depth capture must parse");
+        const book = snapshotBook(snapshot);
+
+        expect(book.bids[0]).toEqual([34, 34 * 10281]);
+        expect(book.asks[0]).toEqual([35, 35 * 88]);
+        expect(book.bids.map(([price]) => price)).toEqual([34, 33, 32, 31, 30]);
+        expect(book.asks.map(([price]) => price)).toEqual([35, 36, 37, 38, 39]);
     });
 
     test("book seeds from REST and chains diffs by pu", () => {

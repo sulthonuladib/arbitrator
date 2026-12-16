@@ -370,6 +370,14 @@ export class TokocryptoBook {
     }
 }
 
+/** Turn a REST/depth snapshot into a publishable `[price, idr_notional]` book. */
+export function snapshotBook(snapshot: Snapshot, depth = DEPTH_LEVELS): Book {
+    const book = new TokocryptoBook(depth);
+    book.seed(snapshot);
+
+    return book.levels();
+}
+
 function applyRows(side: Map<number, number>, rows: RawLevel[]): void {
     for (const row of rows) {
         const price = Number(row[0]);

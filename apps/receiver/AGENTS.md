@@ -51,12 +51,11 @@ does not reflect `process.title` in `ps`.
   (e.g. Indodax) skip conversion.
 - **Quotes in Redis, no locks.** Each book becomes its venue's quote for the
   coin, one field of the `OpportunityQuotesKey` hash (field
-  `<exchangeId>:<cmcId>`, per-field `HEXPIRE` of 60 s so a market that stops
-  streaming drops out). Books are conflated to the newest per (venue, coin)
-  and written in batches (`HSET` + `HEXPIRE`); writers share no row, so nothing
-  locks. This replaced per-book `UPDATE`s of a Postgres `opportunity` table,
-  which deadlocked under 20 competing processes (10k+ unacked) and lagged as a
-  single process.
+  `<exchangeId>:<cmcId>`). Books are conflated to the newest per (venue, coin)
+  and written in batches (`HSET`); writers share no row, so nothing locks. The
+  last quote persists until a newer book overwrites it. This replaced
+  per-book `UPDATE`s of a Postgres `opportunity` table, which deadlocked under
+  20 competing processes (10k+ unacked) and lagged as a single process.
 - **Sharded by exchange, never competing.** A worker consumes only the
   exchanges whose slug hashes (FNV) to its shard, so one process sees every
   book of a venue, in order: no older book overwrites a newer one and the
