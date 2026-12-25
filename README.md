@@ -1,7 +1,21 @@
-# arbitrator
+# Arbitrator
 
-a monorepo of arbitrage app services.
+Real-time arbitrage and transfer routing dashboard for crypto exchanges.
 
-we use htmx btw.
+## Preview
 
-stack: bun, elysia-v2(aot), htmx btw, drizzle(postgres), rabbitmq, redis.
+### Signals
+
+![Signal board](docs/screenshots/signals.png)
+
+### Coins
+
+![Coins page](docs/screenshots/coins.png)
+
+### Coin assignments
+
+![Coin assignment page](docs/screenshots/assignment.png)
+
+## Stack
+
+Bun, Elysia, HTMX, Drizzle, PostgreSQL, RabbitMQ, Redis.
