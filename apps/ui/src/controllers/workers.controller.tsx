@@ -6,7 +6,7 @@ import { BaseLayout } from "../helpers/BaseLayout";
 import { type AppClients, clientsPlugin } from "../plugins/clients";
 import { htmx } from "../plugins/htmx";
 import { getLastSenderStatus, subscribeToSenderStatus } from "../sender-stream";
-import { apiErrorMessage } from "../utils";
+import { apiErrorMessage, toStringArray } from "../utils";
 import { PageHeading } from "../views/components/PageHeading";
 import {
     renderWorkerRow,
@@ -17,6 +17,30 @@ import {
 } from "../views/pages/WorkersPage";
 
 const slugParam = t.Object({ slug: t.String({ minLength: 1 }) });
+
+/** Bulk form: `slugs` repeats once per checked exchange. */
+const batchBodySchema = t.Object({
+    slugs: t.Optional(t.Union([t.String(), t.Array(t.String())])),
+});
+
+function requestedSlugs(value: string | string[] | undefined): string[] {
+    const seen = new Set<string>();
+    const slugs: string[] = [];
+
+    for (const raw of toStringArray(value)) {
+        const slug = raw.trim();
+
+        if (slug === "" || seen.has(slug)) continue;
+        seen.add(slug);
+        slugs.push(slug);
+    }
+
+    return slugs;
+}
+
+function listNames(slugs: string[]): string {
+    return slugs.join(", ");
+}
 
 /**
  * Eden reports a failed call as `{ status, value }`. Elysia keeps the status
@@ -350,6 +374,132 @@ export const WorkersController = new Elysia({
             hx.reswap("none");
 
             return oneRowResponse(sender, params.slug);
+        },
+    )
+
+    /**
+     * Bulk start: one sender call adds every selected exchange before a single
+     * reconcile, instead of one reconcile request per row. The response still
+     * returns every changed row as a partial for the `none` main swap.
+     */
+    .post(
+        "/workers/start-batch",
+        { body: batchBodySchema },
+        async ({ body, hx, sender }) => {
+            const slugs = requestedSlugs(body.slugs);
+
+            if (slugs.length === 0) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "warning",
+                        message: "Select at least one exchange to start.",
+                    },
+                });
+                hx.reswap("none");
+
+                return "";
+            }
+
+            const { data, error } = await sender.exchanges["start-batch"].post({
+                slugs,
+            });
+
+            if (error || !data) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "error",
+                        message: senderErrorMessage(
+                            error,
+                            "Failed to start selected exchanges.",
+                        ),
+                    },
+                });
+            } else if (data.started.length > 0) {
+                const skipped =
+                    data.skipped.length > 0
+                        ? `; skipped ${listNames(data.skipped.map((item) => item.slug))}`
+                        : "";
+
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: data.skipped.length > 0 ? "warning" : "success",
+                        message: `Started ${listNames(data.started)}${skipped}`,
+                    },
+                });
+            } else if (data.skipped.length > 0) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "warning",
+                        message: `Nothing started; skipped ${listNames(data.skipped.map((item) => item.slug))}`,
+                    },
+                });
+            } else {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "info",
+                        message: "Selected exchanges are already running.",
+                    },
+                });
+            }
+
+            hx.reswap("none");
+
+            return changedRowsResponse(sender);
+        },
+    )
+
+    /** Bulk stop mirrors bulk start: one sender mutation, one reconcile. */
+    .post(
+        "/workers/stop-batch",
+        { body: batchBodySchema },
+        async ({ body, hx, sender }) => {
+            const slugs = requestedSlugs(body.slugs);
+
+            if (slugs.length === 0) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "warning",
+                        message: "Select at least one exchange to stop.",
+                    },
+                });
+                hx.reswap("none");
+
+                return "";
+            }
+
+            const { data, error } = await sender.exchanges["stop-batch"].post({
+                slugs,
+            });
+
+            if (error || !data) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "error",
+                        message: senderErrorMessage(
+                            error,
+                            "Failed to stop selected exchanges.",
+                        ),
+                    },
+                });
+            } else if (data.stopped.length > 0) {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "success",
+                        message: `Stopped ${listNames(data.stopped)}`,
+                    },
+                });
+            } else {
+                hx.triggerEvent({
+                    "make-toast": {
+                        level: "info",
+                        message: "Selected exchanges are already stopped.",
+                    },
+                });
+            }
+
+            hx.reswap("none");
+
+            return changedRowsResponse(sender);
         },
     )
 

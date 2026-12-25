@@ -16,6 +16,13 @@ export type StartResult = { ok: true } | { ok: false; reason: string };
 
 export type StopResult = { ok: true };
 
+export type StartBatchResult = {
+    started: string[];
+    skipped: Array<{ slug: string; reason: string }>;
+};
+
+export type StopBatchResult = { stopped: string[] };
+
 export type TransferableCoinsResult = {
     exchanges: Array<{
         id: number;
@@ -75,26 +82,73 @@ export class Orchestrator {
     ) {}
 
     start(slug: string): StartResult {
-        if (!getWorkerAdapter(slug)) {
-            return { ok: false, reason: "exchange worker not implemented" };
-        }
+        const result = this.startBatch([slug]);
+        const skipped = result.skipped.find((item) => item.slug === slug);
 
-        if (this.started.has(slug)) return { ok: true };
-
-        this.started.add(slug);
-        this.schedule();
-        this.notify();
+        if (skipped) return { ok: false, reason: skipped.reason };
 
         return { ok: true };
     }
 
-    stop(slug: string): StopResult {
-        const had = this.started.delete(slug);
-        this.schedule();
+    /**
+     * Start a selection as one mutation: validate every slug, add the whole
+     * batch to the started set, then trigger a single reconcile and status
+     * push instead of one per exchange.
+     */
+    startBatch(slugs: string[]): StartBatchResult {
+        const started: string[] = [];
+        const skipped: Array<{ slug: string; reason: string }> = [];
+        const seen = new Set<string>();
 
-        if (had) this.notify();
+        for (const slug of slugs) {
+            if (seen.has(slug)) continue;
+            seen.add(slug);
+
+            if (!getWorkerAdapter(slug)) {
+                skipped.push({
+                    slug,
+                    reason: "exchange worker not implemented",
+                });
+                continue;
+            }
+
+            if (this.started.has(slug)) continue;
+            this.started.add(slug);
+            started.push(slug);
+        }
+
+        if (started.length > 0) {
+            this.schedule();
+            this.notify();
+        }
+
+        return { started, skipped };
+    }
+
+    stop(slug: string): StopResult {
+        this.stopBatch([slug]);
 
         return { ok: true };
+    }
+
+    /** Stop a selection with one schedule/notify for the whole batch. */
+    stopBatch(slugs: string[]): StopBatchResult {
+        const stopped: string[] = [];
+        const seen = new Set<string>();
+
+        for (const slug of slugs) {
+            if (seen.has(slug)) continue;
+            seen.add(slug);
+
+            if (this.started.delete(slug)) stopped.push(slug);
+        }
+
+        if (stopped.length > 0) {
+            this.schedule();
+            this.notify();
+        }
+
+        return { stopped };
     }
 
     status(): OrchestratorStatus {

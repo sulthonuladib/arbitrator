@@ -43,6 +43,33 @@ export const senderStopResponseSchema = t.Object({ stopped: t.String() });
 
 export type SenderStopResponse = Static<typeof senderStopResponseSchema>;
 
+/** Bulk start/stop request: one call mutates the whole selection at once. */
+export const senderBatchRequestSchema = t.Object({
+    slugs: t.Array(t.String({ minLength: 1 }), { minItems: 1 }),
+});
+
+export type SenderBatchRequest = Static<typeof senderBatchRequestSchema>;
+
+export const senderBatchStartResponseSchema = t.Object({
+    /** Slugs newly started by this call (already-running ones are omitted). */
+    started: t.Array(t.String()),
+    /** Requested slugs with no worker adapter. */
+    skipped: t.Array(t.Object({ slug: t.String(), reason: t.String() })),
+});
+
+export type SenderBatchStartResponse = Static<
+    typeof senderBatchStartResponseSchema
+>;
+
+export const senderBatchStopResponseSchema = t.Object({
+    /** Slugs actually stopped by this call. */
+    stopped: t.Array(t.String()),
+});
+
+export type SenderBatchStopResponse = Static<
+    typeof senderBatchStopResponseSchema
+>;
+
 /**
  * Sender -> UI push protocol. The socket sends one `snapshot` on connect, then
  * a `status` push on every mutation (start/stop, reconcile topology change,
