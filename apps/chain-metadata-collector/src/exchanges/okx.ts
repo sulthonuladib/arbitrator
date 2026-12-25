@@ -1,16 +1,3 @@
-/**
- * OKX chain metadata.
- *
- * OKX's keyless web endpoints (e.g. `/v2/asset/withdraw/fee-amount-infos`)
- * publish withdrawal network labels only: no contract address and no
- * deposit/withdraw switches. The full per-chain state lives behind the signed
- * `GET /api/v5/asset/currencies` endpoint, so this adapter signs the request
- * with OKX's HMAC scheme. Set `OKX_API_KEY`, `OKX_API_SECRET` and
- * `OKX_API_PASSPHRASE` (read-only access is enough). Without them the adapter
- * throws `MissingCredentialsError`, which the scrape records as a skip rather
- * than failing the whole run.
- */
-
 import { createHmac } from "node:crypto";
 
 import { env } from "@arbitrator/env-loader";
@@ -43,10 +30,6 @@ type OkxResponse = {
     data?: OkxCurrency[];
 };
 
-/**
- * Base64 HMAC-SHA256 signature: `timestamp + method + requestPath + body`.
- * GET has no body, so it is omitted from the pre-hash string.
- */
 function okxSignature(
     secret: string,
     timestamp: string,
@@ -57,11 +40,6 @@ function okxSignature(
         .digest("base64");
 }
 
-/**
- * OKX spells each chain as `<ccy>-<chainName>` (e.g. `USDT-ERC20`,
- * `BTC-Bitcoin`). Strip the redundant coin prefix so one network resolves to a
- * single label across coins; keep the label untouched when it has no prefix.
- */
 function chainLabel(chain: string, ccy: string): string {
     const prefix = `${ccy}-`;
     const trimmed = chain.trim();

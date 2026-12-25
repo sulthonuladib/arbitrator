@@ -24,12 +24,6 @@ import { ValidationErrorList } from "../views/components/FormErrors";
 import { PageHeading } from "../views/components/PageHeading";
 import { CoinPage, CoinResults } from "../views/pages/CryptocurrencyPage";
 
-/**
- * Add form rules. HTML sends strings, so `cmcId` is coerced by `formParse`; the
- * other fields must be non-empty. Kept separate from the API insert schema, and
- * validated in the handler, so failures render inline instead of as an Elysia
- * 422 envelope.
- */
 const addCoinBody = t.Object({
     name: t.String({ minLength: 1, error: "Enter the coin name." }),
     symbol: t.String({ minLength: 1, error: "Enter the ticker symbol." }),

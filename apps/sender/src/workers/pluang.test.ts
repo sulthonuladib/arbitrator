@@ -81,9 +81,6 @@ const TRADING_INFO_BTC = {
     },
 };
 
-// GET .../trading-info?cryptocurrency=USDT: a channel exists, but the coin is
-// not "pro mode" and the socket never publishes a frame for it. The web
-// terminal's Order Book tab says "Order Book tidak tersedia untuk USDT".
 const TRADING_INFO_USDT = {
     statusCode: 200,
     data: {

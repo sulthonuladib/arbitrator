@@ -214,12 +214,6 @@ async function runImport(
     printSummary(summary, "import");
 }
 
-/**
- * Indodax-only live scan. Unlike `--all`, this never reads a CMC snapshot: it
- * re-fetches Indodax pairs, applies maintenance/suspension to the existing
- * assignments, delists markets the venue dropped (and coins left with no
- * market), and only then falls back to CMC's coin map for canonical metadata.
- */
 async function runIndodaxScan(options: {
     dryRun: boolean;
     unmappedChain: boolean;
@@ -239,10 +233,6 @@ async function runIndodaxScan(options: {
     printSummary(summary, "indodax scan");
 }
 
-/**
- * Pintu-only live scan. Pintu has no CMC ids, so the scan resolves its tickers
- * against lister first and reports every conflict/synthetic id before importing.
- */
 async function runPintuReconcile(options: {
     dryRun: boolean;
     prune: boolean;
@@ -257,10 +247,6 @@ async function runPintuReconcile(options: {
     printSummary(summary, "pintu scan");
 }
 
-/**
- * Pluang-only live scan. Resolves Pluang's IDR markets (CMC slug first, ticker
- * fallback) and reports the resolution before importing.
- */
 async function runPluangReconcile(options: {
     dryRun: boolean;
     prune: boolean;
@@ -275,10 +261,6 @@ async function runPluangReconcile(options: {
     printSummary(summary, "pluang scan");
 }
 
-/**
- * Mobee-only live scan. Resolves Mobee's IDR coins (CMC slug first, ticker
- * fallback) and reports the resolution before importing.
- */
 async function runMobeeReconcile(options: {
     dryRun: boolean;
     prune: boolean;

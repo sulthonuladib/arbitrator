@@ -2,11 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { resolveChain } from "./chains";
 
-/**
- * Guards the deterministic chain normalization. The bug that motivated these
- * cases: treating every distinct exchange label as a new chain fragmented one
- * network into many (9 separate Bitcoin chains).
- */
 describe("resolveChain", () => {
     test("folds Bitcoin spellings onto one BTC chain", () => {
         for (const label of [

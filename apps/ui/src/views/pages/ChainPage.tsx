@@ -16,11 +16,6 @@ import { SortableHeader } from "../components/SortableHeader";
 
 const LIMIT_OPTIONS = [10, 20, 50, 100];
 
-/**
- * The filter bar is static chrome: a list request never re-renders it, so the
- * search input keeps its focus and caret. It submits itself into
- * `#chain-list-results`.
- */
 const ChainFilter = (props: Resolved<ListChainInput>) => {
     const active = ChainSearchByOptions.find(
         (option) => option === props.searchBy,
@@ -42,7 +37,7 @@ const ChainFilter = (props: Resolved<ListChainInput>) => {
                 class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
             ></span>
 
-            <div class="join min-w-0 w-full sm:w-auto sm:flex-1">
+            <div class="join min-w-0 w-full sm:w-96">
                 <label class="input join-item min-w-0 flex-1">
                     <span class="sr-only">Search chains</span>
                     <SearchIcon />
@@ -92,15 +87,6 @@ const ChainFilter = (props: Resolved<ListChainInput>) => {
     );
 };
 
-/**
- * The results are the only swap unit. `GET /chain/list` returns exactly this
- * `<div id="chain-list-results">`.
- *
- * The hidden sort inputs live here rather than in the static filter form, so
- * they are refreshed whenever the results are. The native `form` attribute
- * keeps them associated with `#chain-filter`, so search and pagination still
- * carry the sort.
- */
 export const ChainResults = async (props: Resolved<ListChainInput>) => {
     const { data, error } = await lister.chain.get({ query: props });
 
@@ -303,9 +289,6 @@ export const ChainResults = async (props: Resolved<ListChainInput>) => {
     );
 };
 
-/**
- * The full list card: static filter bar plus swappable results.
- */
 export const ChainList = (props: Resolved<ListChainInput>) => (
     <section id="chain-list" class="w-full">
         <div class="card w-full bg-base-100 shadow-sm">

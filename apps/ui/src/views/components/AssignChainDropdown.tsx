@@ -55,10 +55,6 @@ type AvailableProps = {
     data: PaginatedChainList;
 };
 
-/**
- * Search results for the chain picker. Selecting a candidate only moves to
- * step 2; assigning is a separate request.
- */
 export const AvailableChains = ({ coinId, marketId, data }: AvailableProps) => {
     const search = data.meta.search;
 

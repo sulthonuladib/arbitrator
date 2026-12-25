@@ -1,14 +1,3 @@
-/**
- * MEXC chain metadata.
- *
- * Unlike the other venues, MEXC's `GET /api/v3/capital/config/getall` is a
- * private endpoint: it requires an API key, a millisecond `timestamp` and an
- * HMAC-SHA256 `signature` over the querystring. Set `MEXC_API_KEY` and
- * `MEXC_API_SECRET` (read-only access is enough) to crawl it. Without them the
- * adapter throws `MissingCredentialsError`, which the scrape records as a skip
- * rather than failing the whole run.
- */
-
 import { createHmac } from "node:crypto";
 
 import { env } from "@arbitrator/env-loader";

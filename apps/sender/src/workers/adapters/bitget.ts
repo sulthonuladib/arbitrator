@@ -1,14 +1,6 @@
 import type { BookStreamAdapter } from "../book-stream";
 import type { RawLevel } from "../local-orderbook";
 
-/**
- * Bitget v2 public spot `books` channel: a 500-level snapshot on subscribe
- * (`pseq: 0`), then incremental updates. Every update's `pseq` equals the
- * previous frame's `seq`; a break resyncs the book. No checksum is sent on
- * this channel. Unlike Bybit, a bad pair fails only its own arg, and the error
- * frame carries that `arg` (and `op`).
- */
-
 type BitgetLevel = [price: string, size: string];
 
 type BitgetBookData = {
@@ -57,9 +49,7 @@ export const bitgetAdapter: BookStreamAdapter = {
 
     handleFrame(text, ctx) {
         if (text === "pong") return;
-        // SAFETY: every field of the frame type is optional and checked before
-        // use; a frame malformed below that level throws, and book-stream
-        // catches and logs it instead of crashing the worker.
+        // SAFETY: frame fields are optional and validated below; malformed frames throw.
         const frame = JSON.parse(text) as BitgetFrame;
 
         if (frame.event) {

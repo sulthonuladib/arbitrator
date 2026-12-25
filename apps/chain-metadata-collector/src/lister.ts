@@ -1,9 +1,5 @@
 import { formatEdenError, lister } from "@arbitrator/sdk";
 
-/**
- * Every lister call resolves to Eden's `{ data, error }` result. `must` unwraps
- * it and turns a failed call into a thrown error.
- */
 export type Outcome<T> = { data: T | null; error: unknown };
 
 export function must<T>(label: string, result: Outcome<T>): T {

@@ -69,11 +69,6 @@ function statusView(
     };
 }
 
-/**
- * Status badge cell. The reason sits in the tooltip and the accessible name.
- * Below `sm` the connection tally rides along here, since its
- * own columns are hidden.
- */
 export const WorkerStatusCell = ({
     slug,
     started,
@@ -119,11 +114,6 @@ export const WorkerStatusCell = ({
     );
 };
 
-/**
- * Live workers against the expected count (desired subscriptions divided by
- * per-worker capacity), with the per-worker strip underneath. The subscription
- * numbers behind the expectation live in the tooltip.
- */
 export const WorkerCountsCell = ({
     slug,
     desired,
@@ -267,11 +257,6 @@ export const WorkerSelectCell = ({
     </td>
 );
 
-/**
- * Start/stop cell. The buttons return the smallest changed fragment (`hx-swap`
- * is `none`, so the server's `<hx-partial>` does the row morph) and keep the
- * shared indicator because a start/stop round-trips to the orchestrator.
- */
 export const WorkerActionCell = ({
     slug,
     name,
@@ -325,12 +310,6 @@ export const WorkerActionCell = ({
     </td>
 );
 
-/**
- * One exchange in the orchestrator table. Every dynamic cell carries a stable
- * id; the socket and the write endpoints morph the whole `<tr>` in place, so
- * row focus survives a push. The exchange cell is the row header
- * (`scope="row"`) and carries the logo, name, slug and base currency.
- */
 export const ExchangeWorkerRow = ({
     exchange,
     started,

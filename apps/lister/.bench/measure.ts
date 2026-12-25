@@ -1,11 +1,3 @@
-/**
- * Benchmark harness: start a server, wait for the first 200, load it with
- * autocannon, and print startup / RSS / throughput / latency as JSON.
- *
- *   bun .bench/measure.ts --cwd apps/lister --cmd "bun dist/index.js" \
- *     --path "/exchange?limit=10" --port 3001 --label "lister aot rc.0"
- */
-
 type Args = {
     cwd: string;
     cmd: string;

@@ -1,14 +1,6 @@
 import type { ExchangeSlug } from "../config";
 import type { RawCoinNetwork } from "../types";
 
-/**
- * A per-exchange crawler for coin → chain metadata.
- *
- * `reportsChains` is false for venues whose public API only lists tradable
- * coins (Indodax). Those adapters still emit one entry per coin but with an
- * empty network; the scrape marks them `unknown` and the importer keeps them on
- * the `UNMPD` placeholder chain.
- */
 export type ExchangeAdapter = {
     slug: ExchangeSlug;
     label: string;

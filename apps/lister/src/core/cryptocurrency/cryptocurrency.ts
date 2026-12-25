@@ -20,12 +20,6 @@ export namespace Cryptocurrency {
         return paginate({ table: cryptocurrency, input });
     }
 
-    /**
-     * Transfer routes for one coin, as a matrix-friendly read-model. A directed
-     * route exists when the same chain is withdraw-enabled on one of the coin's
-     * markets and deposit-enabled on another, i.e. the coin can move between
-     * those exchanges on that chain.
-     */
     export async function listRoutes(
         cryptocurrencyId: number,
     ): Promise<CryptocurrencyRoutes> {

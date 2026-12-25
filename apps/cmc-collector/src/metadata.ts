@@ -56,10 +56,6 @@ async function fetchCoinMapEntries(): Promise<CoinMapEntry[]> {
     }));
 }
 
-/**
- * Fetch the coin map keyed by CMC slug (lower case). Used for venues that
- * publish CMC slugs but no CMC ids (Mobee).
- */
 export async function fetchCoinMapBySlug(): Promise<Map<string, CoinMapEntry>> {
     const result = new Map<string, CoinMapEntry>();
 
@@ -70,12 +66,6 @@ export async function fetchCoinMapBySlug(): Promise<Map<string, CoinMapEntry>> {
     return result;
 }
 
-/**
- * Fetch the keyless coin map once and keep only the requested ids.
- *
- * The map is the canonical source for a coin's `name`/`symbol`/`slug`; the
- * per-exchange ticker comes from the market-pairs response instead.
- */
 export async function fetchCoinMap(
     ids: ReadonlySet<number>,
 ): Promise<Map<number, CoinMapEntry>> {

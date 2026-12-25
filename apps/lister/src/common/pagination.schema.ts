@@ -2,13 +2,6 @@ import { t } from "elysia";
 
 import { literalUnion, typedSchema, type TypedSchema } from "./typebox";
 
-/**
- * Shared query shape of every `list*` endpoint.
- *
- * Elysia coerces numeric query strings into `t.Integer` automatically, so the
- * schema declares plain integers — no `z.coerce` equivalent is needed. Bounds
- * (`limit` ∈ -1 ∪ 1…100) double as the OpenAPI contract.
- */
 export interface PaginationInput {
     page: number;
     limit: number;
@@ -18,20 +11,8 @@ export interface PaginationInput {
     order: "asc" | "desc";
 }
 
-/**
- * What a caller may send: every field is optional because Elysia fills the
- * schema defaults in. TypeBox's `default` is an annotation only — unlike zod's
- * `.default()` it does not make the *input* optional — so the wrap is what lets
- * Eden clients pass `{ query: { limit: -1 } }` alone.
- */
 export type PaginationInputQuery = Partial<PaginationInput>;
 
-/**
- * `limit` is -1 (everything) or 1…100. TypeBox cannot express "any integer in
- * the range except 0" as a validator (a union would lose query coercion), so
- * routes check it with `isPaginationLimitValid` — same rule the old zod
- * `.refine()` enforced.
- */
 export const paginationLimitMessage =
     "limit must be -1 (all) or between 1 and 100";
 
@@ -93,13 +74,6 @@ export interface PaginationMetadata {
     orderBy: string;
 }
 
-/**
- * Output-only pagination metadata (`data`/`meta` envelope of list endpoints).
- *
- * Plain integers, never coercing: Elysia types a response schema from its input
- * side, so a coercing member would surface `meta.items: unknown` to every Eden
- * client.
- */
 export const paginationMetadataSchema = typedSchema<PaginationMetadata>(
     t.Object({
         items: t.Integer(),

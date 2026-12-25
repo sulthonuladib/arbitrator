@@ -12,11 +12,6 @@ import {
 import { fromDrizzle, literalUnion, typedSchema } from "../../common/typebox";
 import { exchange } from "./exchange.sql";
 
-/**
- * Static shapes of the drizzle-generated schemas. Drizzle stays the source of
- * truth: these are attached to the TypeBox values so `Static<typeof schema>`
- * agrees with the columns the repository reads and writes.
- */
 type ExchangeRow = typeof exchange.$inferSelect;
 
 type ExchangeInsertRow = Omit<

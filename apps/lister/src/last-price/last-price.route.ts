@@ -10,9 +10,7 @@ export const lastPriceRoutes = new Elysia({
     prefix: "/last-price",
     tags: ["last-price"],
 })
-    /**
-     * Last price for one symbol, e.g. `usdt`. Standalone: symbol in, price out.
-     */
+
     .get(
         "/:symbol",
         {

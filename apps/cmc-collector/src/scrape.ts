@@ -29,17 +29,6 @@ type TargetResult = {
     coins: Map<number, CoinFallback>;
 };
 
-/**
- * Scrape every target exchange into a single normalized snapshot: exchanges,
- * their cryptocurrencies, and the market assignments (with per-exchange
- * tickers) that lister consumes.
- *
- * Most venues come from CMC's keyless public data-api: coin identity from the
- * coin map, each market's `exchangeSymbol` from that exchange's own
- * market-pairs response. Indodax is scraped from its own `api/pairs` endpoint
- * because CMC does not carry the ticker Indodax's websocket uses (see
- * `src/indodax.ts`).
- */
 export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
     const exchanges = new Map<number, ExchangeSnapshot>();
     const markets = new Map<string, MarketSnapshot>();
@@ -53,9 +42,6 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
                 ? await scrapeIndodax(target)
                 : await scrapeCmc(target);
 
-        // An exchange that returned nothing is omitted from the snapshot: the
-        // importer leaves exchanges it does not know about untouched, so a
-        // transient empty upstream response cannot disable a whole venue.
         if (!result) continue;
 
         exchanges.set(result.exchange.cmcId, result.exchange);
@@ -171,11 +157,6 @@ async function scrapeCmc(
     };
 }
 
-/**
- * Indodax: one pair list, no pagination. The display ticker becomes
- * `exchangeSymbol`; `is_market_suspended` disables trading and `is_maintenance`
- * flags the market so the importer suspends all of its chain links.
- */
 async function scrapeIndodax(
     target: IndodaxExchangeTarget,
 ): Promise<TargetResult | undefined> {

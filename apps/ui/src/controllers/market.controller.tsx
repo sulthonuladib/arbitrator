@@ -17,11 +17,6 @@ import { MarketTableRow } from "../views/components/MarketTableRow";
 import { PageHeading } from "../views/components/PageHeading";
 import { MarketPage, MarketResults } from "../views/pages/MarketPage";
 
-/**
- * Add form rules. HTML sends strings, so `cmcId` is coerced by `formParse` and
- * `registeredOnCmc` is converted from its `"true"`/`"false"` option value to a
- * boolean; the copy of every failure is rendered inline.
- */
 const exchangeBody = t.Object({
     cmcId: t.Integer({ minimum: 1, error: "Enter a positive CMC ID." }),
     name: t.String({ minLength: 1, error: "Enter the exchange name." }),

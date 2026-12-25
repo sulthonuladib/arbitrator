@@ -6,18 +6,6 @@ import {
     normalizeIndodaxPairs,
 } from "./indodax";
 
-/**
- * Generates the sender worker's Indodax subscription table
- * (`apps/sender/src/workers/orderbooks/indodax-symbols.ts`).
- *
- * lister stores Indodax's display ticker (`traded_currency_unit`, e.g. `T` for
- * Threshold) but the orderbook websocket publishes under the pair id (`id`, or
- * `old_ticker_id` for renamed markets, e.g. `lendidr` for AAVE). The worker only
- * receives a cmcId plus the display ticker, so it needs a CMC id -> pair id
- * table. That table is derived here from the same normalized pair list the
- * importer uses, keeping the two sides in sync.
- */
-
 /** The sender worker file this generator owns. */
 export function indodaxSymbolsFilePath(): string {
     return resolve(
@@ -32,13 +20,6 @@ export function indodaxSymbolsFilePath(): string {
     );
 }
 
-/**
- * CMC id -> websocket pair id, sorted by CMC id.
- *
- * Built through `normalizeIndodaxPairs`, so it inherits the IDR-only filter,
- * the `INDODAX_CMC_ID_ALIASES` folding (3890 MATIC -> 28321 POL) and the
- * `old_ticker_id` preference.
- */
 export function buildIndodaxSubscriptionTable(
     pairs: readonly IndodaxPair[],
 ): Map<number, string> {

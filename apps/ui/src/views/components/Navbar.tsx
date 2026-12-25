@@ -117,9 +117,6 @@ const ThemeDropdown = () => (
     </details>
 );
 
-/**
- * Global top bar. The page heading comes from `BaseLayout`; this is chrome.
- */
 export function Navbar({
     heading,
     children,

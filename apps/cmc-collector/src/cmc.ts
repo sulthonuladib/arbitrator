@@ -1,10 +1,3 @@
-/**
- * Small helpers for the keyless CMC public data-api.
- *
- * Neither coins nor exchanges carry a logo field in the public responses, but
- * CMC serves both from stable id-based URLs.
- */
-
 const COIN_LOGO_BASE = "https://s2.coinmarketcap.com/static/img/coins/64x64";
 
 const EXCHANGE_LOGO_BASE =

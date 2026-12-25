@@ -14,11 +14,6 @@ import { bitgetAdapter } from "./bitget";
 import { bybitAdapter } from "./bybit";
 import { okxAdapter } from "./okx";
 
-/**
- * Frames below are trimmed copies of live frames captured from each exchange
- * (2026-12-01), including the error frames for a pair that does not exist.
- */
-
 type Call = [string, ...unknown[]];
 
 /** A fake runtime that records what the adapter asks for. */

@@ -2,37 +2,12 @@ import { Worker, type WorkerOptions } from "node:worker_threads";
 
 import type { WorkerAdapterConfig } from "./reconcile";
 
-/**
- * A compiled executable (plain or `--aot`) runs from Bun's embedded filesystem.
- */
 const compiled = import.meta.path.startsWith("/$bunfs/");
 
 export type WorkerAdapter = WorkerAdapterConfig & {
-    /**
-     * Start this exchange's worker thread.
-     *
-     * Each adapter writes its worker path as a **literal**, in two forms,
-     * because no single form loads in every layout:
-     *
-     * - source (`bun run src/index.ts`): `new URL("../workers/…", import.meta.url)`
-     *   resolves next to this module;
-     * - compiled (`build.ts`, plain or `--aot`): the workers are extra
-     *   entrypoints embedded under `root: "./src"`, reached as
-     *   `"./workers/orderbooks/<name>.ts"`; the URL form is not rewritten by a
-     *   plain compile.
-     *
-     * The literal is what native AOT needs: it compiles every Worker ahead of
-     * time and rejects one whose file it cannot tell from the call (a URL built
-     * from a variable, TS100082).
-     */
     createWorker: (options: WorkerOptions) => Worker;
 };
 
-/**
- * Per-exchange worker configuration. Only exchanges listed here can be started;
- * an exchange that exists in lister but has no entry returns "worker not
- * implemented". Everything else is debt.
- */
 export const workerAdapters = {
     binance: {
         slug: "binance",
@@ -160,10 +135,6 @@ export const workerAdapters = {
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },
-    // Tokocrypto is a CMC target (`tokocrypto`, CMC exchange id 710): one IDR
-    // book per CMC market pair. Its books are split across two Binance-style
-    // hosts (partial snapshots on the legacy one, diffs + a REST seed on the
-    // new one), so the worker holds one socket per host.
     tokocrypto: {
         slug: "tokocrypto",
         modulePath: "src/workers/orderbooks/tokocrypto.ts",
@@ -197,9 +168,6 @@ export const workerAdapters = {
                       options,
                   ),
         baseCurrency: "usdt",
-        // KuCoin caps both topics per request and, comfortably above that, the
-        // spot topic count per connection (400). One worker per 100 symbols
-        // keeps each connection's paced subscribe backlog small.
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },

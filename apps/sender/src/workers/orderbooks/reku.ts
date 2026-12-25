@@ -39,23 +39,12 @@ const RECONNECT_DELAY_MS = 2000;
 /** Phoenix closes a socket that sends no heartbeat for 60 s. */
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
-/**
- * At most one book per coin is forwarded to RabbitMQ per interval. Reku pushes
- * the full book on every change, so the latest one is kept and flushed on the
- * next tick (trailing), never dropped: a quiet book would otherwise stay stale.
- */
 const SEND_INTERVAL_MS = 1000;
 
 /** Minimum gap between two `/v2/price` refetches for unknown tickers. */
 const COIN_IDS_REFRESH_MS = 60_000;
 const HTTP_TIMEOUT_MS = 10_000;
 
-/**
- * Reku's socket silently stops pushing some books while the connection stays
- * healthy (measured: XRP silent 8 min, BNB 6.6 min and LINK never pushed, all
- * while their REST book changed). A coin with no update (push or REST) for
- * this long is refetched over REST.
- */
 const STALE_AFTER_MS = 30_000;
 const STALE_CHECK_MS = 5000;
 
@@ -64,10 +53,6 @@ const REST_CONCURRENCY = 4;
 
 type TopicEntry = { cmcId: number; ticker: string };
 
-/**
- * cmcIds the parent currently wants. Set synchronously on subscribe so an
- * unsubscribe that lands while the coin id table is loading wins.
- */
 const Wanted = new Set<number>();
 
 /** `order:<rekuId>` -> subscribed coin. */
@@ -198,10 +183,6 @@ function drainRest(): void {
     }
 }
 
-/**
- * Fetch a book over REST: the seed after a join (the socket pushes only on
- * change, never on join) and the refresh of a book the socket went quiet on.
- */
 async function fetchBook(topic: string): Promise<void> {
     const entry = Topics.get(topic);
 

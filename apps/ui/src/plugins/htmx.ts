@@ -17,11 +17,6 @@ export type TriggerEvent = string | { [event: string]: EventDetail };
 const isEventName = (event: TriggerEvent): event is string =>
     typeof event === "string";
 
-/**
- * htmx request context, vendored from `@gtramontina.com/elysia-htmx` (v2.0.0,
- * MIT) because its peer range is still `elysia ^1.0.0`. Behaviour is identical:
- * every request/response helper writes the matching `HX-*` response header.
- */
 type Options = {
     disableCache?: boolean;
 };
@@ -159,7 +154,6 @@ export type HtmxContext = {
         // A CSS selector that updates the target of the content update to a different element on the page
         retarget(elementSelector: string): void;
 
-        // A CSS selector that allows you to choose which part of the response is used to be swapped in. Overrides an existing hx-select on the triggering element
         reselect(elementSelector: string): void;
 
         // allows you to trigger client side events, see the documentation for more info

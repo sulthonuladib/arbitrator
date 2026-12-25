@@ -1,33 +1,3 @@
-/**
- * Client-side hide/sort for the live signal board.
- *
- * The WebSocket only ever swaps the cards that changed (see the signal
- * controller), so this script never replaces the list. It reads the controls
- * and applies two things after every push:
- *
- * - `hide`: which cards match a hidden exchange, via `style.display`.
- * - `route`: which of the four buy→sell base-currency routes to show. The
- *   server streams only the checked routes, but this local pass hides a card
- *   immediately while the subscription round-trip is in flight. All four
- *   checked (or none, for a stale form) means no route filtering.
- * - rank: descending by the active metric, via the CSS `order` property on the
- *   grid items.
- *
- * Using `order` instead of moving nodes matters: re-appending a card between
- * the mousedown and mouseup of a copy click makes the browser retarget the
- * click, so `clipboard.js` never sees it and the page can jump. With `order`,
- * the nodes stay put and only their paint order changes.
- *
- * The same state is mirrored into the URL (`orderBy`, `hide`, `route`) with
- * `replaceState`, so a filtered board can be reloaded, bookmarked or shared.
- * Defaults are omitted to keep the canonical view at a bare `/signals`.
- *
- * Once the state is on the DOM it emits `BOARD_APPLIED_EVENT` with the now
- * first card, which is what `signal-audio.ts` plays an alarm for. Only the
- * swap path emits: a fresh page, or a local sort/hide change, is not an
- * incoming board update and must not sound the alarm.
- */
-
 import { BOARD_APPLIED_EVENT, type BoardAppliedDetail } from "./board-state";
 
 type OrderBy = "profitPercentage" | "profitVolume";
@@ -81,12 +51,6 @@ function readState(): ControlsState {
 
 type BoardState = ReturnType<typeof readState>;
 
-/**
- * Mirror the filter state into the query string. Replacement (not push) keeps
- * the browser history clean: the board changes every 500ms, and the user did
- * not navigate. Only the params this board owns are touched, and nothing is
- * written when the URL already matches, so a steady board costs no work.
- */
 function syncUrl(state: BoardState) {
     const url = new URL(window.location.href);
     const params = url.searchParams;

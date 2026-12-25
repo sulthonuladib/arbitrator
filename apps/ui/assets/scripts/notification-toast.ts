@@ -1,7 +1,4 @@
 class Toast {
-    /**
-     * A class representing a Toast notification.
-     */
     constructor(
         public level: "info" | "success" | "warning" | "error",
         public message: string,
@@ -25,9 +22,6 @@ class Toast {
         return messageContainer;
     }
 
-    /**
-     * Presents the toast notification at the end of the given container.
-     */
     show(containerQuerySelector = "#toast-container") {
         const toast = this.makeToastContainerButton();
         const toastContent = this.makeToastContentElement();

@@ -30,17 +30,6 @@ export type PluangScanResult = {
     reportPath: string;
 };
 
-/**
- * Live Pluang reconcile.
- *
- * Pluang has no CMC exchange identity, but its catalogue carries a CMC slug per
- * coin, so most markets resolve to real CMC ids; the rest are matched by ticker
- * like Pintu. The resolution is written to `data/pluang-symbols.json` for
- * review.
- *
- * Missing markets are left untouched unless `--prune`: a coin that became a
- * conflict must not silently delist an existing market on the next scan.
- */
 export async function runPluangScan(
     options: PluangScanOptions,
 ): Promise<PluangScanResult> {

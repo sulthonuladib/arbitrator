@@ -10,11 +10,6 @@ import { chainSelectSchema } from "../chain/chain.schema";
 import type { ChainSelect } from "../chain/chain.type";
 import { chainLink } from "./chain-link.sql";
 
-/**
- * Static shapes of the drizzle-generated schemas. Drizzle stays the source of
- * truth: these are attached to the TypeBox values so `Static<typeof schema>`
- * agrees with the columns the repository reads and writes.
- */
 type ChainLinkRow = typeof chainLink.$inferSelect;
 
 /** The `*DisabledAt` columns are maintained by the repository, never sent. */

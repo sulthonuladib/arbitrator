@@ -1,13 +1,3 @@
-/**
- * Small fetch helper for the exchange public APIs.
- *
- * Every adapter returns JSON. Requests are retried with exponential backoff on
- * rate limits (429) and transient 5xx errors, because a few of these venues
- * throttle aggressively; a permanent error surfaces the status and a truncated
- * body so a blocked/geo-restricted venue is obvious in the logs rather than
- * silently producing an empty snapshot.
- */
-
 import { HTTP_TIMEOUT_MS, USER_AGENT } from "./config";
 
 export type FetchJsonOptions = RequestInit & {
@@ -67,9 +57,7 @@ export async function fetchJson<T>(
         }
 
         if (response.ok) {
-            // SAFETY: each exchange's raw response type is all-optional and read
-            // defensively; a body of another shape throws inside that exchange's
-            // crawl, which `scrape.ts` records as a failed exchange.
+            // SAFETY: each raw response type is all-optional and read defensively.
             return (await response.json()) as T;
         }
 

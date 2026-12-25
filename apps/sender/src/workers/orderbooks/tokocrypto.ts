@@ -39,14 +39,6 @@ const publisher = await createOrderbookPublisher(exchange);
 
 const silentLogger = { info: () => {}, trace: () => {}, error: () => {} };
 
-/**
- * Tokocrypto splits its IDR books across two Binance-compatible hosts (see
- * `../tokocrypto`): the legacy one pushes partial-depth snapshots, the newer
- * one diffs. Neither serves the other's pairs and both silently accept an
- * unknown stream, so every symbol is subscribed on both and the frame shape
- * decides the book. The `binance` SDK drives both (subscribe, heartbeat,
- * reconnect + resubscribe); `wsUrl` points it at the host.
- */
 const legacyClient = new WebsocketClient(
     { wsUrl: TOKOCRYSTO_LEGACY_WS_URL },
     silentLogger,

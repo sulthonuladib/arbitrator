@@ -1,3 +1,4 @@
+import { routingPairKey } from "@arbitrator/contracts";
 import { and, count, eq, inArray, type SQL } from "drizzle-orm";
 
 import { database } from "../../database/connection";
@@ -5,6 +6,7 @@ import { disabledAtFor } from "../../utils/drizzle.util";
 import { chainLink } from "../chain-link/chain-link.sql";
 import { cryptocurrency } from "../cryptocurrency/cryptocurrency.sql";
 import { exchange } from "../exchange/exchange.sql";
+import { SettingsStore } from "../settings/settings";
 import type { MarketFilterExists, MarketSelect } from "./market.schema";
 import { market } from "./market.sql";
 import type {
@@ -15,10 +17,6 @@ import type {
     TransferableSubscription,
 } from "./market.type";
 
-/**
- * Return the first chain on which `a` can withdraw into `b` and/or `b` can
- * withdraw into `a`. One direction is enough; same chain is required.
- */
 function findTransferableChain(
     aLinks: ReadonlyArray<{
         chainId: number;
@@ -108,10 +106,6 @@ export namespace Market {
         return await database.select().from(market).execute();
     }
 
-    /**
-     * Markets with their exchange and cryptocurrency embedded. This is the
-     * assignment read-model for both directions (filter by either side).
-     */
     export async function getAllWithRelations(filter?: {
         exchangeId?: number;
         cryptocurrencyId?: number;
@@ -183,18 +177,15 @@ export namespace Market {
             .then((result) => result.at(0));
     }
 
-    /**
-     * Directed transferability read-model for the sender orchestrator. For each
-     * unordered pair of the given exchanges that shares a coin and can move it on
-     * some chain in at least one direction, both legs are returned as
-     * subscriptions.
-     */
     export async function listTransferableCoins(
         exchangeIds: number[],
     ): Promise<TransferableCoins> {
         if (exchangeIds.length < 2) {
             return { exchanges: [], subscriptions: [], routes: [] };
         }
+
+        const settings = await SettingsStore.get();
+        const disabledRoutingPairs = new Set(settings.disabledRoutingPairs);
 
         const markets = await database
             .select()
@@ -265,6 +256,14 @@ export namespace Market {
                     if (a.exchangeId === b.exchangeId) continue;
 
                     if (!a.tradeEnabled || !b.tradeEnabled) continue;
+
+                    if (
+                        disabledRoutingPairs.has(
+                            routingPairKey(a.exchangeId, b.exchangeId),
+                        )
+                    ) {
+                        continue;
+                    }
 
                     const chainId = findTransferableChain(
                         linksByMarket.get(a.id) ?? [],

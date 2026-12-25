@@ -1,12 +1,3 @@
-/**
- * Binance chain metadata.
- *
- * Binance's `/api/v3` has no keyless per-coin network list; the endpoint the
- * web deposit page uses is the keyless `bapi/capital/v1/public/capital/...`
- * asset endpoint. Each coin carries a `networkList` with per-network
- * `depositEnable` / `withdrawEnable` flags.
- */
-
 import { BINANCE_NETWORK_URL } from "../config";
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";

@@ -67,10 +67,6 @@ function readWorkerState(message: JsonValue): WorkerState | undefined {
 
 type Entry = { snapshot: WorkerSnapshot; handle: WorkerLike };
 
-/**
- * Owns the real worker threads. It only translates reconcile commands into
- * thread lifecycle + postMessage, and keeps the projected snapshot in sync.
- */
 export class WorkerPool {
     private readonly workers = new Map<string, Entry>();
     private readonly stopping = new Set<string>();
@@ -106,11 +102,6 @@ export class WorkerPool {
         }));
     }
 
-    /**
-     * Unexpected worker deaths per exchange inside the window. Kept separate from
-     * live states so a worker that crashed and was respawned still shows up as
-     * "errored (retrying)" instead of silently disappearing.
-     */
     failureCounts(windowMs = 15_000) {
         this.pruneFailures(Date.now() - windowMs);
 
@@ -254,13 +245,6 @@ export class WorkerPool {
         this.scheduleRespawn(exchangeSlug, symbols);
     }
 
-    /**
-     * Process-level recovery. A worker thread that has exited cannot restart
-     * itself, so the pool spawns a replacement — with socket reconnection left to
-     * the worker, this only runs after the thread is gone. Retries back off
-     * exponentially so a crash-looping worker does not spin, and it skips symbols
-     * that a live worker (or a reconcile) already covers.
-     */
     private scheduleRespawn(
         exchangeSlug: string,
         symbols: SymbolSubscription[],

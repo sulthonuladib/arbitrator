@@ -3,10 +3,6 @@ import { formatEdenError, lister } from "@arbitrator/sdk";
 import { UNMAPPED_CHAIN } from "./config";
 import type { Snapshot } from "./types";
 
-/**
- * Every lister call resolves to Eden's `{ data, error }` result. `must` unwraps
- * it and turns a failed call into a thrown error.
- */
 type Outcome<T> = { data: T | null; error: unknown };
 
 export function must<T>(label: string, result: Outcome<T>): T {
@@ -30,27 +26,12 @@ type CryptocurrencyUpdatePayload = NonNullable<
 >;
 
 export type ImportOptions = {
-    /**
-     * Delist markets that are in lister but absent from the snapshot, for the
-     * exchanges the snapshot covers. Delisting deletes the market (cascading
-     * its chain links). Default true; the Pintu and Mobee scans turn it off unless
-     * `--prune`, because a ticker it could not resolve must not delist a real
-     * market.
-     */
     delistMissing?: boolean;
     /** Log the diff without writing anything. */
     dryRun?: boolean;
-    /**
-     * Link newly listed markets to the placeholder `UNMPD` chain. Default true.
-     * Existing markets are never given a placeholder: their chain links belong
-     * to whoever mapped them.
-     */
+
     unmappedChain?: boolean;
-    /**
-     * After delisting, delete cryptocurrencies that no longer have a market on
-     * any exchange. Only the Indodax scan (and `--pintu`/`--mobee --prune`) enable this:
-     * a coin still listed elsewhere is kept.
-     */
+
     pruneOrphanCoins?: boolean;
 };
 
@@ -98,39 +79,19 @@ export type MarketDiff = {
     matched: Array<{
         existing: ExistingMarket;
         desired: DesiredMarket;
-        /**
-         * `false` when the exchange suspended a listing lister still trades.
-         * Never `true`: a disabled market may have been disabled by hand, so
-         * re-enabling it is always the user's call, never an import's.
-         */
+
         tradeEnabled?: false;
         /** The exchange trades it but lister has it disabled; left disabled. */
         keptDisabled?: true;
-        /**
-         * Set when the scraped ticker differs from lister's. Reported, never
-         * applied: the stored symbol may be a manual correction.
-         */
+
         symbolDrift?: string;
     }>;
     /** In lister but gone from the exchange, with no real chain: deleted. */
     delist: ExistingMarket[];
-    /**
-     * In lister but gone from the exchange, and mapped to a real chain. Never
-     * deleted (that would cascade the mapping away, and a relist would come
-     * back on `UNMPD`): kept, with trading disabled.
-     */
+
     retire: ExistingMarket[];
 };
 
-/**
- * Diff lister's markets for the snapshot's exchanges against the snapshot.
- *
- * A listing that already exists is the user's: the exchange can only disable
- * its trading (a suspension), never re-enable it, and nothing about it is
- * removed or reset. Only listings missing from lister are created. A listing
- * missing from the exchange is delisted only while it has no real chain
- * (`mappedMarketIds`); a mapped one is retired (kept, trading disabled).
- */
 export function diffMarkets(
     existing: readonly ExistingMarket[],
     desired: readonly DesiredMarket[],
@@ -202,32 +163,6 @@ export async function pingLister(): Promise<void> {
     must("ping lister", await lister.utility.ping.get());
 }
 
-/**
- * Reconcile a locally scraped snapshot into the lister through its HTTP API.
- *
- * The snapshot is the source of truth for which listings exist on the
- * exchanges it covers, but not for how an existing listing is mapped:
- * - missing exchanges/coins are created; renamed exchanges, changed logos and
- *   changed CMC ids are updated;
- * - a new listing (no lister market yet) is created and, with `unmappedChain`,
- *   linked to the placeholder `UNMPD` chain so routes can be built before real
- *   chains are mapped;
- * - an existing listing is the user's. The exchange can disable its trading
- *   (a suspension) but an import never re-enables a disabled market; its chain
- *   links and `exchangeSymbol` are left as they are, so a user who replaced
- *   `UNMPD` with real chains keeps them. A ticker rename is reported as a
- *   warning;
- * - a listing the exchange no longer has is delisted (deleted, cascading its
- *   chain links), unless `delistMissing` is off — but only while it has no real
- *   chain. A market mapped to a real chain is kept with trading disabled, so a
- *   relist finds it again instead of coming back on `UNMPD`;
- * - Indodax's coin-wide maintenance state is the one exception that writes to
- *   existing chain links: it toggles `withdrawEnabled`/`depositEnabled`, never
- *   adding or removing a link.
- *
- * Exchanges absent from the snapshot are left untouched, so manually managed
- * venues (and their coins) are never removed by an import.
- */
 export async function importSnapshot(
     snapshot: Snapshot,
     options: ImportOptions = {},
@@ -483,10 +418,6 @@ export async function importSnapshot(
         `${exchangeSlugById.get(market.exchangeId) ?? market.exchangeId} ` +
         `${market.exchangeSymbol} (coin:${market.cryptocurrencyId})`;
 
-    // Indodax does not expose per-network state: `is_maintenance` is
-    // coin-wide, so every chain link of the market shares one state. The
-    // flags are applied both ways, which is what lets the scan turn
-    // withdrawals back on when maintenance clears.
     const chainStateByKey = new Map<
         string,
         { withdrawEnabled: boolean; depositEnabled: boolean }
@@ -506,11 +437,6 @@ export async function importSnapshot(
         });
     }
 
-    // Only a new listing gets the placeholder; an existing market with no link
-    // is left alone (someone removed UNMPD on purpose). The link is written
-    // right after its market, not in a later pass: an import that dies midway
-    // must not leave created markets without their placeholder, because the
-    // next run sees them as existing and never links them.
     const unmappedChainId =
         unmappedChain && diff.create.length > 0
             ? await ensureUnmappedChain(dryRun)
@@ -780,10 +706,6 @@ async function findChainId(code: string): Promise<number | undefined> {
     return chains.find((chain) => chain.code === code)?.id;
 }
 
-/**
- * Return the placeholder chain's id, creating it if needed. In a dry-run the
- * chain is not created; a synthetic id is returned instead.
- */
 async function ensureUnmappedChain(
     dryRun: boolean,
 ): Promise<number | undefined> {

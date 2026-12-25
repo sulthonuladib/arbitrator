@@ -1,14 +1,3 @@
-/**
- * Indodax chain metadata.
- *
- * Indodax's public API (`/api/pairs`) lists tradable coins but never their
- * chains — the withdraw/deposit network is only exposed through the signed
- * Trade API per coin. So this adapter reports the coin universe with an empty
- * network; the scrape marks those rows `unknown` and the importer keeps them on
- * the `UNMPD` placeholder. When Indodax ever exposes networks, only this file
- * needs to change.
- */
-
 import { INDODAX_PAIRS_URL } from "../config";
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";

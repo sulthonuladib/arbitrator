@@ -2,7 +2,6 @@
 
 @plugin '@tailwindcss/typography';
 @plugin '@tailwindcss/aspect-ratio';
-@plugin '@tailwindcss/forms';
 @plugin 'daisyui' {
     themes: all;
 }
@@ -34,14 +33,6 @@
     display: block;
     z-index: 1000;
     top: 0;
-}
-
-/*
-  @tailwindcss/forms paints a check glyph on checked checkboxes. daisyUI's
-  toggle is already a switch, so drop that background image.
-*/
-.toggle {
-    background-image: none;
 }
 
 /* Table actions live in the top layer rather than inside the scroll box. */

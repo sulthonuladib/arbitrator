@@ -3,9 +3,6 @@ import type { ChainSelect, PaginatedChainList } from "@arbitrator/lister/types";
 import { AvailableChains } from "./AssignChainDropdown";
 import { SearchIcon } from "./icons";
 
-/**
- * Step 1 inside an exchange's assignment dialog, using per-market region ids.
- */
 export const ChainPicker = ({
     coinId,
     marketId,
@@ -71,9 +68,6 @@ export const ChainError = ({ message }: { message: string }) => (
     <p class="text-sm text-error">{message}</p>
 );
 
-/**
- * Step 2 closes the dialog only when the chain has actually been assigned.
- */
 export const ChainConfirmCard = ({
     coinId,
     marketId,

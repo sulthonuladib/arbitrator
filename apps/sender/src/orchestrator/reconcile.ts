@@ -58,11 +58,6 @@ export type ReconcileResult = {
     nextWorkers: WorkerSnapshot[];
 };
 
-/**
- * Level-triggered, delta-only reconciliation. Given the desired subscription
- * set and the current worker topology, return the minimum commands to converge.
- * Pure: no I/O, no time, no randomness.
- */
 export function reconcile(input: ReconcileInput): ReconcileResult {
     const { startedExchanges, desired, currentWorkers, configs } = input;
     const commands: ReconcileCommand[] = [];

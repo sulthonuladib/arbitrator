@@ -42,11 +42,6 @@ function listNames(slugs: string[]): string {
     return slugs.join(", ");
 }
 
-/**
- * Eden reports a failed call as `{ status, value }`. Elysia keeps the status
- * union wide (`unknown`) when a route declares several statuses, so only
- * `value` is used here — never treat `status` as a number.
- */
 type SenderCallError = { status: unknown; value: unknown } | null | undefined;
 
 /** Sender failures arrive as `{ message }` (501) or a validation body. */
@@ -94,23 +89,12 @@ type BrowserSocket = {
     send(data: string): void;
 };
 
-/**
- * Exchange list from the last snapshot (`GET /workers`, `/workers/list`).
- * The sender only knows slugs, so every render needs these names. Refreshed on
- * every snapshot; never re-requested per event.
- */
 let cachedExchanges: ExchangeSelect[] = [];
 
 function cacheExchanges(exchanges: ExchangeSelect[]): void {
     cachedExchanges = exchanges;
 }
 
-/**
- * Last row HTML sent for each exchange, keyed by slug. The sender pushes its
- * full status on every mutation; the UI diffs the rendered rows against this
- * map and sends only what changed. Kept in sync by both the socket push and the
- * write endpoints, so a row is never sent twice for the same state.
- */
 const lastPushedRows = new Map<string, string>();
 
 /** Render every exchange's row once, keyed by slug. */
@@ -129,12 +113,6 @@ function resetLastPushedRows(next: Map<string, string>): void {
     for (const [slug, html] of next) lastPushedRows.set(slug, html);
 }
 
-/**
- * Every connected workers board. One shared sender stream feeds all of them:
- * on each status event the UI renders every exchange row, compares it with the
- * last row it sent, and pushes only the changed ones as `<hx-partial>`
- * fragments. `outerMorph` keeps focus and scroll inside a row across a push.
- */
 const browserSockets = new Set<BrowserSocket>();
 let unsubscribeSender: (() => void) | null = null;
 
@@ -192,10 +170,6 @@ function releaseSenderSubscription(): void {
     }
 }
 
-/**
- * The current sender status for a write response. Prefer a fresh HTTP read;
- * fall back to the last socket push if the sender is momentarily unreachable.
- */
 async function freshSenderStatus(
     sender: AppClients["sender"],
 ): Promise<OrchestratorStatus | undefined> {
@@ -282,11 +256,6 @@ export const WorkersController = new Elysia({
         );
     })
 
-    /**
-     * Fire-and-forget mutation: forward to the sender, toast the outcome, and
-     * return one partial per changed exchange row. The main swap stays `none`;
-     * the partials morph the rows.
-     */
     .post("/workers/reconcile", async ({ hx, sender }) => {
         const { error } = await sender.reconcile.post();
 
@@ -503,11 +472,6 @@ export const WorkersController = new Elysia({
         },
     )
 
-    /**
-     * The only workers WebSocket in the UI. One shared sender stream broadcasts
-     * only the rows that changed to every connected board; the subscription
-     * runs only while at least one socket is open.
-     */
     .ws("/workers/ws", {
         async open(ws) {
             const socket: BrowserSocket = ws;

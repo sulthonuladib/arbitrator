@@ -7,3 +7,5 @@ export * from "../core/chain/chain.sql";
 export * from "../core/market/market.sql";
 
 export * from "../core/chain-link/chain-link.sql";
+
+export * from "../core/settings/settings.sql";

@@ -1,24 +1,3 @@
-/**
- * Signal alarm. Plays one of five clips when the board's *first* card clears
- * 1% profit, and exposes a volume/mute control for it.
- *
- * The clip encodes how big the opportunity is: `Math.floor(percentage)` picks
- * the track, so 1.x% plays one alarm, 2.x% two, … and 5% or more always plays
- * the five-times alarm. Anything below 1% is silent.
- *
- * `OpportunitySignal.profitPercentage` is a *ratio*, not a percentage
- * (`(sell - buy) / buy`, so 0.0125 is 1.25%), which is why everything here
- * multiplies by 100 before comparing against a percent threshold.
- *
- * It fires on every incoming board update, like the old `signal-card-ui`: the
- * stream pushes roughly every 500ms, so a hot signal keeps the alarm sounding
- * for as long as it is on top. A clip that is still playing is left alone
- * (restarting it each tick would stutter); a higher track interrupts it.
- *
- * Browsers block unmuted playback until the user has interacted with the page,
- * so `play()` is allowed to reject and the next trigger simply tries again.
- */
-
 import { BOARD_APPLIED_EVENT, type BoardAppliedDetail } from "./board-state";
 
 const VOLUME_KEY = "arbitrator:signal-volume";
@@ -138,10 +117,6 @@ function play(track: number) {
     playing = alarm;
 }
 
-/**
- * One board update arrived: alarm when the card now first clears 1%. The board
- * carries the raw ratio; the thresholds below are percentages.
- */
 function onBoardApplied(event: Event) {
     const detail: BoardAppliedDetail | undefined =
         event instanceof CustomEvent ? event.detail : undefined;

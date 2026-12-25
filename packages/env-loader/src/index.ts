@@ -1,18 +1,5 @@
 import z from "zod";
 
-/**
- * The single, typed environment surface for the monorepo.
- *
- * Import `env` (or the helpers) instead of reaching into `process.env` /
- * `Bun.env`. Bun loads the `.env` of the *current* directory before the entry
- * module runs, so `env` is populated by the time anything imports it; every
- * variable has a development default, so a bare checkout works.
- *
- * Secrets and optional integration keys are `.optional()` and come back as
- * `undefined` when unset (or blank), so callers can check truthiness and skip
- * the integration rather than failing.
- */
-
 /** A trimmed string that collapses a blank value to `undefined`. */
 const optionalString = z.preprocess(
     (value) => (value === "" ? undefined : value),

@@ -26,11 +26,6 @@ export type PaginationQuery = {
     orderBy: string;
 };
 
-/**
- * Every pagination query field is optional on the wire: Elysia fills the
- * schema defaults in before the handler runs, so `paginate` can treat this as a
- * `PaginationQuery` once `withPaginationDefaults` has run.
- */
 export type PaginationInput = Partial<PaginationQuery>;
 
 export function withPaginationDefaults(
@@ -63,20 +58,6 @@ function columnOf(table: Table, key: string): AnyColumn {
     return column;
 }
 
-/**
- * Default search strategy, derived from the column's runtime type:
- *
- * - text (`varchar`/`text`) is matched directly with ILIKE;
- * - booleans are parsed (`true`/`1`), because there is nothing to match
- *   partially;
- * - everything else is matched on its text form. That is what makes numeric
- *   columns (`id`, `cmcId`, …) searchable at all: Postgres has no ILIKE
- *   operator for `integer`, so a plain ILIKE fails the query, while `eq` with
- *   `Number(search)` means `NaN` for a non-numeric term. Casting keeps partial
- *   ids working (`102` finds `1027`) and a stray term simply matches nothing.
- *
- * Pass `condition` to `paginate` when a module needs custom search behaviour.
- */
 export function defaultSearchCondition(
     table: Table,
     searchBy: string,
@@ -120,9 +101,7 @@ export async function paginate<TTable extends PgTable>(options: {
 
     const where = and(options.condition, searchCondition);
 
-    // SAFETY: every table here is a Postgres table; drizzle's `.from()` uses a
-    // conditional type that cannot be resolved for a generic table, so narrow
-    // to the concrete base type for the query only.
+    // SAFETY: every table here is a Postgres table; narrow for the query only.
     const source = table as PgTable;
 
     const items = await database

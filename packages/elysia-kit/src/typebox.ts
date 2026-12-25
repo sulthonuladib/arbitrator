@@ -1,11 +1,6 @@
 import { t } from "elysia";
 import type { TProperties, TSchema } from "typebox";
 
-/**
- * Structural shape of a TypeBox 0.34 schema, which is what
- * `drizzle-typebox` emits. It is *not* the `typebox@1` shape Elysia v2 accepts
- * (`~kind` vs the old `Symbol(TypeBox.Kind)`), so it must be converted.
- */
 /** A JSON Schema literal value (`const`, `enum` members, `default`). */
 export type JsonValue =
     | string
@@ -89,28 +84,6 @@ function isEnumValue(value: JsonValue): value is string | number {
     return typeof value === "string" || typeof value === "number";
 }
 
-/**
- * Convert a `drizzle-typebox` (TypeBox 0.34) schema into Elysia v2 `t` schema.
- *
- * Why this exists: `drizzle-typebox@1.0.0-beta` still depends on
- * `@sinclair/typebox` 0.34, while Elysia v2 validates with `typebox@1`. Passing
- * a 0.34 object straight to a route throws `"body" is not a schema` at
- * registration time, so every schema the drizzle helpers produce goes through
- * here first.
- *
- * Mapping notes:
- * - `Date` becomes an ISO `string` with `format: "date-time"` — JSON carries
- *   timestamps as strings, and this keeps the OpenAPI document accurate.
- * - `anyOf` / `oneOf` become `t.Union`, so a pgEnum arrives as a literal union.
- * - `integer`/`number` keep their `minimum` / `maximum` bounds, which is what
- *   makes Elysia coerce numeric query strings correctly.
- * - Objects mark non-`required` properties as `t.Optional`, matching JSON
- *   semantics (drizzle's DB defaults show up as optional insert fields).
- */
-/**
- * The values of `anyOf`/`oneOf` when every member is a single constant, which
- * is how pgEnums and TypeBox 0.34 unions of literals arrive.
- */
 function literalValues(
     members: LegacyTypeBoxSchema[],
 ): JsonValue[] | undefined {
@@ -133,17 +106,6 @@ function literalValues(
     return values.length > 0 ? values : undefined;
 }
 
-/**
- * `t.UnionEnum`, not `t.Union([t.Literal(…), …])`.
- *
- * `t.Union` of literals in a **response** schema crashed every AOT bundle in
- * `elysia@2.0.0-rc.0` (the union changed Elysia's module emission order and the
- * bundle died at startup with `The superclass is not a constructor` —
- * elysiajs/elysia#2024). rc.6 fixed it, so `t.Union` is safe again; `t.UnionEnum`
- * stays because it validates the same value set, is AOT-safe by construction, and
- * emits a cleaner JSON Schema `enum`. Unions wider than a constant set still fall
- * back to `t.Union`.
- */
 function enumSchema(values: readonly JsonValue[]): TSchema {
     const [first, ...rest] = values.filter(isEnumValue);
 

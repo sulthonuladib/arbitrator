@@ -16,11 +16,6 @@ import { exchangeSelectSchema } from "../exchange/exchange.schema";
 import type { ExchangeSelect } from "../exchange/exchange.type";
 import { cryptocurrency } from "./cryptocurrency.sql";
 
-/**
- * Static shapes of the drizzle-generated schemas. Drizzle stays the source of
- * truth: these are attached to the TypeBox values so `Static<typeof schema>`
- * agrees with the columns the repository reads and writes.
- */
 type CryptocurrencyRow = typeof cryptocurrency.$inferSelect;
 
 type CryptocurrencyInsertRow = Omit<
@@ -104,10 +99,6 @@ export const paginatedCryptocurrencySelectSchema = createPaginatedOutputSchema(
     cryptocurrencySelectSchema,
 );
 
-/**
- * One side of a transfer route: the coin's market on an exchange, plus whether
- * trading is enabled for that market.
- */
 export const cryptocurrencyRouteEndpointSchema =
     typedSchema<CryptocurrencyRouteEndpointRow>(
         t.Object({
@@ -117,10 +108,6 @@ export const cryptocurrencyRouteEndpointSchema =
         }),
     );
 
-/**
- * A directed transfer route for one coin: `from` can withdraw the coin on
- * `chain` and `to` can deposit it on the same chain.
- */
 export const cryptocurrencyRouteSchema = typedSchema<CryptocurrencyRouteRow>(
     t.Object({
         chain: chainSelectSchema,
@@ -129,11 +116,6 @@ export const cryptocurrencyRouteSchema = typedSchema<CryptocurrencyRouteRow>(
     }),
 );
 
-/**
- * Transfer routes for one coin, as a matrix-friendly read-model: every market
- * the coin is assigned to (`exchanges`) plus the directed pairs that can move
- * it between them (`routes`).
- */
 export const cryptocurrencyRoutesSchema = typedSchema<CryptocurrencyRoutesRow>(
     t.Object({
         exchanges: t.Array(cryptocurrencyRouteEndpointSchema),

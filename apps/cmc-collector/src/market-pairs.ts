@@ -6,13 +6,6 @@ import {
     MARKET_PAIRS_PAGE_SIZE,
 } from "./config";
 
-/**
- * Exchange market pairs from CMC's keyless public data-api.
- *
- * `exchangeSymbol` is the exchange-reported ticker (e.g. Binance `1000SATS`,
- * which is `SATS` on CMC). This is what a lister market assignment stores,
- * because the same coin can be listed under a different ticker per exchange.
- */
 export type NormalizedMarketPair = {
     category: string;
     baseCurrencyId: number;
@@ -30,10 +23,6 @@ export type MarketPairsPage = {
     pairs: NormalizedMarketPair[];
 };
 
-/**
- * Shape returned by the public data-api. Only the fields we consume are
- * declared; this endpoint is not part of the Pro SDK spec.
- */
 type DataApiMarketPair = {
     category: string;
     baseCurrencyId: number;
@@ -57,11 +46,6 @@ type DataApiResponse = {
     };
 };
 
-/**
- * Walk every page of an exchange's spot market pairs and keep only the pairs
- * quoted in `quoteCurrencyId`. The endpoint already filters by quote via
- * `quoteCurrencyId`, so it returns the exchange's own ticker per pair.
- */
 export async function fetchMarketPairs(
     slug: string,
     quoteCurrencyId: number,

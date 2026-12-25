@@ -1,26 +1,6 @@
 import { resolveChain } from "./chains";
 import type { Snapshot } from "./types";
 
-/**
- * Cross-exchange network equivalence.
- *
- * For every coin on every crawled venue we want to know which raw labels denote
- * the *same* blockchain network, so lister ends up with one chain per real
- * network instead of one per spelling. Labels are nodes; we union them with
- * three independent signals, strongest first:
- *
- * 1. **contract address** — for the same coin, two labels that report the same
- *    contract address are the same chain. This is data-derived, not a guess,
- *    and it is what lets us prove `ERC20` == `ETH` instead of inferring it.
- * 2. **canonical resolution** — the deterministic rules (`BEP20` -> `BSC`,
- *    `LINEAETH` -> `LINEA`, `SEGWITBTC` -> `BTC`).
- * 3. **name equality** — labels identical up to case/punctuation.
- *
- * The result is reported as components: each is a proposed lister chain, with
- * the evidence that justifies it. Components backed only by name similarity are
- * flagged for review.
- */
-
 type Member = {
     key: string;
     exchangeSlug: string;
@@ -64,10 +44,7 @@ export type Analysis = {
     generatedAt: string;
     nodes: number;
     components: Component[];
-    /**
-     * Alias entries for labels that currently resolve to a different code than
-     * their component, i.e. the merges worth adding to `CHAIN_ALIASES`.
-     */
+
     proposedAliases: ProposedAlias[];
     /** Per-exchange coverage: coins seen, coins with at least one contract. */
     coverage: Array<{
@@ -195,13 +172,6 @@ export function analyzeNetworks(snapshot: Snapshot): Analysis {
 
     for (const key of members.keys()) dsu.find(key);
 
-    // --- Signal 1: contract address + coin symbol (from rows) -----------------
-    // Same coin + same address usually means the same chain, but omnichain
-    // tokens (e.g. LayerZero's ZRO) reuse one address across chains. So a label
-    // is anchored to a canonical code only when *every* address bucket it
-    // appears in agrees on that one code. This attaches an unmapped label to a
-    // known chain (ZKSERA -> ZKSYNC) without chaining labels together, which is
-    // what previously let BSC and MONAD transitively merge.
     const byContract = new Map<string, string[]>();
 
     for (const row of snapshot.networks) {

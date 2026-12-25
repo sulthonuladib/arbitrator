@@ -1,22 +1,6 @@
 import type { BookStreamAdapter } from "../book-stream";
 import type { RawLevel } from "../local-orderbook";
 
-/**
- * Bybit v5 public spot `orderbook.50.<SYMBOL>` (pushed every 20 ms): a
- * 50-level snapshot on subscribe, then deltas. Any snapshot (including a
- * `u=1` snapshot after a Bybit service restart) overwrites the local book, a
- * size of "0" deletes the level, and levels beyond depth 50 are dropped.
- *
- * On this channel `u` grows by exactly 1 per delta (observed live; the docs
- * give no gap rule), so a delta that skips ahead resyncs the book and one that
- * is not newer is a duplicate. There is no checksum.
- *
- * One invalid topic fails the **whole** subscribe batch (observed live:
- * `Invalid symbol :[orderbook.50.NOPEUSDT]`), so each subscribe carries a
- * `req_id` mapped to its topics: the named topics are rejected and the rest of
- * the batch is re-requested right away.
- */
-
 type BybitLevel = [price: string, size: string];
 
 export type BybitFrame = {
@@ -83,9 +67,7 @@ export const bybitAdapter: BookStreamAdapter = {
     idleTimeoutMs: 45_000,
 
     handleFrame(text, ctx) {
-        // SAFETY: every field of the frame type is optional and checked before
-        // use; a frame malformed below that level throws, and book-stream
-        // catches and logs it instead of crashing the worker.
+        // SAFETY: frame fields are optional and validated below; malformed frames throw.
         const frame = JSON.parse(text) as BybitFrame;
 
         if (frame.op !== undefined) {

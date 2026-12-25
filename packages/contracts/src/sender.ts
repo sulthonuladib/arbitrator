@@ -12,10 +12,6 @@ export const workerStatusSchema = t.Object({
 
 export type WorkerStatus = Static<typeof workerStatusSchema>;
 
-/**
- * Snapshot served by `GET /exchanges` and pushed over `/exchanges/ws`.
- * All maps default to empty so the UI never has to tolerate missing fields.
- */
 export const orchestratorStatusSchema = t.Object({
     started: t.Array(t.String()),
     workers: t.Array(workerStatusSchema),
@@ -70,12 +66,6 @@ export type SenderBatchStopResponse = Static<
     typeof senderBatchStopResponseSchema
 >;
 
-/**
- * Sender -> UI push protocol. The socket sends one `snapshot` on connect, then
- * a `status` push on every mutation (start/stop, reconcile topology change,
- * worker state report, unexpected death, respawn). The payload is always the
- * full status — small enough to broadcast verbatim, so the UI never refetches.
- */
 export const senderStatusEventSchema = t.Union([
     t.Object({
         type: t.Literal("snapshot"),

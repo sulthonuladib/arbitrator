@@ -1,22 +1,3 @@
-/**
- * Shared by every app's `build.ts`: which platform the standalone executable
- * (`Bun.build({ compile })`) is built for.
- *
- * No flag builds for the machine running the build, so a local `bun run build`
- * gives an executable you can run in place (`./dist/arbitrator-<app>`). The
- * Dockerfiles build on Bun's Alpine image, so the host target is already musl
- * and the binary runs on plain Alpine with no Bun installed.
- *
- *   bun run build --target=bun-linux-x64-musl   # cross-compile (plain only)
- *   bun run build --aot   # experimental native AOT (Bun canary); host only,
- *                         # it cannot cross-compile
- *
- * By default a compiled executable embeds the Bun runtime and the bundle; the
- * JavaScript still runs on JavaScriptCore's JIT, as with `bun dist/index.js`,
- * so it changes packaging (one file, no `bun` or `node_modules` at runtime),
- * not throughput. `--aot` compiles to machine code instead.
- */
-
 const COMPILE_TARGETS = new Set<string>([
     "bun-linux-x64",
     "bun-linux-x64-glibc",
@@ -32,11 +13,6 @@ function isCompileTarget(value: string): value is Bun.Build.CompileTarget {
     return COMPILE_TARGETS.has(value);
 }
 
-/**
- * The `compile` option of a `Bun.build`: an executable at `outfile`, for the
- * `--target=<bun-…>` of the build or, without one, for this machine. (`target`
- * is left out rather than `undefined`: Bun rejects an explicit `undefined`.)
- */
 export function compileTo(outfile: string): Bun.CompileBuildOptions {
     const target = compileTarget();
     const aot = process.argv.includes("--aot");
@@ -47,10 +23,6 @@ export function compileTo(outfile: string): Bun.CompileBuildOptions {
     return aot ? { ...options, aot } : options;
 }
 
-/**
- * The `--target=<bun-…>` argument of the build, or `undefined` (host).
- * An unknown target fails the build instead of silently building for the host.
- */
 function compileTarget(): Bun.Build.CompileTarget | undefined {
     const arg = process.argv.find((value) => value.startsWith("--target="));
 

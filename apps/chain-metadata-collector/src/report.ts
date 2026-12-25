@@ -1,11 +1,6 @@
 import { UNMAPPED_CHAIN } from "./config";
 import type { Snapshot } from "./types";
 
-/**
- * Print a human-readable digest of a snapshot: per-exchange counts plus the
- * most common *unmapped* chain labels, which is the queue of naming debt the
- * operator can fold into `src/chains.ts`.
- */
 export function printSnapshotReport(snapshot: Snapshot): void {
     console.log("");
     console.log(

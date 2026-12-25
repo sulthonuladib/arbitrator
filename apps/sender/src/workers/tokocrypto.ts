@@ -1,40 +1,3 @@
-/**
- * Tokocrypto (lister slug `tokocrypto`, CMC exchange id 710) websocket wire
- * format. Pure helpers only, so they can be tested without spawning the worker
- * (`orderbooks/tokocrypto.ts`).
- *
- * Market data does **not** come from binance.com. The trade page is configured
- * with two Binance-compatible "cloud stream" hosts, and Tokocrypto splits its
- * IDR books between them:
- *
- * - `wss://stream-cloud.binanceru.net/stream` (`WS_HOST`) serves the legacy
- *   markets (the `type: 1` pairs of `/open/v1/common/symbols`, e.g. BTC, ETH,
- *   TKO). `<ticker>idr@depth20` is a **partial-depth snapshot**: every frame
- *   carries the whole top 20 of both sides (`{ lastUpdateId, bids, asks }`,
- *   no `U`/`u`), at most once a second while the book changes.
- * - `wss://stream-toko.2meta.app/stream` (`SPOT_WS_NEW_HOST`) serves the newer
- *   markets (`type: 3`, e.g. VELO, GOAT, ALCH — every 2024+ listing). The same
- *   stream names carry a **diff** instead: `{ e: "depthUpdate", U, u, pu, b,
- *   a }`, where `pu` must equal the previous frame's `u`, level size 0 removes
- *   a level, and `@depth` is uncapped. There is no snapshot frame, so a book is
- *   seeded from `GET /open/v1/market/depth?symbol=<TICKER>_IDR&limit=20`
- *   (`{ data: { lastUpdateId, bids, asks } }`) and then chained off `pu`.
- *
- * Neither host cross-serves the other's pairs and both silently accept an
- * unknown (but well-formed) stream, so the worker subscribes every symbol on
- * both hosts and lets the frames decide which book it is.
- *
- * Both hosts speak the Binance stream protocol (`/stream` combined envelopes,
- * `SUBSCRIBE`/`UNSUBSCRIBE` control frames, ping/pong frames), so the worker
- * drives them with the `binance` SDK's `WebsocketClient` pointed at each host
- * through `wsUrl` (the SDK appends `/stream`). A malformed stream answers
- * `{ error: { code, msg }, id }` and the server closes with 1008, so tickers
- * are validated before they are subscribed (`isStreamTicker`).
- *
- * Stream names are `<ticker>idr...`, lower-case with the pair separator
- * dropped (`BTC_IDR` -> `btcidr@depth20`).
- */
-
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -94,11 +57,6 @@ export type TokocryptoFrame =
       }
     | { type: "diff"; stream: string; diff: DepthDiff };
 
-/**
- * Subscribe name on the legacy host. CMC stores Tokocrypto's base ticker
- * (`BTC`), so the quote and the `_` separator are added here; a full pair
- * (`BTC_IDR`) is accepted too.
- */
 export function snapshotStream(ticker: string): string {
     return `${pairOf(ticker)}@depth${DEPTH_LEVELS}`;
 }
@@ -122,13 +80,6 @@ export function streamTicker(stream: string): string {
     return base.toUpperCase();
 }
 
-/**
- * Stream symbols are plain lower-case alphanumerics. A ticker outside that
- * alphabet would make the whole SUBSCRIBE frame invalid, and the server answers
- * a malformed stream with an error followed by a 1008 close, so such a ticker
- * must be refused before it can take the connection (and every other book on
- * it) down.
- */
 export function isStreamTicker(ticker: string): boolean {
     const normalized = ticker.toLowerCase().replace(/_/g, "");
 
@@ -139,12 +90,6 @@ export function isStreamTicker(ticker: string): boolean {
     return /^[a-z0-9]{1,20}$/.test(base);
 }
 
-/**
- * Tokocrypto reports the base quantity; lister marks Tokocrypto as an
- * IDR-quoted exchange and the receiver treats those books as
- * `[price, idr_notional]`, so the quantity is multiplied by price (same as the
- * Pintu/Mobee workers).
- */
 export function toLevel(row: RawLevel): Level | undefined {
     const price = Number(row[0]);
     const quantity = Number(row[1]);
@@ -244,10 +189,6 @@ export function parseFrame(raw: string): TokocryptoFrame | undefined {
     return parseStreamData(message.stream, message.data);
 }
 
-/**
- * Turn one validated stream event (what the `binance` SDK emits, with the
- * stream name beside it) into a book frame.
- */
 export function parseStreamData(
     stream: string,
     event: TokocryptoStreamEvent,
@@ -276,10 +217,6 @@ export function parseStreamData(
     };
 }
 
-/**
- * The REST snapshot that seeds a diff book; `undefined` for a non-zero `code`
- * or a body without `data`.
- */
 export function parseDepthSnapshot(
     body: TokocryptoDepthBody,
 ): Snapshot | undefined {
@@ -294,16 +231,6 @@ export function parseDepthSnapshot(
 
 export type ApplyResult = "applied" | "stale" | "gap";
 
-/**
- * Local L2 book for the diff host. Seeded from a REST snapshot, then chained
- * frame by frame: `pu` of the next frame must be the `u` of the last applied
- * one. A gap (or a frame that predates the snapshot, which is `stale`) tells the
- * worker to fetch a new snapshot; nothing is ever emitted from an unseeded book.
- *
- * Levels are trimmed to `depth` per side: the snapshot window and the diff
- * stream are both capped, so a level that leaves the window is not always
- * deleted explicitly and would otherwise resurface as a stale price.
- */
 export class TokocryptoBook {
     private readonly bids = new Map<number, number>();
     private readonly asks = new Map<number, number>();
@@ -344,9 +271,6 @@ export class TokocryptoBook {
 
         if (diff.final <= this.sequence) return "stale";
 
-        // A frame that straddles the snapshot point (`pu` before it, `u` at or
-        // after it) is safe to apply wholesale: every level is an absolute
-        // size, so the part the snapshot already contains is a no-op.
         const straddles =
             diff.previous < this.sequence && diff.final >= this.sequence;
 

@@ -43,12 +43,6 @@ const RESOLVE_CONCURRENCY = 8;
 const RESOLVE_RETRY_MS = 30_000;
 const RECONNECT_DELAY_MS = 2000;
 
-/**
- * One socket.io connection. Pluang caps a connection at
- * `ORDERBOOK_TOPICS_PER_SOCKET` orderbook topics, so a worker holds one per
- * four books. `socket.io-client` owns the handshake, heartbeat and reconnect;
- * the handshake query is re-signed before every attempt.
- */
 type Connection = { socket: Socket; channels: Set<string> };
 
 /** Pluang ticker (`exchangeSymbol`) -> cmcId. */
@@ -102,12 +96,6 @@ function loadCatalogue(): Promise<Map<string, PluangCatalogueCoin>> {
     return catalogue;
 }
 
-/**
- * The orderbook channel for a ticker, or `undefined` when Pluang publishes no
- * book for it. Only `enableProMode` coins stream depth (every non-pro channel
- * is silent), and the channel's granularity must be the coin's exact price
- * step, so it is always taken from `trading-info` (see `../pluang`).
- */
 async function resolveChannel(ticker: string): Promise<string | undefined> {
     const coin = (await loadCatalogue()).get(ticker);
 
@@ -175,10 +163,6 @@ async function activate(tickers: string[]): Promise<void> {
     updateState();
 }
 
-/**
- * Connected while every connection is up. A worker whose coins all lack a book
- * holds no connection and is idle, not closed: nothing is wrong with it.
- */
 function updateState(): void {
     const state = [...Connections].every((conn) => conn.socket.connected)
         ? WorkerState.Connected
@@ -285,11 +269,6 @@ function detach(channel: string): void {
     updateState();
 }
 
-/**
- * The server refused a topic over the per-connection cap. The worker never
- * puts more than the cap on one connection, so this means the cap changed:
- * report it rather than reshuffle.
- */
 function handleRateLimit(conn: Connection, channel: string): void {
     const cmcId = ChannelStore.get(channel);
     logger.error(`pluang rate limit refused ${channel}`);

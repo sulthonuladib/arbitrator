@@ -8,10 +8,6 @@ type Props = PropsWithChildren<{
     edge?: boolean;
 }>;
 
-/**
- * A pagination submit button that lives outside the filter form and submits
- * it through the native `form` attribute.
- */
 export const PageButton = ({ form, page, disabled, edge, children }: Props) => (
     <button
         type="submit"

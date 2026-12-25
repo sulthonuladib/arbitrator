@@ -85,9 +85,7 @@ socketClient.on("open", () => {
 });
 
 socketClient.on("message", (event) => {
-    // SAFETY: this client only subscribes partial book depth streams
-    // (`subscribePartialBookDepths`), so every message is that event; an
-    // unknown `streamName` is dropped by the store lookup below.
+    // SAFETY: this client only subscribes partial book depth streams.
     const data = event as WsMessagePartialBookDepthEventRaw;
     const topic = data.streamName;
     const cmcId = ChannelStore.get(topic);

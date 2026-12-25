@@ -12,11 +12,6 @@ import type { Orchestrator } from "../orchestrator/service";
 
 const logger = createLogger("arbitrator/sender/events");
 
-/**
- * Consumes `metadata.changed` and nudges the orchestrator to reconcile.
- * Best-effort: the sender runs without the broker, and a missed event is a
- * latency bug (reconcile runs anyway), not a correctness bug.
- */
 /** The broker consumer, decorated so `onStop` can close it. */
 type EventsState = { consumer: Consumer | undefined };
 

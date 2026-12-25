@@ -16,11 +16,6 @@ import { SortableHeader } from "../components/SortableHeader";
 
 const LIMIT_OPTIONS = [10, 20, 50, 100];
 
-/**
- * The filter bar is static chrome: a list request never re-renders it, so the
- * search input keeps its focus and caret. It submits itself into
- * `#coin-list-results`.
- */
 const CoinFilter = (props: Resolved<ListCryptocurrencyInput>) => {
     const active = CryptocurrencySearchByOptions.find(
         (option) => option === props.searchBy,
@@ -46,7 +41,7 @@ const CoinFilter = (props: Resolved<ListCryptocurrencyInput>) => {
                 class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
             ></span>
 
-            <div class="join min-w-0 w-full sm:w-auto sm:flex-1">
+            <div class="join min-w-0 w-full sm:w-96">
                 <label class="input join-item min-w-0 flex-1">
                     <span class="sr-only">Search coins</span>
                     <SearchIcon />
@@ -96,16 +91,6 @@ const CoinFilter = (props: Resolved<ListCryptocurrencyInput>) => {
     );
 };
 
-/**
- * The results are the only swap unit. `GET /coins/list` returns exactly this
- * `<div id="coin-list-results">`, so the table and the pagination can never
- * drift apart.
- *
- * The hidden sort inputs live here rather than in the static filter form, so
- * they are refreshed whenever the results are. The native `form` attribute
- * keeps them associated with `#coin-filter`, so search and pagination still
- * carry the sort.
- */
 export const CoinResults = async (props: Resolved<ListCryptocurrencyInput>) => {
     const { data, error } = await lister.cryptocurrency.get({ query: props });
 
@@ -319,9 +304,6 @@ export const CoinResults = async (props: Resolved<ListCryptocurrencyInput>) => {
     );
 };
 
-/**
- * The full list card: static filter bar plus swappable results.
- */
 export const CoinList = (props: Resolved<ListCryptocurrencyInput>) => (
     <section id="coin-list" class="w-full">
         <div class="card w-full bg-base-100 shadow-sm">
@@ -333,10 +315,6 @@ export const CoinList = (props: Resolved<ListCryptocurrencyInput>) => (
     </section>
 );
 
-/**
- * The full page. Modals live here, outside the swap unit, so refreshing the
- * list never destroys an open dialog.
- */
 export const CoinPage = async (props: Resolved<ListCryptocurrencyInput>) => (
     <div class="flex flex-col gap-6">
         <AddCoinModal />

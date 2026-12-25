@@ -1,11 +1,3 @@
-/**
- * Local L2 orderbook for exchanges that stream a snapshot followed by
- * incremental updates (OKX `books`, Bitget `books`, Bybit `orderbook.N`).
- *
- * Pure: no I/O, no time. Levels are keyed by numeric price so `"0.10"` and
- * `"0.1"` merge; the exchange's original strings are kept for debugging.
- */
-
 /** A level as exchanges send it: `[price, size, ...extra]`. */
 export type RawLevel = ReadonlyArray<string | number>;
 
@@ -62,11 +54,6 @@ function sortedLevels(
     return levels;
 }
 
-/**
- * Drop levels beyond the depth the exchange maintains. A level that falls out
- * of the exchange's window is not always deleted explicitly, so keeping it
- * could resurface a stale price once the book moves back.
- */
 function trimSide(
     side: Map<number, BookLevel>,
     compare: (a: number, b: number) => number,

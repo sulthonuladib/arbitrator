@@ -1,10 +1,3 @@
-/**
- * How the UI names each worker state. Socket states come from the worker's own
- * `state` messages; `exited` is the process/thread dying, reported by the pool.
- * `reconnected` folds into "open"; a worker that hasn't reported yet is
- * "unknown". Colour is redundant — the label carries the meaning, and every
- * health badge prints the count next to the state name.
- */
 export const WORKER_STATE_VIEW = new Map([
     ["connected", { label: "open", className: "badge-success" }],
     ["reconnecting", { label: "reconnecting", className: "badge-warning" }],
@@ -92,11 +85,6 @@ const STRIP_COLOR = new Map([
     ["exited", "bg-error"],
 ]);
 
-/**
- * One segment per worker, ordered by state, plus an empty segment for each
- * expected worker that is not running. Decorative: the counts next to it carry
- * the meaning.
- */
 export const WorkerStrip = ({
     workers,
     expected,

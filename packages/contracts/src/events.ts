@@ -6,6 +6,7 @@ export const metadataEntitySchema = t.Enum([
     "chain",
     "market",
     "chain_link",
+    "settings",
 ]);
 
 export type MetadataEntity = Static<typeof metadataEntitySchema>;
@@ -14,11 +15,6 @@ export const metadataActionSchema = t.Enum(["created", "updated", "deleted"]);
 
 export type MetadataAction = Static<typeof metadataActionSchema>;
 
-/**
- * Emitted by lister after a committed mutation. Deliberately coarse: the sender
- * re-queries full desired state, so a missed event is a latency bug, not a
- * correctness bug. The id arrays are hints for a targeted re-query.
- */
 export const metadataChangedSchema = t.Object({
     version: t.Literal(1),
     entity: metadataEntitySchema,

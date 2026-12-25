@@ -7,11 +7,6 @@ import {
     type SignalRoute,
 } from "./SignalPage";
 
-/**
- * The route filter travels in the URL as repeated `route=<key>` params
- * (`?route=idr-usdt&route=usdt-idr`). Parsing is deliberately lenient: an
- * unknown or stale key must not take the whole board down, it is just dropped.
- */
 describe("parseRoutes", () => {
     test("no param means every route", () => {
         expect(parseRoutes([])).toEqual([]);

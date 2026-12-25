@@ -1,21 +1,3 @@
-/**
- * Reku (lister slug `rekeningku-com`) wire format. Pure helpers only, so they
- * can be tested without spawning the worker (`orderbooks/reku.ts`).
- *
- * Market data is public:
- * - `GET https://api.reku.id/v2/price` lists every coin as `{ id, cd, ... }`;
- *   `id` is Reku's internal coin id used in websocket topics, `cd` the ticker.
- * - `GET https://api.reku.id/v2/orderbook?symbol=<CD>_IDR` returns the top 40
- *   levels per side as `{ b, s }` (`{ b: null, s: null }` for unknown symbols).
- * - `wss://stream.reku.id/socket/websocket?vsn=2.0.0` is a Phoenix channel
- *   socket. Joining `order:<id>` pushes a full book (`{ bs: { b, s } }`, same
- *   level shape as REST) every time it changes — never on join, hence the REST
- *   seed. Joining an unknown topic is still acked `ok`.
- *
- * A level is `[idr_notional, price, base_volume]`, e.g.
- * `[7086000, "1123470000", 0.0063072445]`.
- */
-
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
@@ -73,11 +55,6 @@ export const orderTopic = (coinId: number): string => `order:${coinId}`;
 export const restSymbol = (ticker: string): string =>
     `${ticker.toUpperCase()}_${REKU_QUOTE}`;
 
-/**
- * lister marks Reku as IDR-quoted, so the receiver expects `[price,
- * idr_notional]`. Reku already reports the IDR notional first, so it is reused
- * as-is instead of recomputed from price * volume.
- */
 export function toLevel(row: RekuLevelRaw): Level | undefined {
     const price = Number(row[1]);
     const notional = Number(row[0]);

@@ -28,11 +28,6 @@ const publisher = await createOrderbookPublisher(exchange);
 const WS_URL = "wss://stream.pintu.pro/";
 const RECONNECT_DELAY_MS = 2000;
 
-/**
- * At most one snapshot per coin is forwarded to RabbitMQ per interval. Pintu
- * pushes an aggregated 50-level snapshot once a second per channel, but the
- * receiver only needs the latest one.
- */
 const SEND_INTERVAL_MS = 1000;
 
 /** Pintu publishes top-50 aggregated books under this channel prefix. */
@@ -91,11 +86,6 @@ let shuttingDown = false;
 const channelForSymbol = (symbol: string): string =>
     `${CHANNEL_PREFIX}${symbol.toUpperCase()}-${QUOTE}`;
 
-/**
- * Pintu reports volume in base units. lister marks Pintu as an IDR-quoted
- * exchange, and the receiver treats those books as `[price, idr_notional]`,
- * so the base volume is multiplied by price (same as the legacy worker).
- */
 const toLevel = (row: PintuLevelRaw): [number, number] => {
     const price = Number(row[0]);
     const volume = Number(row[1]);

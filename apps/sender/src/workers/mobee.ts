@@ -1,29 +1,3 @@
-/**
- * Mobee (lister slug `mobee`) websocket wire format. Pure helpers only, so they
- * can be tested without spawning the worker (`orderbooks/mobee.ts`).
- *
- * `wss://service-v2.mobee.com/ws` is public and speaks protobuf (binary
- * frames). Mobee ships no `.proto`; the field numbers below were read off live
- * frames captured from `mobee.com/app/spot-trade`:
- *
- * Envelope (both directions):
- *   1: string  request id (echoed by the `ack`)
- *   2: string  type: `subscribe` | `unsubscribe` | `ack` | `event`
- *   3: bytes   on requests: `{ repeated 1: { 1: string topic } }`;
- *              on events: string topic
- *   4: bytes   on events: payload; on acks: `{ repeated 2: { 1: topic, 2:
- *              reason } }` for every rejected topic (empty when all are ok)
- *   5: message server timestamp `{ 1: seconds, 2: nanos }`
- *
- * `order_book.<TICKER>_IDR.current` pushes the full book (top 50 per side)
- * right after the subscribe and then every ~2 s: payload `{ repeated 1: ask,
- * repeated 2: bid }`, level `{ 1: string price, 2: string base_quantity }`.
- *
- * The server closes the socket with 1009 (message too big) for a frame over
- * ~1 KB, so subscribes are split by encoded size (`MAX_FRAME_BYTES`). There is
- * no application heartbeat.
- */
-
 export const MOBEE_WS_URL = "wss://service-v2.mobee.com/ws";
 export const MOBEE_QUOTE = "IDR";
 
@@ -49,11 +23,6 @@ const decoder = new TextDecoder();
 
 export const orderBookTopic = (ticker: string): string =>
     `order_book.${ticker.toUpperCase()}_${MOBEE_QUOTE}.current`;
-
-// ---------------------------------------------------------------------------
-// Minimal protobuf codec: varints and length-delimited fields only, which is
-// every wire type Mobee's market frames use.
-// ---------------------------------------------------------------------------
 
 type Field = { no: number; value: number | Uint8Array };
 
@@ -152,10 +121,6 @@ const stringOf = (fields: Field[], no: number): string | undefined => {
     return bytes ? decoder.decode(bytes) : undefined;
 };
 
-// ---------------------------------------------------------------------------
-// Requests
-// ---------------------------------------------------------------------------
-
 export function encodeRequest(
     id: string,
     method: "subscribe" | "unsubscribe",
@@ -174,11 +139,6 @@ export function encodeRequest(
     ]);
 }
 
-/**
- * Split topics into requests that each encode to at most `maxBytes`. `nextId`
- * is called once per request. A single topic over the limit still gets its own
- * request (the server will reject it, which surfaces as a socket close).
- */
 export function encodeRequests(
     method: "subscribe" | "unsubscribe",
     topics: readonly string[],
@@ -219,10 +179,6 @@ export function encodeRequests(
 
     return requests;
 }
-
-// ---------------------------------------------------------------------------
-// Responses
-// ---------------------------------------------------------------------------
 
 export function decodeFrame(buffer: Uint8Array): MobeeFrame | undefined {
     let fields: Field[];
@@ -277,10 +233,6 @@ function decodeRejections(payload: Uint8Array | undefined): MobeeRejection[] {
     }
 }
 
-/**
- * lister marks Mobee as IDR-quoted, so the receiver expects `[price,
- * idr_notional]`; Mobee reports base quantity, hence price * quantity.
- */
 function toLevel(bytes: Uint8Array): Level | undefined {
     const fields = decodeFields(bytes);
     const price = Number(stringOf(fields, 1));

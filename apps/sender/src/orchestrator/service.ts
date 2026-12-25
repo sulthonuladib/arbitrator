@@ -43,25 +43,12 @@ export type ListerGateway = {
     listTransferableCoins(input: {
         exchangeIds: number[];
     }): Promise<TransferableCoinsResult>;
-    /**
-     * Reconcile persisted opportunities against the started exchanges. Seeds
-     * missing directed legs and removes legs that are no longer transferable.
-     */
+
     syncOpportunities(exchangeIds: number[]): Promise<void>;
 };
 
 export type { OrchestratorStatus };
 
-/**
- * Owns the started-exchange set and drives reconciliation. Triggers are
- * coalesced and level-triggered: every run recomputes full desired state and
- * the pool applies only the delta.
- *
- * Status pushes are event-driven, not polled: every mutation (start/stop,
- * reconcile topology change, worker state report, death, respawn) notifies the
- * subscribers once, coalesced through a microtask so one reconcile emits one
- * push. The sender WS fans those pushes out; the UI never refetches.
- */
 export class Orchestrator {
     private readonly started = new Set<string>();
     private readonly listeners = new Set<
@@ -178,10 +165,6 @@ export class Orchestrator {
         return this.started.has(slug);
     }
 
-    /**
-     * Subscribe to event-driven status pushes. The listener fires once per
-     * mutation batch (never polled). Returns an unsubscribe function.
-     */
     subscribe(listener: (status: OrchestratorStatus) => void): () => void {
         this.listeners.add(listener);
 
@@ -195,12 +178,6 @@ export class Orchestrator {
         this.notify();
     }
 
-    /**
-     * Coalesced fan-out: synchronous mutation bursts (one reconcile applying
-     * several commands) emit a single push. Also schedules a delayed push while
-     * failure counts are non-empty, so the short-lived "exited" badges clear
-     * without polling once the 15s window expires.
-     */
     private notify(): void {
         if (this.notifyQueued) return;
         this.notifyQueued = true;
@@ -235,9 +212,6 @@ export class Orchestrator {
         if (this.debounce) clearTimeout(this.debounce);
         this.debounce = setTimeout(() => {
             this.debounce = undefined;
-            // Eden rejects on transport/HTTP errors (the old safe client returned
-            // an error tuple), so a lister outage must not become an unhandled
-            // rejection that takes the sender down.
             void this.runReconcile().catch((cause: unknown) => {
                 logger.error(
                     `reconcile failed: ${

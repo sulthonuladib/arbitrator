@@ -20,12 +20,6 @@ let reconnectDelayMs = 500;
 /** Last status pushed by the sender; served to browsers that connect mid-idle. */
 let lastStatus: OrchestratorStatus | undefined;
 
-/**
- * One shared WebSocket to the sender's `/exchanges/ws`. The sender pushes a
- * `snapshot` on connect and a `status` event on every mutation, so the UI
- * never polls `GET /exchanges`. Connects lazily on the first subscriber and
- * reconnects with backoff while anyone is listening.
- */
 export function subscribeToSenderStatus(listener: StatusListener): () => void {
     listeners.add(listener);
     ensureConnected();

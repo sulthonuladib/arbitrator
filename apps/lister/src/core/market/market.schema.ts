@@ -13,11 +13,6 @@ import { exchangeSelectSchema } from "../exchange/exchange.schema";
 import type { ExchangeSelect } from "../exchange/exchange.type";
 import { market } from "./market.sql";
 
-/**
- * Static shapes of the drizzle-generated schemas. Drizzle stays the source of
- * truth: these are attached to the TypeBox values so `Static<typeof schema>`
- * agrees with the columns the repository reads and writes.
- */
 type MarketRow = typeof market.$inferSelect;
 
 type MarketInsertRow = Omit<
@@ -81,10 +76,6 @@ export const marketWithRelationsSchema = extendSchema<MarketWithRelationsRow>(
     },
 );
 
-/**
- * Input for `market.assign`. `exchangeSymbol` is optional and defaults to the
- * coin's symbol; `tradeEnabled` defaults to enabled.
- */
 export const marketAssignSchema = typedSchema<MarketAssign>(
     t.Intersect([
         t.Pick(marketInsertSchema, ["exchangeId", "cryptocurrencyId"]),

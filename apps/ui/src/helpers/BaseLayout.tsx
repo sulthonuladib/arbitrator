@@ -124,6 +124,20 @@ export const BaseLayout = async ({
                         as="script"
                     />
                     <script src="/public/dist/workers-selection.js"></script>
+
+                    <link
+                        rel="preload"
+                        href="/public/dist/settings-volume.js"
+                        as="script"
+                    />
+                    <script src="/public/dist/settings-volume.js"></script>
+
+                    <link
+                        rel="preload"
+                        href="/public/dist/settings-routing.js"
+                        as="script"
+                    />
+                    <script src="/public/dist/settings-routing.js"></script>
                 </head>
                 <body
                     hx-indicator:inherited=".progress"

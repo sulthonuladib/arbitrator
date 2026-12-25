@@ -14,6 +14,7 @@ import {
     AssignmentController,
     ChainController,
     ExchangeController,
+    SettingsController,
     SignalController,
     WorkersController,
 } from "./controllers";
@@ -26,11 +27,6 @@ import { htmx } from "./plugins/htmx";
 /** Elysia v2 errors carry their token (`not-found`, `validation`, …) as `code`. */
 const ErrorCodeSchema = Type.Object({ code: Type.String() });
 
-/**
- * Browser assets (CSS, scripts) are generated at boot. An AOT build evaluates
- * this module for its route graph only, and `--cluster` workers must not race
- * each other writing `public/`.
- */
 if (!process.argv.includes("--cluster") && !inAotBuild()) {
     await bundleClientSideResources();
 }
@@ -43,9 +39,6 @@ const app = new Elysia()
             documentation: {
                 info: { title: "Arbitrator UI", version: "1.0.50" },
             },
-            // `/public` is build output: CSS and browser bundles, not an API.
-            // `staticFile: true` alone does not drop plugin-registered static
-            // routes in this RC, so the prefix is excluded by path too.
             exclude: {
                 staticFile: true,
                 paths: ["/public", /^\/public\//],
@@ -61,11 +54,6 @@ const app = new Elysia()
             : "unknown";
 
         if (code === "not-found") {
-            // Browsers silently probe paths we don't define (e.g. Chrome's
-            // `/.well-known/appspecific/com.chrome.devtools.json`, `robots.txt`,
-            // `favicon.ico`). Those are not page navigations, so redirecting them to
-            // `/not-found` just floods the logs with requests the user never made.
-            // Only send real navigations and htmx swaps to the not-found page.
             const isHTMX = request.headers.get("hx-request") === "true";
 
             const isDocumentNavigation =
@@ -92,12 +80,6 @@ const app = new Elysia()
                 request.headers.get("hx-boosted") === "true";
 
             if (isHTMX) {
-                // htmx follows the redirect, so a 302 would make the final
-                // status 200 and every `hx-status:5xx` guard unreachable.
-                // Answer with a real 5xx so the guards fire, and force
-                // `HX-Reswap: none` so even an unguarded `hx-swap="delete"`
-                // cannot remove the caller's row. The toast tells the user
-                // that the action failed.
                 set.status = 500;
                 set.headers["HX-Reswap"] = "none";
                 set.headers["HX-Trigger"] = JSON.stringify({
@@ -134,6 +116,7 @@ const app = new Elysia()
     .use(WorkersController)
     .use(SignalController)
     .use(AnalyticsController)
+    .use(SettingsController)
     .get("/", { detail: { tags: ["ui"] } }, () => {
         return redirect("/home");
     })
@@ -153,11 +136,6 @@ const app = new Elysia()
         },
     );
 
-/**
- * The app is exported so the AOT compiler can import the route graph without
- * side effects: `bun run build` evaluates this module to precompile the
- * handlers, and binding the port during a build would poison it.
- */
 export default app;
 
 export { app };

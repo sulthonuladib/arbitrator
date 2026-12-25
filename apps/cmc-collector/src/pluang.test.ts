@@ -12,9 +12,6 @@ import {
     resolvePluangCoins,
 } from "./pluang";
 
-// Live rows from
-// GET https://api-pluang.pluang.com/api/v4/asset/cryptocurrency/web/cryptoCurrencyInfo
-// (2026-12-10), trimmed to the fields this collector reads.
 const RAW: PluangCoinRaw[] = [
     {
         id: 10000,

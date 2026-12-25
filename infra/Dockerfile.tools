@@ -11,7 +11,7 @@
 # The source (not `dist`) is shipped because the CLI scripts are executed by
 # Bun directly. Override the working directory to pick another app.
 
-FROM oven/bun:1.4.5
+FROM oven/bun:1.5.0
 WORKDIR /app
 
 COPY package.json bun.lock tsconfig.base.json tsconfig.json ./

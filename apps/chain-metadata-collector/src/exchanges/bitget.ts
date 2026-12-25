@@ -1,12 +1,3 @@
-/**
- * Bitget chain metadata.
- *
- * `GET /api/v2/spot/public/coins` is keyless (no API key, no signature) and
- * returns every coin with a `chains[]` array. Each chain entry carries the raw
- * network label, a hex `contractAddress` (null on native chains) and the
- * deposit/withdraw switches as **strings** (`"true"`/`"false"`).
- */
-
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";
 import type { ExchangeAdapter } from "./types";

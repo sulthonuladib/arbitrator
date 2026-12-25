@@ -1,10 +1,3 @@
-/**
- * AOT build of the synthetic app.
- *
- * Generates `app.ts` (gitignored) first if it is missing. Run from
- * `apps/lister`: `bun .bench/synthetic/build.ts`, then
- * `bun .bench/synthetic/dist/serve.js`.
- */
 import { aot } from "elysia/plugin/aot/bun";
 
 if (!(await Bun.file("./.bench/synthetic/app.ts").exists())) {

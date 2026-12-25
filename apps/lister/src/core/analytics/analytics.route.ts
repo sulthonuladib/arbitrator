@@ -10,10 +10,6 @@ import {
     transferGapQuerySchema,
 } from "./analytics.schema";
 
-/**
- * Read-only reporting. Nothing here feeds the sender's transferability
- * read-model or the signal board.
- */
 export const analyticsRoutes = new Elysia({
     name: "analytics",
     prefix: "/analytics",

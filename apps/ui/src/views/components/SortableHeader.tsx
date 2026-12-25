@@ -25,16 +25,6 @@ type Props = PropsWithChildren<{
     class?: string;
 }>;
 
-/**
- * A clickable table header cell. `aria-sort` on the `<th>` announces the
- * current direction; the button toggles it by re-requesting the list with
- * `orderBy`/`order` merged over the filter form's values.
- *
- * The button lives outside the filter form, so it uses `hx-include` to pick
- * the current search/limit, and `hx-vals` to override the sort. `hx-vals`
- * wins over included values, and `page` is not part of the form, so sorting
- * always jumps back to page one.
- */
 export const SortableHeader = ({
     form,
     url,

@@ -13,21 +13,6 @@ import type {
     Snapshot,
 } from "./types";
 
-/**
- * Pintu does not publish a documented public API and is not registered on
- * CoinMarketCap. The Pro web terminal still fetches its own keyless endpoints:
- *
- * - `get-symbols-reference` is the authoritative list of pairs Pro can trade
- *   (IDR only), including tokenized stocks in a separate `is_tokenized` flag.
- * - `transaction/market/list` carries the display name, logo and trading state
- *   for the retail market catalogue.
- * - `wallet/supportedCurrencies` carries the wallet/chain catalogue and fills
- *   metadata gaps for Pro-only symbols the retail catalogue hides.
- *
- * Identity is the ticker (`base_asset`), because Pintu has no CMC ids. The
- * dedicated `--pintu` scan resolves those tickers against lister.
- */
-
 /** The subset of `get-symbols-reference` this collector consumes. */
 export type PintuSymbolReference = {
     symbol: string;
@@ -96,11 +81,6 @@ export type NormalizedPintuCoins = {
 
 type PintuCoinFallback = { name: string; slug: string; logo: string };
 
-/**
- * Metadata for Pro-only symbols that neither the retail market list nor the
- * wallet catalogue carries. `MKR` still has a live Pro book (`MKR-IDR`) even
- * though it is hidden from the retail app.
- */
 export const PINTU_COIN_FALLBACKS: ReadonlyMap<string, PintuCoinFallback> =
     new Map(
         Object.entries({
@@ -112,18 +92,6 @@ export const PINTU_COIN_FALLBACKS: ReadonlyMap<string, PintuCoinFallback> =
         } satisfies Record<string, PintuCoinFallback>),
     );
 
-/**
- * Manual disambiguations for tickers shared by several lister coins. These are
- * the canonical ids of the coin Pintu actually lists:
- *
- * - `DOGE` -> Dogecoin, not the many "Department of Government Efficiency"
- *   tokens that share the ticker.
- * - `MEME` -> Memecoin, not "A Meme Coin".
- * - `PUMP` -> Pump.fun, not PumpBTC's governance token.
- *
- * Review `data/pintu-symbols.json` after a scan; add to this map when a new
- * collision appears instead of letting the resolver guess.
- */
 export const PINTU_SYMBOL_ALIASES: ReadonlyMap<string, number> = new Map([
     ["DOGE", 74],
     ["MEME", 28301],
@@ -192,11 +160,6 @@ export type PintuReport = {
     aliases: PintuAlias[];
 };
 
-/**
- * The reserved-range allocator lives in `coin-resolution.ts` so every non-CMC
- * venue (Pintu, Mobee, Pluang) shares one stable hash and one range. These
- * aliases keep the Pintu names the scan/tests/docs already use.
- */
 export {
     allocateSyntheticCmcId as allocatePintuSyntheticCmcId,
     SYNTHETIC_CMC_ID_RANGE as PINTU_SYNTHETIC_CMC_ID_RANGE,
@@ -212,9 +175,7 @@ async function fetchPintuJson<T>(url: string, label: string): Promise<T> {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
 
-    // SAFETY: the raw response types are all-optional and every field is read
-    // defensively; a body of another shape throws while it is normalized,
-    // which fails this scan before anything is imported.
+    // SAFETY: raw response fields are optional and read defensively.
     return (await response.json()) as T;
 }
 
@@ -278,12 +239,6 @@ export async function fetchPintuCurrencies(): Promise<PintuCurrency[]> {
     return currencies;
 }
 
-/**
- * Fetch the Pro symbol list and normalize the spot universe. The two metadata
- * catalogues are best-effort: the symbol list is the only source that decides
- * which markets exist, so a metadata outage must not abort the scan (new coins
- * simply fall back to their ticker and an empty logo).
- */
 export async function fetchPintuCoins(): Promise<NormalizedPintuCoins> {
     const symbols = await fetchPintuSymbols();
 
@@ -344,13 +299,6 @@ function isTradeEnabled(market: PintuMarket | undefined): boolean {
     );
 }
 
-/**
- * Normalize Pintu's three catalogues into one row per Pro spot coin.
- *
- * Only IDR pairs are kept and tokenized stocks are skipped: lister is a
- * cryptocurrency book and the sender worker subscribes `<ticker>-IDR`. Duplicate
- * base assets are reported instead of silently overwriting each other.
- */
 export function normalizePintuCoins(
     symbols: readonly PintuSymbolReference[],
     markets: readonly PintuMarket[] = [],
@@ -449,17 +397,6 @@ export function normalizePintuCoins(
     };
 }
 
-/**
- * Resolve Pintu's ticker-only universe against lister's coins.
- *
- * Order of preference:
- * 1. an explicit `PINTU_SYMBOL_ALIASES` entry (manual review);
- * 2. exactly one lister coin with the same ticker;
- * 3. a stable synthetic CMC id in the reserved range.
- *
- * A ticker with more than one lister candidate is a conflict: it is reported
- * and skipped, never guessed. The same CMC id cannot back two Pintu markets.
- */
 export function resolvePintuCoins(
     coins: readonly PintuCoin[],
     dbCoins: readonly PintuDbCoin[],

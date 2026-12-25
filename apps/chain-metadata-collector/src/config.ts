@@ -1,16 +1,3 @@
-/**
- * Constants and scrape targets for the chain-metadata collector.
- *
- * Unlike `apps/cmc-collector` (which reads CMC's keyless public API), this
- * collector talks to each exchange's *own* API to learn which chains a coin is
- * listed under, and whether withdraw/deposit is enabled on each chain. That is
- * the finer-grained data the arbitrage operator otherwise has to look up by
- * hand on every venue.
- *
- * Adapters live in `src/exchanges/`; each is keyed by the lister `exchange.slug`
- * so an imported snapshot can be matched back to the market rows.
- */
-
 /** lister `exchange.slug` values this collector knows how to crawl. */
 export type ExchangeSlug =
     | "binance"
@@ -45,10 +32,6 @@ export const ALL_EXCHANGE_SLUGS: ExchangeSlug[] = [
     "indodax",
 ];
 
-/**
- * Alternate spellings accepted on the CLI, mapped to the lister slug. Gate's
- * CMC slug is `gate-io` but lister stores it as `gate`, so both work.
- */
 const EXCHANGE_SLUG_ALIASES = new Map<string, ExchangeSlug>([
     ["gate-io", "gate"],
     ["gate.io", "gate"],
@@ -66,11 +49,6 @@ export function normalizeExchangeSlug(value: string): ExchangeSlug | undefined {
     return EXCHANGE_SLUG_ALIASES.get(key);
 }
 
-/**
- * Placeholder chain used when an exchange reports no usable network (Indodax)
- * or reports an empty label. Matches the placeholder `apps/cmc-collector`
- * links fresh markets to, so the two collectors agree on its identity.
- */
 export const UNMAPPED_CHAIN = {
     name: "Unmapped Chain",
     code: "UNMPD",

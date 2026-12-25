@@ -129,10 +129,7 @@ export function createApp(orchestrator: Orchestrator) {
                 },
                 ({ body, orchestrator }) => orchestrator.stopBatch(body.slugs),
             )
-            /**
-             * Force a full reconcile from current lister metadata. Safety valve for a
-             * missed `metadata.changed` event (e.g. the broker was down when it fired).
-             */
+
             .post(
                 "/reconcile",
                 {
@@ -172,15 +169,7 @@ export function createApp(orchestrator: Orchestrator) {
                     workers: orchestrator.status().workers,
                 }),
             )
-            /**
-             * Event-driven status stream for the UI. Sends one `snapshot` on
-             * connect, then a `status` push on every orchestrator mutation —
-             * start/stop, reconcile topology change, worker state report,
-             * unexpected death and respawn. The UI fans those pushes out to its
-             * own `/workers/ws` browsers, so nothing polls `GET /exchanges`.
-             *
-             * Server-push only, so it stays out of the OpenAPI document.
-             */
+
             .ws("/exchanges/ws", {
                 detail: { tags: ["events"], hide: true },
                 open(ws) {

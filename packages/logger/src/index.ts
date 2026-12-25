@@ -35,17 +35,6 @@ export function createLogger(title: string) {
                 handleExceptions: true,
                 handleRejections: true,
             }),
-            // new transports.Console({
-            //   format: combine(
-            //     colorize(),
-            //     label({ message: true, label: title }),
-            //     timestamp(),
-            //     metadata(),
-            //     simple(),
-            //   ),
-            //   handleExceptions: true,
-            //   handleRejections: true,
-            // }),
         ],
     });
 

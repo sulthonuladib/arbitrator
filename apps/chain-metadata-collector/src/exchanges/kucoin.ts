@@ -1,12 +1,3 @@
-/**
- * KuCoin chain metadata.
- *
- * `GET /api/v3/currencies` is keyless and returns every currency with a
- * `chains[]` array. Each chain has a human `chainName` (e.g. `ERC20`,
- * `BEP20(BSC)`) and a machine `chainId` (e.g. `eth`, `bsc`); the `chainId` is
- * passed as a resolution hint because it is the more stable of the two.
- */
-
 import { KUCOIN_CURRENCIES_URL } from "../config";
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";

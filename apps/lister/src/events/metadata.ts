@@ -7,11 +7,6 @@ import { Value } from "typebox/value";
 
 import { publish } from "./publisher";
 
-/**
- * Emit `metadata.changed` after a committed mutation. Best-effort and
- * fire-and-forget: the sender reconciles from full desired state, so a lost
- * event only delays convergence.
- */
 export async function publishMetadataChanged(
     input: MetadataChangedInput,
 ): Promise<boolean> {

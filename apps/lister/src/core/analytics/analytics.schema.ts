@@ -8,16 +8,6 @@ import {
     typedSchema,
 } from "../../common/typebox";
 
-/**
- * Why a (coin, exchange, chain) combination cannot take part in a transfer
- * route:
- *
- * - `chain-disabled`: a chain link with deposit and/or withdraw off. Reported
- *   per chain, even when the same market has other chains that still work.
- * - `trade-disabled`: a market with trading off.
- * - `no-chain`: a market with no chain linked at all.
- * - `no-market`: a coin that is not listed on any exchange.
- */
 export const transferGapIssues = [
     "chain-disabled",
     "trade-disabled",

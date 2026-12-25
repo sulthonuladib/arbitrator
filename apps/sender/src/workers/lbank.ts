@@ -1,65 +1,3 @@
-/**
- * LBank (lister slug `lbank`, USDT-quoted) websocket wire format. Pure helpers
- * only, so they can be tested without spawning the worker
- * (`orderbooks/lbank.ts`).
- *
- * The global venue moved to the **V3** API: the legacy V2 socket
- * (`wss://www.lbkex.net/ws/V2/`, `{"action":"subscribe","subscribe":"depth",
- * "depth":"50","pair":"btc_usdt"}`) is retired on 2027-01-01, so this worker
- * speaks V3 from the start.
- *
- * - Public market data: `wss://openapi.lbank.com/wss/openapi/public`
- *   (private is `.../wss/openapi/user/private`, REST is
- *   `https://openapi.lbank.com`; the host is documented in the V3 integration
- *   guide, not on the websocket pages).
- * - Spot pairs are `<BASE>_<QUOTE>` in upper case (`BTC_USDT`); a bulk
- *   `wss://www.lbank.com/old-wss/ccws/ws/V3/` socket the web front end uses
- *   takes lower-case `btc_usdt` but is a legacy bridge, not the API contract.
- * - Subscribe/unsubscribe batch a topic + up to 10 pairs per frame (the docs
- *   say 30; above 10 the server answers a bare `{}` and ignores the whole
- *   frame). Multiple `tps` elements in one frame count towards the same 10.
- *
- *   -> {"op":"sub","ts":...,"tid":"<id>","tps":[
- *        {"t":"depth","ch":"spot","p":{"pairs":["BTC_USDT","ETH_USDT"],"l":50}}]}
- *   <- {"data":{"op":"sub","code":200,"message":"success"},"sessionId":"...",
- *       "tid":"<id>","tps":{"ch":"spot","p":{"l":50,"pairs":["BTC_USDT"]},"t":"depth"},"ts":...}
- *   <- {"data":{"op":"sub","code":40002,"message":"symbol not found: NOPE_USDT"},
- *       "sessionId":"...","tid":"<id>","tps":{"ch":"spot","p":{"pairs":["NOPE_USDT"]},"t":"depth"},"ts":...}
- *
- * Every ack covers exactly one pair (echoed in `tps.p.pairs`), so a frame of
- * 10 pairs gets 10 acks. Codes: 200 success, 40001 bad parameter (`invalid
- * depth limit, allowed: 25|50|100|200`), 40002 unknown symbol (`symbol not
- * found` / `symbol not listed`). A rejected ack drops `p.l`.
- *
- *   <- {"ts":...,"tps":{"ch":"spot","t":"depth","p":{"l":50,"pairs":["BTC_USDT"]}},
- *       "data":{"s":"BTC_USDT","l":50,
- *               "b":[["48263.4","1.93198"],...],"a":[["48263.52","0.1"],...],
- *               "t":...,"q":8887245436}}
- *
- * Each push is a **complete snapshot** of up to `l` levels (the docs: overwrite
- * the local level set), not an incremental update, so no local book is needed.
- * `q` is per-pair but may repeat or skip, so it is not an integrity check.
- * Levels are `[price, base_quantity]`, the shape the receiver expects for a
- * USDT-quoted venue.
- *
- * Heartbeat is JSON both ways: the server sends `{"op":"ping","ts":<ms>}` every
- * 30 s and expects `{"op":"pong","ts":<echoed ts>}`; the client also sends
- * `{"op":"ping","ts":<now>}` (docs: every 20 s) and gets
- * `{"op":"pong","ts":<echo>,"sts":<server ts>}`. No ping/pong opcode. A frame
- * that is not JSON is answered in plain text: `Unsupported message: <frame>`.
- *
- * Unsubscribing repeats the topic and the depth level:
- *   -> {"op":"unsub","ts":...,"tid":"<id>","tps":[
- *        {"t":"depth","ch":"spot","p":{"pairs":["ETH_USDT"],"l":50}}]}
- * and is acked with `data.op: "unsub"` (that ack carries no `tid`).
- *
- * Limits observed live (2026-12-10): 10 pairs per frame; no per-connection cap
- * hit at 300 concurrent subscriptions, and 100 subscriptions on one socket all
- * streamed (BTC ~4 depth/s) with no throttling. The front end's legacy V2-style
- * socket on `lbkex.net` did throttle and silently drop, which is another reason
- * to stay on V3.
- */
-
 import type { WebSocketAPIMessage } from "@lbankcom/lbank-connector";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
@@ -72,10 +10,6 @@ export const DEPTH_LEVELS = 50 satisfies LbankDepthLimit;
 
 /** Above this many pairs in one subscribe frame the server answers `{}` and ignores it. */
 export const MAX_PAIRS_PER_FRAME = 10;
-
-// ---------------------------------------------------------------------------
-// Wire types (V3 public socket). Shapes are from live captures (2026-12-13).
-// ---------------------------------------------------------------------------
 
 /** The depth levels spot accepts; anything else is acked 40001. */
 export type LbankDepthLimit = 25 | 50 | 100 | 200;
@@ -151,10 +85,6 @@ const EchoedTopicSchema = Type.Object({
     }),
 });
 
-/**
- * Server -> client: one ack per pair of a request. Only `data` and `tps` are
- * relied on; the metadata is optional so a missing field cannot hide an ack.
- */
 export const LbankAckSchema = Type.Object({
     data: Type.Object({
         op: Type.Union([Type.Literal("sub"), Type.Literal("unsub")]),
@@ -214,10 +144,6 @@ export type LbankServerMessage =
     | LbankPong
     | LbankDropped;
 
-// ---------------------------------------------------------------------------
-// Parsed frames (what the worker acts on)
-// ---------------------------------------------------------------------------
-
 /** `[price, base_volume]`, e.g. `[48263.4, 1.93198]` for BTC_USDT. */
 export type LbankLevel = [price: number, baseVolume: number];
 
@@ -238,11 +164,6 @@ export type LbankFrame =
     | { type: "unsupported"; message: string }
     | { type: "other" };
 
-/**
- * LBank lists spot pairs as `<BASE>_<QUOTE>` in upper case (`BTC_USDT`).
- * `market.exchangeSymbol` for this venue is CMC's `baseSymbol` (`BTC`) — the
- * same convention the other USDT workers use — so the pair is derived here.
- */
 export function pairForSymbol(symbol: string): string {
     const base = symbol.trim().toUpperCase();
 
@@ -302,10 +223,6 @@ export function chunkPairs(
     return chunks;
 }
 
-// ---------------------------------------------------------------------------
-// Parsing. The input is untrusted: each guard checks every field it vouches for.
-// ---------------------------------------------------------------------------
-
 export const isLbankPing = (message: unknown): message is LbankPing =>
     Value.Check(LbankPingSchema, message);
 
@@ -345,12 +262,6 @@ const UNSUPPORTED_PREFIX = "Unsupported message:";
 const isRawText = (input: WebSocketAPIMessage): input is string =>
     typeof input === "string";
 
-/**
- * Parse one frame: the text, or the object the LBank connector already parsed
- * (it hands over a parsed object for `{...}` frames and the raw string
- * otherwise). Returns `undefined` for anything unrecognisable so a malformed
- * frame cannot crash the worker.
- */
 export function parseFrame(input: WebSocketAPIMessage): LbankFrame | undefined {
     let message;
 

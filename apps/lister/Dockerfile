@@ -3,12 +3,11 @@
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-# Bun canary on Alpine: the executable is compiled natively for musl, which the
+# Bun 1.5.0 on Alpine: the executable is compiled natively for musl, which the
 # runtime stage (plain Alpine) needs; native AOT (`--aot`) cannot cross-compile,
-# so the builder must run on the target platform. `canary-alpine` moves with
-# every canary release: pin a digest (`oven/bun:canary-alpine@sha256:…`) for a
-# reproducible build.
-FROM oven/bun:canary-alpine AS builder
+# so the builder must run on the target platform. Pin a digest
+# (`oven/bun:1.5.0-alpine@sha256:…`) for a reproducible build.
+FROM oven/bun:1.5.0-alpine AS builder
 WORKDIR /app
 
 COPY package.json bun.lock tsconfig.base.json tsconfig.json ./

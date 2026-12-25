@@ -3,11 +3,6 @@ import type { Static } from "typebox";
 
 import { OPPORTUNITY_ROUTE_KEYS } from "./opportunity.constants";
 
-/**
- * Input for `opportunity.sync`: the currently started exchanges. The handler
- * derives every directed transferable leg from them and replaces the stored
- * legs (Redis, `OpportunityLegsKey`).
- */
 export const opportunitySyncInputSchema = t.Object({
     exchangeIds: t.Array(t.Integer()),
 });
@@ -15,16 +10,10 @@ export const opportunitySyncInputSchema = t.Object({
 export type OpportunitySyncInput = Static<typeof opportunitySyncInputSchema>;
 
 export const opportunitySyncOutputSchema = t.Object({
-    created: t.Integer(),
-    updated: t.Integer(),
-    deleted: t.Integer(),
+    count: t.Integer(),
 });
 
 export type OpportunitySyncOutput = Static<typeof opportunitySyncOutputSchema>;
-
-/* -------------------------------------------------------------------------- */
-/* Signal read-model (UI signal board)                                         */
-/* -------------------------------------------------------------------------- */
 
 export const opportunityRouteSchema = t.UnionEnum(OPPORTUNITY_ROUTE_KEYS);
 
@@ -51,7 +40,6 @@ export type OpportunitySignalCoin = Static<typeof opportunitySignalCoinSchema>;
 
 export const opportunitySignalSchema = t.Object({
     cmcId: t.Integer(),
-    /** Derived from the two exchanges' base currencies; never stored. */
     route: opportunityRouteSchema,
     buyExchangeId: t.Integer(),
     sellExchangeId: t.Integer(),
@@ -75,14 +63,9 @@ export const opportunityListInputSchema = t.Object({
         default: "profitPercentage",
     }),
     order: t.UnionEnum(["asc", "desc"], { default: "desc" }),
-    /**
-     * Transfer-route filter. Repeated query params (`route=idr-usdt&route=...`)
-     * arrive as an array. Absent or empty means every route.
-     */
     route: t.Optional(
         t.Union([opportunityRouteSchema, t.Array(opportunityRouteSchema)]),
     ),
-    /** Total rows after the route filter; the board never shows more. */
     limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, default: 60 })),
 });
 

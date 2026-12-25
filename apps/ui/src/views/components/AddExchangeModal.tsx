@@ -1,9 +1,5 @@
 import { ariaInvalidHandler, FormErrorRegion } from "./FormErrors";
 
-/**
- * Add-exchange dialog. Posts to `/markets`; the response is the new row plus
- * partials that clear the inline error region and drop the empty-state row.
- */
 export const AddExchangeModal = () => {
     return (
         <dialog

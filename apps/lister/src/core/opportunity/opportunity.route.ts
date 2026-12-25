@@ -8,18 +8,11 @@ import {
     opportunitySyncOutputSchema,
 } from "./opportunity.schema";
 
-/**
- * Opportunity lifecycle. The sender owns creation/deletion: it calls `sync`
- * with the currently started exchanges whenever start/stop or metadata changes,
- * and we replace the stored legs (Redis) with the derived directed transferable
- * legs. Prices are the receiver's Redis quotes, joined onto the legs on read.
- */
 export const opportunityRoutes = new Elysia({
     name: "opportunity",
     prefix: "/opportunity",
     tags: ["opportunity"],
 })
-    /** Profitable signals (`profitPercentage > 0`) for the signal board. */
     .get(
         "",
         {

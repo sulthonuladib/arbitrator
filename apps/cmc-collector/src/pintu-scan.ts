@@ -28,17 +28,6 @@ export type PintuScanResult = {
     reportPath: string;
 };
 
-/**
- * Live Pintu Pro reconcile.
- *
- * Pintu has no CMC ids, so the scan resolves its ticker list against lister
- * first. Conflicts and synthetic ids are written to `data/pintu-symbols.json`
- * for review; the import then only sees ordinary CMC-id-shaped rows.
- *
- * Missing markets are left untouched unless `--prune` is passed: a ticker that
- * became ambiguous (two lister coins) must not silently delist an existing
- * market on the next scan.
- */
 export async function runPintuScan(
     options: PintuScanOptions,
 ): Promise<PintuScanResult> {

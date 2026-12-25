@@ -14,7 +14,6 @@ const quote: OpportunityQuote = {
     buyVolume: 2_000_123.5,
     sellPrice: 51_200_000,
     sellVolume: 2_100_000.75,
-    at: 1_797_200_000_000,
 };
 
 describe("quote encoding", () => {
@@ -37,10 +36,10 @@ describe("quote encoding", () => {
         expect(decodeQuote("7", value)).toBeUndefined();
         expect(decodeQuote("7:1027:1", value)).toBeUndefined();
         expect(decodeQuote("x:1027", value)).toBeUndefined();
-        expect(decodeQuote("7:1027", "1,2,3,4")).toBeUndefined();
-        expect(decodeQuote("7:1027", "1,2,3,4,5,6")).toBeUndefined();
-        expect(decodeQuote("7:1027", "1,2,NaN,4,5")).toBeUndefined();
-        expect(decodeQuote("7:1027", "1,2,,4,5")).toBeUndefined();
+        expect(decodeQuote("7:1027", "1,2,3")).toBeUndefined();
+        expect(decodeQuote("7:1027", "1,2,3,4,5")).toBeUndefined();
+        expect(decodeQuote("7:1027", "1,2,NaN,4")).toBeUndefined();
+        expect(decodeQuote("7:1027", "1,2,,4")).toBeUndefined();
         expect(decodeQuote(":1027", value)).toBeUndefined();
     });
 });

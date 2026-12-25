@@ -20,10 +20,6 @@ const TickerSchema = Type.Object({
     last: Type.Union([Type.String(), Type.Number()]),
 });
 
-/**
- * Refresh the last-price cache from Indodax. Every `<symbol>_idr` ticker
- * becomes a `last-price:<symbol>` entry holding its latest price in IDR.
- */
 export async function refreshLastPrices(): Promise<void> {
     const response = await fetch(INDODAX_TICKER_ALL_URL);
 
@@ -59,10 +55,6 @@ export async function refreshLastPrices(): Promise<void> {
     logger.info(`last prices refreshed from indodax (${written} symbols)`);
 }
 
-/**
- * Start the last-price refresh loop. Runs once immediately so a fresh cache is
- * available without waiting for the first tick, then every five minutes.
- */
 export function startLastPriceScheduler(): void {
     void refreshLastPrices().catch((error) => {
         logger.warn(`initial last price refresh failed: ${String(error)}`);

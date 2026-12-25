@@ -35,11 +35,6 @@ const { exchange, threadId, symbols: initialSymbols } = bootstrap();
 const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
-/**
- * LBank's connector owns the socket and reconnects after a close; the V3
- * frames themselves come from `../lbank` (the connector's `market()` helpers
- * speak the retired V2 protocol).
- */
 const socketClient = new WebSocketAPI<LbankClientMessage>(LBANK_WS_URL, {
     autoConnect: false,
     reconnectDelay: 2000,
@@ -68,13 +63,6 @@ const SEND_INTERVAL_MS = 1000;
 const PING_INTERVAL_MS = 20_000;
 const WATCHDOG_INTERVAL_MS = 5000;
 
-/**
- * LBank V3 silently stops pushing some depth subscriptions while the socket
- * stays up (measured: 5 of 20 liquid pairs went quiet within a minute, and
- * stayed quiet while their REST book changed every second). An unsub + sub on
- * the same socket brings a pair back within a second, so a pair with no push
- * for this long is resubscribed.
- */
 const PAIR_STALE_MS = 20_000;
 
 /** Nothing at all (not even a pong) for this long: the socket is dead. */

@@ -8,14 +8,6 @@ async function build_css() {
     await $`bunx -y tailwindcss -i ./assets/styles/styles.css -o ./public/css/styles.css --minify`;
 }
 
-/**
- * Every browser entry is requested by the pages as `/public/dist/<name>.js`
- * (see `helpers/BaseLayout.tsx`), so the output has to stay flat. `Bun.build`
- * otherwise mirrors the entrypoint path once it finds a project root — with
- * `apps/ui/package.json` + `tsconfig.json` present, `./assets/scripts/x.ts`
- * lands in `public/dist/assets/scripts/x.js` and the page 404s. Pin `root` and
- * `naming` to keep the flat layout the templates expect.
- */
 async function bundle_dir(dirs: string) {
     const files = await readdir(dirs);
 
@@ -50,9 +42,6 @@ async function bundle_dir(dirs: string) {
 
 export async function bundleClientSideResources() {
     const start = Date.now();
-    // Start from a clean directory: a file left over from an older output
-    // layout otherwise hides the breakage in dev while the (dockerignored)
-    // production context 404s.
     await rm(DIST, { recursive: true, force: true });
     await Promise.all([
         build_css(),

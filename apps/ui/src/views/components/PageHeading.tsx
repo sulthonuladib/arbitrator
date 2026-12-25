@@ -4,10 +4,6 @@ type Props = {
     oob?: boolean;
 };
 
-/**
- * The page title. Rendered in the navbar by `BaseLayout`; htmx responses
- * render it again with `oob` so the title follows in-app navigation.
- */
 export const PageHeading = ({ heading, oob }: Props) => (
     <h1
         id="page-heading"

@@ -1,17 +1,3 @@
-/**
- * Canonical chain resolution.
- *
- * Exchanges label the same chain differently: Binance says `BSC`, Gate says
- * `BSC`, KuCoin says `BEP20` (with `chainId` `bsc`), MEXC says `BEP20(BSC)`.
- * This module maps those labels onto one canonical code so a chain link is
- * created once instead of once per spelling.
- *
- * Anything not in the alias map is **kept, not dropped**: the raw label is
- * sanitized into a code and reported as `unmapped`, so the operator can see the
- * recall debt and merge/rename it later. The alias table is intentionally short
- * and editable — add entries as mismatches show up in a scrape.
- */
-
 import { UNMAPPED_CHAIN } from "./config";
 
 type CanonicalChain = { code: string; name: string };
@@ -131,21 +117,11 @@ const ZETA: CanonicalChain = { code: "ZETA", name: "ZetaChain" };
 const ABCORE: CanonicalChain = { code: "ABCORE", name: "AB Core" };
 const BTC: CanonicalChain = { code: "BTC", name: "Bitcoin" };
 
-/**
- * Sentinel labels venues use to mean "this coin is not on a chain" (KuCoin
- * `ITSNOTACHAIN`, Binance `FIAT_MONEY`). They are not real chains, so they
- * resolve straight to the placeholder.
- */
 const NOT_A_CHAIN: CanonicalChain = {
     code: UNMAPPED_CHAIN.code,
     name: UNMAPPED_CHAIN.name,
 };
 
-/**
- * Alias keys are *squashed*: lowercased with every non-alphanumeric character
- * removed. So `"BEP20(BSC)"`, `"BEP-20 (BSC)"` and `"bep20 bsc"` all collapse
- * to `bep20bsc` and hit the same entry.
- */
 const CHAIN_ALIASES = new Map(
     Object.entries({
         // Ethereum / ERC-20
@@ -544,16 +520,6 @@ function sanitizeCode(value: string): string {
         .replace(/^_+|_+$/g, "");
 }
 
-/**
- * Resolve an exchange network label to the chain code/name to store in lister.
- *
- * Lookup order: the raw label, then the adapter's `hint` (KuCoin's `chainId`),
- * then a derivation pass that strips network qualifiers (`ETH`, `EVM`,
- * `MAINNET`, `CHAIN`, …) and folds Bitcoin spellings (SegWit, BRC-20, Runes,
- * Taproot, Ordinals) onto `BTC`. An empty label means "unknown" and resolves to
- * the `UNMPD` placeholder. `canonicalize: false` skips all of it, keeping each
- * venue's own naming untouched.
- */
 export function resolveChain(
     network: string,
     hint?: string,

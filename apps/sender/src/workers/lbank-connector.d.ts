@@ -1,18 +1,3 @@
-/**
- * Typings for `@lbankcom/lbank-connector` 1.0.0, LBank's official Node
- * connector (plain JS, ships no declarations). Covers the websocket client
- * (`WebSocketAPI`, `src/WebSocketAPIBase.js` + `src/WebSocketAPI.js`) and its
- * modules; the REST client (`Spot`) is not used here and stays undeclared.
- *
- * The connector is protocol-agnostic transport: it opens one `ws` socket,
- * reconnects `reconnectDelay` ms after any close it did not initiate, and
- * answers V2 `{ action: "ping", ping }` heartbeats. It does **not** resubscribe
- * after a reconnect (the `open` callback runs again; replay there) and does not
- * detect a silent socket. Its `market()` / `account()` / `trade()` helpers
- * build **V2** frames (`{ action, subscribe, pair }`), which the V3 endpoint
- * does not understand; V3 frames go through `sendMessage` (types in
- * `./lbank.ts`).
- */
 declare module "@lbankcom/lbank-connector" {
     import type WebSocket from "ws";
 
@@ -35,11 +20,6 @@ declare module "@lbankcom/lbank-connector" {
 
     export type JsonObject = { [key: string]: JsonValue };
 
-    /**
-     * What the `message` callback receives: a text frame shaped `{...}` is
-     * `JSON.parse`d, anything else (or a `{...}` that fails to parse) arrives as
-     * the raw string. Nothing is validated, so narrow before trusting it.
-     */
     export type WebSocketAPIMessage = JsonObject | string;
 
     export type WebSocketAPIOptions<TOutgoing extends object> = {
@@ -97,10 +77,6 @@ declare module "@lbankcom/lbank-connector" {
         }): void;
     }
 
-    /**
-     * @typeParam TOutgoing - frames `sendMessage` accepts as objects (they are
-     * `JSON.stringify`d); a pre-serialized string is always accepted.
-     */
     export class WebSocketAPI<TOutgoing extends object = JsonObject> {
         constructor(baseUrl: string, options?: WebSocketAPIOptions<TOutgoing>);
 
@@ -116,10 +92,7 @@ declare module "@lbankcom/lbank-connector" {
 
         isConnected(): boolean;
         isConnecting(): boolean;
-        /**
-         * Open a new socket. There is no guard: a second call while connected
-         * opens a second socket. Call it once; the client reconnects itself.
-         */
+
         connect(): void;
         /** Cancel a pending reconnect and close without reconnecting. */
         disconnect(): void;

@@ -41,11 +41,6 @@ type Props = {
     signal: OpportunitySignal;
 };
 
-/**
- * One arbitrage signal as a card. The pair colour is a redundant cue: the
- * `USDT → IDR` badge, the numbers and the exchange names carry the same
- * information without colour.
- */
 export const SignalCard = ({ signal }: Props) => {
     const {
         cmcId,
@@ -63,12 +58,6 @@ export const SignalCard = ({ signal }: Props) => {
     } = signal;
 
     return (
-        /*
-          `data-theme="light"` re-scopes daisyUI's light palette onto this
-          subtree, so the card stays a white surface with dark text whatever
-          the page theme is. On the default dark theme that makes the board
-          read as a distinct surface instead of blending into `base-100`.
-        */
         <article
             id={`signal-card-${cmcId}-${buyExchange.id}-${sellExchange.id}`}
             data-signal-node="true"

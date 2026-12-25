@@ -1,11 +1,5 @@
 import { ariaInvalidHandler, FormErrorRegion } from "./FormErrors";
 
-/**
- * Add-coin dialog. The form is a real `<form>` (htmx collects every named
- * control) that posts to `/coins`; the response is the smallest fragment — the
- * new row — plus partials that clear the error region and drop the empty-state
- * row. `HX-Trigger: coin-created` closes the dialog.
- */
 export const AddCoinModal = () => {
     return (
         <dialog

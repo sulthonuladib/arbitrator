@@ -12,10 +12,6 @@ export type WorkersData =
     | { ok: true; status: SenderStatus; exchanges: ExchangeSelect[] }
     | { ok: false; message: string };
 
-/**
- * Derive the props for one exchange's row from the current status. Every number
- * here is scoped to a single exchange; there is deliberately no aggregate.
- */
 export function workerRowProps(status: SenderStatus, exchange: ExchangeSelect) {
     const own = status.workers.filter(
         (worker) => worker.exchangeSlug === exchange.slug,
@@ -56,10 +52,6 @@ export function workerRowProps(status: SenderStatus, exchange: ExchangeSelect) {
     };
 }
 
-/**
- * The single row renderer. The page and every push/write fragment call this, so
- * the server-rendered row and the pushed row are byte-identical.
- */
 export function renderWorkerRow(
     status: SenderStatus,
     exchange: ExchangeSelect,
@@ -79,49 +71,41 @@ export function wrapWorkerRowPartial(slug: string, html: string): string {
  * in sync across row morphs; without JS the form still posts checked boxes.
  */
 const WorkersBulkBar = () => (
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm text-base-content/70">
-                <span
-                    data-worker-selected-count="true"
-                    class="font-medium tabular-nums"
-                >
-                    0
-                </span>
-                {" selected"}
+    <div class="flex flex-wrap items-center gap-2">
+        <button
+            type="button"
+            class="btn btn-outline btn-success btn-xs sm:btn-sm"
+            data-worker-bulk-start="true"
+            hx-post="/workers/start-batch"
+            hx-include="#workers-bulk-form"
+            hx-swap="none"
+            hx-indicator="#workers-indicator"
+            aria-label="Start selected exchanges"
+        >
+            <PlayIcon />
+            <span class="hidden sm:inline">Start selected</span>
+            <span class="sm:hidden">Start</span>
+        </button>
+        <button
+            type="button"
+            class="btn btn-outline btn-error btn-xs sm:btn-sm"
+            data-worker-bulk-stop="true"
+            hx-post="/workers/stop-batch"
+            hx-include="#workers-bulk-form"
+            hx-swap="none"
+            hx-indicator="#workers-indicator"
+            aria-label="Stop selected exchanges"
+        >
+            <StopIcon />
+            <span class="hidden sm:inline">Stop selected</span>
+            <span class="sm:hidden">Stop</span>
+        </button>
+        <span class="badge badge-ghost badge-sm gap-1 text-base-content/70">
+            <span data-worker-selected-count="true" class="tabular-nums">
+                0
             </span>
-            <button
-                type="button"
-                class="btn btn-outline btn-success btn-xs sm:btn-sm"
-                data-worker-bulk-start="true"
-                hx-post="/workers/start-batch"
-                hx-include="#workers-bulk-form"
-                hx-swap="none"
-                hx-indicator="#workers-indicator"
-                aria-label="Start selected exchanges"
-            >
-                <PlayIcon />
-                <span class="hidden sm:inline">Start selected</span>
-                <span class="sm:hidden">Start</span>
-            </button>
-            <button
-                type="button"
-                class="btn btn-outline btn-error btn-xs sm:btn-sm"
-                data-worker-bulk-stop="true"
-                hx-post="/workers/stop-batch"
-                hx-include="#workers-bulk-form"
-                hx-swap="none"
-                hx-indicator="#workers-indicator"
-                aria-label="Stop selected exchanges"
-            >
-                <StopIcon />
-                <span class="hidden sm:inline">Stop selected</span>
-                <span class="sm:hidden">Stop</span>
-            </button>
-        </div>
-        <p class="text-xs text-base-content/50">
-            Check exchanges to start or stop them together.
-        </p>
+            selected
+        </span>
     </div>
 );
 
@@ -202,13 +186,6 @@ const WorkersTable = ({
     );
 };
 
-/**
- * The swap unit for an explicit refresh (`GET /workers/list`). Start/stop and
- * recompute never swap the list: their POSTs return only the changed rows as
- * `<hx-partial>` fragments. The steady state never polls: `#workers-live` owns
- * a WebSocket and the server pushes only the rows that changed. The error card
- * keeps a slow retry poll so a downed sender recovers without a manual refresh.
- */
 export const WorkersResults = ({ data }: { data: WorkersData }) => {
     if (!data.ok) {
         return (
@@ -236,34 +213,19 @@ export const WorkersResults = ({ data }: { data: WorkersData }) => {
 
     return (
         <div id="workers-results" class="flex flex-col gap-4">
-            <form id="workers-bulk-form" class="flex flex-col gap-3">
-                <WorkersBulkBar />
+            <form id="workers-bulk-form">
                 <WorkersTable status={data.status} exchanges={data.exchanges} />
             </form>
         </div>
     );
 };
 
-/**
- * Static chrome: the header and refresh button stay put while the results swap.
- * `#workers-indicator` is shared by the refresh and every row's action button.
- * `#workers-live` owns the socket; only changed rows are pushed as partials, so
- * row buttons keep focus across pushes. Recompute, start and stop are
- * fire-and-forget for the main swap (`hx-swap="none"`); their server response is
- * a row partial.
- */
 export const WorkersPage = ({ data }: { data: WorkersData }) => {
     const wsAttributes = {
         "hx-ws:connect": "/workers/ws",
         "hx-target": "#workers-results",
         "hx-swap": "none",
         "hx-trigger": "load",
-        "hx-on:htmx:ws:after:connection":
-            "document.getElementById('workers-live-on')?.classList.remove('hidden');document.getElementById('workers-live-off')?.classList.add('hidden');const s=document.getElementById('workers-live-status');if(s)s.textContent='Worker status connection is live.'",
-        "hx-on:htmx:ws:close":
-            "document.getElementById('workers-live-on')?.classList.add('hidden');document.getElementById('workers-live-off')?.classList.remove('hidden');const s=document.getElementById('workers-live-status');if(s)s.textContent='Worker status connection lost. Reconnecting.'",
-        "hx-on:htmx:ws:after:message:incoming":
-            "document.getElementById('workers-updated')&&(document.getElementById('workers-updated').textContent='Updated '+new Date().toLocaleTimeString())",
     };
 
     return (
@@ -272,31 +234,7 @@ export const WorkersPage = ({ data }: { data: WorkersData }) => {
                 <div class="card w-full bg-base-100 shadow-sm">
                     <div class="card-body gap-4 p-3 sm:p-6">
                         <header class="flex flex-wrap items-center justify-between gap-3">
-                            <p
-                                id="workers-live-status"
-                                role="status"
-                                class="sr-only"
-                            >
-                                Connecting to the worker status stream.
-                            </p>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    id="workers-live-off"
-                                    class="badge badge-ghost badge-sm"
-                                >
-                                    Connecting…
-                                </span>
-                                <span
-                                    id="workers-live-on"
-                                    class="badge badge-success badge-soft badge-sm hidden"
-                                >
-                                    Live
-                                </span>
-                                <span
-                                    id="workers-updated"
-                                    class="text-xs tabular-nums text-base-content/60"
-                                ></span>
-                            </div>
+                            <WorkersBulkBar />
                             <div class="flex items-center gap-2">
                                 <span
                                     id="workers-indicator"

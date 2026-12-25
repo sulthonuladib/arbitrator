@@ -31,16 +31,6 @@ export type MobeeScanResult = {
     reportPath: string;
 };
 
-/**
- * Live Mobee reconcile.
- *
- * Mobee has no CMC exchange identity, but most of its coins carry a CMC slug,
- * so they resolve to real CMC ids; the rest are matched by ticker like Pintu.
- * The resolution is written to `data/mobee-symbols.json` for review.
- *
- * Missing markets are left untouched unless `--prune`: a coin that became a
- * conflict must not silently delist an existing market on the next scan.
- */
 export async function runMobeeScan(
     options: MobeeScanOptions,
 ): Promise<MobeeScanResult> {

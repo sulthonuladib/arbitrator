@@ -1,13 +1,5 @@
 import ClipboardJS from "clipboard";
 
-/**
- * Click-to-copy backed by clipboard.js.
- *
- * `ClipboardJS` is constructed with a selector, so it delegates from
- * `document.body` and keeps working after htmx morphs the signal board.
- * Copyable elements declare their value with `data-clipboard-text`.
- */
-
 type ToastLevel = "info" | "success" | "warning" | "error";
 
 function toast(level: ToastLevel, message: string) {

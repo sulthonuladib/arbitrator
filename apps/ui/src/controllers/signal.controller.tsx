@@ -35,11 +35,6 @@ const orderBySchema = t.Union(
     { default: "profitPercentage" },
 );
 
-/**
- * `hide` arrives as a repeated query param (`hide=a&hide=b`), a single value, or
- * nothing. The handler normalises all three to a string array with
- * `toStringArray`.
- */
 const signalQuerySchema = t.Object({
     orderBy: orderBySchema,
     hide: t.Optional(t.Union([t.String(), t.Array(t.String())])),
@@ -53,11 +48,6 @@ const streamQuerySchema = t.Object({
     route: t.Optional(t.Union([t.String(), t.Array(t.String())])),
 });
 
-/**
- * One channel's worth of signals: the top `SIGNAL_LIMIT` rows of the selected
- * routes. The lister applies the route filter before the limit, so route A
- * still gets its own top 60 instead of whatever is left of a global top 60.
- */
 async function loadSignals(
     orderBy: OrderBy,
     routes: SignalRoute[],
@@ -111,20 +101,11 @@ type Sendable = {
 /** The route filter as a query param or a client message carries it. */
 const RouteFilterSchema = t.Union([t.String(), t.Array(t.Unknown())]);
 
-/**
- * A board's filter change. `orderBy` is read leniently (an unknown value keeps
- * the room's order), so it is not narrowed here.
- */
 const FilterMessageSchema = t.Object({
     orderBy: t.Optional(t.Unknown()),
     route: t.Optional(RouteFilterSchema),
 });
 
-/**
- * One subscription channel. `routes` is canonical: empty means every route,
- * otherwise the selected subset. All sockets in a room receive the same board
- * and the same diffs; the room lives only while it has subscribers.
- */
 type Room = {
     orderBy: OrderBy;
     routes: SignalRoute[];
@@ -142,11 +123,6 @@ const rooms = new Map<string, Room>();
 /** Which channel each connected socket currently subscribes to. */
 const subscriptions = new Map<string, string>();
 
-/**
- * Channel identity. `[]` (all routes) is its own channel; a filtered selection
- * is a different channel, so switching filters unsubscribes the old one and
- * subscribes the new one.
- */
 function roomKey(orderBy: OrderBy, routes: SignalRoute[]): string {
     return `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`;
 }
@@ -177,11 +153,6 @@ function renderCard(signal: OpportunitySignal): string {
     return String(<SignalCard signal={signal} />);
 }
 
-/**
- * Replace the whole board. Used on the first push and whenever membership
- * flips between empty and non-empty, where an in-place card swap would leave a
- * stale grid or a stale empty state behind.
- */
 function fullBoard(room: Room): string {
     return `<hx-partial hx-target="#signal-board" hx-swap="innerHTML">${String(
         <SignalBoard
@@ -191,10 +162,6 @@ function fullBoard(room: Room): string {
     )}</hx-partial>`;
 }
 
-/**
- * Send only the cards that changed in a room. The caller decides whether a
- * full board is needed instead (first render / empty transition).
- */
 function diffCards(
     previous: Map<string, string>,
     next: Map<string, string>,
@@ -234,10 +201,6 @@ function sendFullBoard(room: Room) {
     }
 }
 
-/**
- * Fetch the room's channel, diff it against the cards last sent, and fan the
- * update out to its sockets. Unchanged cards never touch the wire or the DOM.
- */
 async function refreshRoom(room: Room) {
     if (room.busy || room.sockets.size === 0) return;
     room.busy = true;
@@ -278,11 +241,6 @@ async function refreshRoom(room: Room) {
     }
 }
 
-/**
- * Move a socket to a channel. The old room loses the socket (and is dropped
- * when empty); a rendered new room sends its board immediately, otherwise the
- * first fetch does.
- */
 function joinRoom(ws: Sendable, orderBy: OrderBy, routes: SignalRoute[]): void {
     const key = roomKey(orderBy, routes);
     const currentKey = subscriptions.get(ws.id);
@@ -387,12 +345,6 @@ export const SignalController = new Elysia({
         );
     })
 
-    /**
-     * One WebSocket, one channel per socket. The all-routes channel is
-     * `orderBy|*`; a filtered selection is `orderBy|idr-usdt,...`. Changing the
-     * filter unsubscribes the old channel and subscribes the new one, so the
-     * board is always a single list of at most 60 rows.
-     */
     .ws("/signals/ws", {
         query: streamQuerySchema,
         open(ws) {

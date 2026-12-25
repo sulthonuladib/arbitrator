@@ -45,14 +45,6 @@ type GapRow = {
     createdAt: Date;
 };
 
-/**
- * Every transfer gap, one row per reported record. The four branches are
- * independent: a market with trading off *and* a disabled chain shows up once
- * per issue, so each issue can be filtered and sorted on its own.
- *
- * Column names are camelCase on purpose: the outer query and `toGap` read them
- * back verbatim.
- */
 const gapsCte = sql`
     select
         'chain-disabled:' || ${chainLink.id} as "id",
@@ -291,11 +283,6 @@ function toDate(value: Date | string | null): Date | null {
 }
 
 export namespace Analytics {
-    /**
-     * Everything that keeps a coin, exchange or chain out of the transfer
-     * routes because it is disabled or missing. Read-only: it does not feed the
-     * sender's transferability model or any signal.
-     */
     export async function listTransferGaps(
         query: TransferGapQuery,
     ): Promise<TransferGapList> {

@@ -10,13 +10,7 @@ type LinkFlagChanges = { withdrawEnabled?: boolean; depositEnabled?: boolean };
 export type ImportOptions = {
     /** Log the diff without writing anything. */
     dryRun?: boolean;
-    /**
-     * Remove a market's placeholder `UNMPD` link once the snapshot gives it a
-     * real chain link via `--replace-unmapped`. **Default false**: the
-     * placeholder is the operator's "not yet verified" marker and is removed by
-     * hand, because only they can decide whether two venues settle on the same
-     * network (e.g. Indodax, which publishes no chain data).
-     */
+
     replaceUnmapped?: boolean;
     /** Restrict the import to these exchange slugs. */
     only?: string[];
@@ -32,24 +26,7 @@ export type ImportSummary = {
 };
 
 /** Confirm the lister service is reachable before doing any work. */
-/**
- * Reconcile a scraped snapshot into lister's chain + chain_link tables.
- *
- * For every `(exchange, coin, network)` row:
- * - the exchange is matched by slug and the market by `exchangeSymbol`
- *   (falling back to the coin's canonical symbol);
- * - the chain is matched by code, or created from the exchange's (possibly
- *   unmapped) label;
- * - the chain link is created, or its withdraw/deposit flags updated.
- *
- * Markets with no matching exchange/market row are counted and skipped — an
- * exchange lists far more coins than lister tracks. When a market gains a real
- * chain link and `replaceUnmapped` is on, its `UNMPD` placeholder link is
- * removed, completing the manual step the operator used to do by hand.
- *
- * Nothing is ever deleted except the `UNMPD` placeholder, so chains the operator
- * mapped manually are never clobbered.
- */
+
 export async function importSnapshot(
     snapshot: Snapshot,
     options: ImportOptions = {},

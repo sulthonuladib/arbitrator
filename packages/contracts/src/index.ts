@@ -12,6 +12,8 @@ export * from "./messaging";
 
 export * from "./sender";
 
+export * from "./settings";
+
 export * from "./worker";
 
 export * from "./json";

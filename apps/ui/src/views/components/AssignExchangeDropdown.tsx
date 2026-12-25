@@ -64,10 +64,6 @@ type AvailableProps = {
     data: PaginatedExchangeList;
 };
 
-/**
- * Search results for the exchange picker. Selecting a candidate only moves to
- * step 2; assigning is a separate, deliberate request.
- */
 export const AvailableExchanges = ({ coinId, data }: AvailableProps) => {
     const search = data.meta.search;
 

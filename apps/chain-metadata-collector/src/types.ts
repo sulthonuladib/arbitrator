@@ -1,9 +1,5 @@
 import type { ExchangeSlug, SOURCE } from "./config";
 
-/**
- * One coin-on-a-chain as reported by an exchange, before canonicalization.
- * Produced by the adapters in `src/exchanges/`.
- */
 export type RawCoinNetwork = {
     /** Exchange-reported coin ticker, e.g. Binance `1000SATS`. */
     exchangeSymbol: string;
@@ -28,14 +24,6 @@ export type ExchangeScrapeResult = {
     message?: string;
 };
 
-/**
- * A normalized coin-chain entry ready to be written to lister as a chain link.
- *
- * `chainCode`/`chainName` are what the importer will create if the chain does
- * not already exist. When the exchange label matched the canonical alias map,
- * `unmapped` is false; otherwise the raw label is kept as-is and `unmapped`
- * is true so the operator can merge/rename it later.
- */
 export type NetworkSnapshot = {
     exchangeSlug: ExchangeSlug;
     exchangeSymbol: string;

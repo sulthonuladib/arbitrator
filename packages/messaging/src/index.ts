@@ -13,12 +13,6 @@ export const AMQP_EXCHANGE = env.AMQP_EXCHANGE;
 let model: RecoveringChannelModel | undefined;
 let connecting: Promise<RecoveringChannelModel> | undefined;
 
-/**
- * Lazily connect to RabbitMQ. The connection recovers on its own; channels are
- * recreated by their owners because amqplib recovery does not resurrect them.
- * A failed initial connect rejects so callers can fall back to "messaging
- * disabled" instead of hanging forever.
- */
 async function ensureModel(): Promise<RecoveringChannelModel> {
     if (model) return model;
 
@@ -123,10 +117,6 @@ function publishOn(
     );
 }
 
-/**
- * Best-effort publish. Never throws; returns whether the message was handed to
- * the channel. Used by the lister, where a lost event only delays convergence.
- */
 export async function publish(
     routingKey: string,
     payload: JsonValue,
@@ -150,11 +140,6 @@ export async function publish(
     }
 }
 
-/**
- * Synchronous publish for hot paths (orderbook workers). Returns false when the
- * channel is not ready yet and kicks off (re)connection so later calls succeed.
- * Dropping an orderbook snapshot is fine: the next one supersedes it.
- */
 export function publishNow(
     routingKey: string,
     payload: JsonValue,
@@ -171,15 +156,6 @@ export function publishNow(
     return publishOn(channel, routingKey, payload, persistent);
 }
 
-/**
- * Declare a durable queue before sending to it by name. `sendToQueue` to a queue
- * nobody has declared is silently dropped by the broker, and the consumer that
- * normally declares a private queue only does so at its own startup — so any
- * publisher that owns a queue (the orderbook workers) has to assert it too, or
- * a queue created after the consumer booted swallows every message.
- *
- * Idempotent and cached per publisher channel.
- */
 export async function ensureQueue(
     queue: string,
     durable = true,
@@ -190,14 +166,6 @@ export async function ensureQueue(
     assertedQueues.add(queue);
 }
 
-/**
- * Synchronous send straight to a named queue over the default exchange. Used by
- * the orderbook workers, where each exchange owns its own queue. Returns false
- * when the channel is not ready yet (and kicks off reconnect).
- *
- * The queue must already exist: callers `await ensureQueue(queue)` first, since
- * the broker silently drops a send to a queue nobody has declared.
- */
 export function sendToQueueNow(
     queue: string,
     payload: JsonValue,
@@ -231,17 +199,11 @@ export type Delivery = {
 
 export type SubscribeOptions = {
     queue: string;
-    /**
-     * Topic patterns bound to the queue. Omit for a queue fed directly by name
-     * (`sendToQueueNow`), such as the per-exchange orderbook queues.
-     */
+
     patterns?: string[];
     prefetch?: number;
     durable?: boolean;
-    /**
-     * Delete the queue when the last consumer disconnects. Useful for a firehose
-     * whose backlog is worthless once nobody is reading it.
-     */
+
     autoDelete?: boolean;
     /** Max queued messages before the broker drops the oldest. */
     maxLength?: number;

@@ -62,10 +62,7 @@ export const marketRoutes = new Elysia({
         },
         async ({ query }) => await Market.getAll(query),
     )
-    /**
-     * Assignment read-model: markets with their exchange and cryptocurrency
-     * embedded. Filter by either side (exchange detail or coin sidebar).
-     */
+
     .get(
         "/detailed",
         {
@@ -106,10 +103,7 @@ export const marketRoutes = new Elysia({
             );
         },
     )
-    /**
-     * Directed transferability read-model for the sender orchestrator: the union
-     * of per-exchange coin subscriptions for the requested started exchanges.
-     */
+
     .post(
         "/transferable-coins",
         {

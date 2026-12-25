@@ -17,10 +17,6 @@ async function writeJson<T>(filePath: string, value: T): Promise<void> {
     await Bun.write(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/**
- * Persist a snapshot as separate, human-readable files. Splitting by entity
- * keeps diffs reviewable and lets the importer stream one concern at a time.
- */
 export async function writeSnapshot(
     dataDir: string,
     snapshot: Snapshot,

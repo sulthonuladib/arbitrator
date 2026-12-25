@@ -58,10 +58,6 @@ type CellProps = {
     to: string;
 };
 
-/**
- * One matrix cell. The check/cross icon is the static cue; the chain list is
- * exposed on hover and to screen readers.
- */
 const RouteCell = ({ chains, from, to }: CellProps) => {
     const hasRoute = chains !== undefined && chains.length > 0;
 

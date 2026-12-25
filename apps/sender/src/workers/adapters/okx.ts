@@ -1,19 +1,6 @@
 import type { BookStreamAdapter } from "../book-stream";
 import type { RawLevel } from "../local-orderbook";
 
-/**
- * OKX v5 public `books` channel: a 400-level snapshot on subscribe, then
- * incremental updates every 100 ms (`books50-l2-tbt`/`books-l2-tbt` need a VIP
- * login, `books5` is too shallow).
- *
- * Integrity is the sequence chain (the `checksum` field is deprecated and
- * fixed to 0): every update's `prevSeqId` equals the previous frame's `seqId`.
- * A snapshot has `prevSeqId: -1`. After ~60 s without changes OKX sends an
- * update with empty sides and `prevSeqId === seqId`. A maintenance reset sends
- * an update whose `seqId` is *smaller* than `prevSeqId`, but its `prevSeqId`
- * still links, so the one check covers every case.
- */
-
 type OkxLevel = [
     price: string,
     size: string,
@@ -66,9 +53,7 @@ export const okxAdapter: BookStreamAdapter = {
 
     handleFrame(text, ctx) {
         if (text === "pong") return;
-        // SAFETY: every field of the frame type is optional and checked before
-        // use; a frame malformed below that level throws, and book-stream
-        // catches and logs it instead of crashing the worker.
+        // SAFETY: frame fields are optional and validated below; malformed frames throw.
         const frame = JSON.parse(text) as OkxFrame;
 
         if (frame.event) {

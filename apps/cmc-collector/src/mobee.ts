@@ -20,26 +20,6 @@ import type {
     Snapshot,
 } from "./types";
 
-/**
- * Mobee (mobee.com) is an Indonesian exchange that is not registered on
- * CoinMarketCap and publishes no documented public API. The spot-trade web app
- * reads two keyless endpoints:
- *
- * - `v1/market/summary`: every coin with its quote pairs, grouped by tag.
- *   The `All` tag is the full universe; only coins with an `IDR` pair are kept.
- * - `v1/modulus/utils/coin-stats`: per-coin metadata keyed by lower-case
- *   ticker. `data_source: "CoinMarketCap"` rows carry the CMC `slug`, which
- *   resolves to a real CMC id through the keyless coin map.
- *
- * Coins without a usable CMC slug (`Internal`/`CoinGecko` sources, or a slug
- * the active coin map does not know) fall back to Pintu-style ticker
- * resolution against lister: alias, then a single lister coin with the same
- * ticker, then a stable synthetic id.
- *
- * Tokenized stocks (xStocks / Ondo: `NVDAX`, `AAPLX`, ...) are kept: they are
- * CMC-listed tokens with real ids, and other IDR venues list them too.
- */
-
 /** The subset of a `market/summary` coin this collector consumes. */
 export type MobeeSummaryCoin = {
     exchange_ticker: string;
@@ -130,24 +110,8 @@ export type MobeeReport = {
     skipped: MobeeSkippedCoin[];
 };
 
-/**
- * Manual disambiguations for tickers without a CMC slug that several lister
- * coins share. Empty for now: review `data/mobee-symbols.json` after a scan and
- * add an entry when a conflict appears instead of letting the resolver guess.
- */
 export const MOBEE_SYMBOL_ALIASES: ReadonlyMap<string, number> = new Map();
 
-/**
- * Mobee tickers that are a *different* coin from the lister coin sharing the
- * ticker. They skip the ticker match and always get their own synthetic id.
- * Names cannot decide this automatically (`EIGEN` is "EigenLayer" on Mobee and
- * "EigenCloud" in lister, yet the same coin), so the list is manual:
- *
- * - `MGO`: Mobee lists MetaGO (metagocoin.com, ~3 IDR), not Mango Network
- *   (CMC 36935, ~115 IDR), which Bitget trades as MGO.
- *
- * Review `data/mobee-symbols.json` ticker matches (`source: "db"`) after a scan.
- */
 export const MOBEE_DISTINCT_SYMBOLS: ReadonlySet<string> = new Set(["MGO"]);
 
 function upper(value: string | undefined): string {
@@ -163,9 +127,7 @@ async function fetchMobeeJson<T>(url: string, label: string): Promise<T> {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
 
-    // SAFETY: the raw response types are all-optional and every field is read
-    // defensively; a body of another shape throws while it is normalized,
-    // which fails this scan before anything is imported.
+    // SAFETY: raw response fields are optional and read defensively.
     return (await response.json()) as T;
 }
 
@@ -201,10 +163,6 @@ export async function fetchMobeeCoinStats(): Promise<
     return body.data;
 }
 
-/**
- * One row per Mobee coin that has an IDR pair. USDT/USDC-only coins are
- * skipped (and reported): lister models Mobee as an IDR venue.
- */
 export function normalizeMobeeCoins(
     summary: readonly MobeeSummaryCoin[],
     stats: Readonly<Record<string, MobeeCoinStats>>,
@@ -258,10 +216,6 @@ export function normalizeMobeeCoins(
     };
 }
 
-/**
- * Resolve Mobee coins to CMC ids through the shared non-CMC ladder: CMC slug,
- * manual alias, unique lister ticker, synthetic id (`coin-resolution.ts`).
- */
 export function resolveMobeeCoins(
     coins: readonly MobeeCoin[],
     coinMapBySlug: ReadonlyMap<string, CoinMapEntry>,

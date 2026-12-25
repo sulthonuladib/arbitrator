@@ -1,23 +1,3 @@
-/**
- * Shared identity resolution for venues that are not registered on
- * CoinMarketCap.
- *
- * Such a venue publishes tickers, sometimes a CMC slug, but never a CMC id.
- * The same four-step ladder resolves every one of them, in this order:
- *
- * 1. the CMC slug the venue carries, looked up in the active coin map (this is
- *    the only step that can beat a ticker that differs from CMC's, e.g. Mobee
- *    `NVDAX` is CMC `NVDAON`);
- * 2. an explicit manual alias (a reviewed exception, never a guess);
- * 3. exactly one lister coin with the same ticker;
- * 4. a stable synthetic id from the reserved range (`pintu.ts` allocator, so a
- *    ticker another non-CMC venue already created resolves in step 3 instead).
- *
- * Two lister candidates, a second coin landing on an id already taken, or a
- * ticker in the manual `distinct` list (same ticker, different coin) is a
- * conflict: it is reported and skipped, never guessed.
- */
-
 /** A lister coin as returned by `GET /cryptocurrency?limit=-1`. */
 export type ResolverDbCoin = {
     cmcId: number;
@@ -88,11 +68,6 @@ export type ResolveInput<
 const upper = (value: string | undefined): string =>
     (value ?? "").trim().toUpperCase();
 
-/**
- * Resolve venue coins to CMC ids by slug, alias, unique ticker, or a synthetic
- * id. Slug-resolved coins are placed first so a ticker fallback can never take
- * their id.
- */
 export function resolveCoins<
     C extends ResolvableCoin,
     D extends ResolverDbCoin,
@@ -189,12 +164,6 @@ export function resolveCoins<
     return { resolved, conflicts };
 }
 
-/**
- * Reserved CMC-id range for coins that only exist on a non-CMC venue. Starting
- * at 1999 would collide with real CMC ids (2010 is ADA, 2011 is XTZ), so the
- * range is the 1,999,000–2,998,999 block instead: clearly synthetic, far above
- * every real id, and still inside a 32-bit Postgres integer.
- */
 export const SYNTHETIC_CMC_ID_START = 1_999_000;
 export const SYNTHETIC_CMC_ID_RANGE = 1_000_000;
 
@@ -210,11 +179,6 @@ function fnv1a32(value: string): number {
     return hash >>> 0;
 }
 
-/**
- * Pick a stable synthetic id for `symbol`, skipping ids already used in lister.
- * The same symbol yields the same id on every run unless it collides with a
- * real coin, so repeat scans do not create duplicate cryptocurrency rows.
- */
 export function allocateSyntheticCmcId(
     symbol: string,
     used: ReadonlySet<number>,

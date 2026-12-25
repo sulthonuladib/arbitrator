@@ -17,30 +17,6 @@ import {
     postUnsubscribed,
 } from "./protocol";
 
-/**
- * Shared runtime for exchanges that stream an orderbook as one snapshot
- * followed by incremental updates. Each symbol owns a `LocalOrderbook`; the
- * exchange adapter only parses frames and enforces its sequence rules, the
- * runtime owns everything else:
- *
- * - one socket per worker, reconnect with capped backoff, idle timeout, ping;
- * - outbound frames paced per connection (exchange message-rate limits);
- * - per-symbol state: no data is published until a snapshot arrived, and a
- *   broken book (sequence gap, a merge that crossed the book) is dropped and
- *   re-fetched by unsubscribing + resubscribing, which is the only way these
- *   exchanges hand out a fresh snapshot. None of the three sends a usable
- *   checksum (OKX fixed it to 0, Bitget v2 spot omits it, Bybit never had
- *   one), so the sequence chain is the integrity check;
- * - a watchdog re-requests symbols whose snapshot never came (a batch the
- *   exchange rejected because of one bad pair, a lost frame) and gives up on
- *   them after a few attempts;
- * - reconcile `unsubscribe` drops the symbol's book and topic immediately, and
- *   every book is reset on disconnect, so nothing stale survives a reconnect.
- *
- * Orderbook data goes straight to RabbitMQ (ADR 0002); the parent only sees
- * control events.
- */
-
 /** Levels published per side. */
 const PUBLISH_DEPTH = 50;
 
@@ -68,11 +44,7 @@ export type BookState = {
     synced: boolean;
     /** Exchange sequence of the last applied frame, when the exchange has one. */
     sequence?: number;
-    /**
-     * The snapshot itself was crossed (OKX documents this during pre-open), so
-     * a crossed book is the exchange's state, not a bad merge: skip
-     * publishing instead of resyncing in a loop.
-     */
+
     snapshotCrossed: boolean;
     lastSentAt: number;
     /** When the current subscribe went out; drives the snapshot watchdog. */
@@ -107,10 +79,7 @@ export type BookStreamContext = {
     resync(state: BookState, reason: string): void;
     /** The exchange refused the subscription for `key`. */
     reject(key: string, message: string): void;
-    /**
-     * Re-request `key` soon: its subscribe failed only because another key in
-     * the same batch was invalid (Bybit fails the whole batch).
-     */
+
     retry(key: string): void;
     /** An exchange error not tied to a known symbol. */
     error(message: string): void;
@@ -286,9 +255,6 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
         if (top.bids.length === 0 && top.asks.length === 0) return;
 
-        // Checked only on the frames that get published: a bad merge persists
-        // in the book, so the next publish still catches it, and sorting the
-        // book once a second is far cheaper than per frame.
         if (isCrossed(top)) {
             if (!state.snapshotCrossed) ctx.resync(state, "crossed book");
 

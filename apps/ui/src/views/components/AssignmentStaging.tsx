@@ -7,12 +7,6 @@ import type {
 import { AvailableExchanges } from "./AssignExchangeDropdown";
 import { SearchIcon } from "./icons";
 
-/**
- * Step 1 of the staged assignment flow: choose an exchange.
- *
- * Swapped into the assignment dialog by the "Assign exchange" control. The
- * candidates arrive in the same response, so opening the picker never looks empty.
- */
 export const ExchangePicker = ({
     coinId,
     data,
@@ -72,11 +66,6 @@ export const ExchangePicker = ({
     </div>
 );
 
-/**
- * The exchange symbol field, shared by the confirm card and the 422 partial so
- * the field can be re-rendered with validation state without touching the
- * rest of the card.
- */
 export const ExchangeSymbolInput = ({
     id = "exchange-symbol-input",
     value,
@@ -89,11 +78,7 @@ export const ExchangeSymbolInput = ({
     value: string;
     invalid?: boolean;
     describedBy?: string;
-    /**
-     * Accessible name for the field. Pass `null` where a visible `<label>`
-     * already names this input via `for`/`id`, so there is exactly one
-     * association and no duplicated name.
-     */
+
     ariaLabel?: string | null;
     focusOnLoad?: boolean;
 }) => (
@@ -123,11 +108,6 @@ type ConfirmProps = {
     defaultSymbol: string;
 };
 
-/**
- * Step 2: an explicit confirmation before anything is written.
- *
- * Close only after a successful write; validation leaves this form intact.
- */
 export const AssignmentConfirmCard = ({
     coin,
     exchange,

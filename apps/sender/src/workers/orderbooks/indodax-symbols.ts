@@ -1,21 +1,3 @@
-/**
- * Indodax websocket pair ids, keyed by CMC id.
- *
- * Indodax displays `traded_currency_unit` (what lister stores as
- * `market.exchangeSymbol`) but subscribes with the pair `id`, and the two
- * differ for a number of coins (e.g. Threshold displays `T` and subscribes
- * `thresholdidr`). lister only hands the worker a cmcId plus the display
- * ticker, so this table bridges the gap.
- *
- * Renamed markets keep their original channel: `old_ticker_id` wins whenever
- * the pair list exposes one (AAVE is `aaveidr` but only `lendidr` publishes).
- *
- * Generated from https://indodax.com/api/pairs on 2026-11-03 (IDR pairs only).
- * Do not edit by hand: run `bun run indodax:symbols` in apps/cmc-collector
- * (or `--indodax-symbols`). An unknown id falls back to `<ticker>idr`, which
- * is right whenever the unit matches `traded_currency`. The collector's
- * `INDODAX_CMC_ID_ALIASES` (3890 MATIC -> 28321 POL) is already applied.
- */
 export const INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID: ReadonlyMap<number, string> =
     new Map([
         [1, "btcidr"],

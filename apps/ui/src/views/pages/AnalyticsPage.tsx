@@ -50,10 +50,6 @@ function positiveInteger(value: string | number | undefined) {
     return Number.isInteger(number) && number > 0 ? number : undefined;
 }
 
-/**
- * Lenient parse of the page query: unknown issues and sort keys are dropped,
- * and an empty "All exchanges" / "All chains" select means no filter.
- */
 export function parseTransferGapFilter(
     input: TransferGapFilterInput,
 ): TransferGapFilter {
@@ -162,10 +158,6 @@ export const IssueCountPartials = ({ result }: { result: TransferGapResult }) =>
         ""
     );
 
-/**
- * Static filter bar: a list request never re-renders it, so the search keeps
- * its caret. Exchange and chain options are loaded once with the page.
- */
 const TransferGapFilterBar = async ({
     filter,
     counts,
@@ -199,7 +191,7 @@ const TransferGapFilterBar = async ({
             ></span>
 
             <div class="flex flex-wrap items-center gap-2">
-                <label class="input min-w-0 w-full sm:w-auto sm:flex-1">
+                <label class="input min-w-0 w-full sm:w-72">
                     <span class="sr-only">
                         Search coins, exchanges and chains
                     </span>
@@ -272,10 +264,6 @@ const TransferGapFilterBar = async ({
     );
 };
 
-/**
- * The swap unit: `GET /analytics/list` returns exactly this element. The
- * hidden sort and limit inputs live here (see UI_GUIDE "Sorting").
- */
 export const TransferGapResults = ({
     filter,
     result,

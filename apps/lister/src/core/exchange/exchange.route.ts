@@ -77,10 +77,7 @@ export const exchangeRoutes = new Elysia({
             return result;
         },
     )
-    /**
-     * Exchange detail with its assigned cryptocurrencies, each carrying the
-     * market metadata (`tradeEnabled`, `exchangeSymbol`).
-     */
+
     .get(
         "/:id/cryptocurrencies",
         {

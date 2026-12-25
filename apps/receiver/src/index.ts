@@ -1,19 +1,6 @@
-/**
- * The receiver worker. Run through `main.ts`, which starts one worker per CPU.
- *
- * Each book becomes its venue's quote for the coin and is stored as one field
- * of the `OpportunityQuotesKey` hash in Redis (`HSET`). A field is one (venue,
- * coin), so writers never share anything to lock; lister joins the quotes onto
- * the legs (also in Redis) when it serves the signal board (`Opportunity.list`).
- * Nothing here touches Postgres.
- *
- * Workers are **sharded by exchange**, not competing: `--shard=<i>/<n>` makes a
- * worker consume only the exchanges whose slug hashes to `i`. Every book of a
- * venue therefore reaches one process, in order, so a newer book is never
- * overwritten by an older one and the conflation below is exact. Parallelism is
- * capped at the number of exchanges; a shard with none stays idle.
- */
 import {
+    decodeSettings,
+    DEFAULT_SETTINGS,
     encodeQuote,
     lastPriceKey,
     type NormalizedOrderbookEvent,
@@ -22,6 +9,9 @@ import {
     OpportunityQuotesKey,
     quoteField,
     Queues,
+    SettingsChannel,
+    SettingsKey,
+    type Settings,
 } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import { type Delivery, subscribe } from "@arbitrator/messaging";
@@ -38,20 +28,11 @@ const exchangeSlugIdMap = new Map<string, number>();
 /** Exchanges that already quote prices in IDR (e.g. Indodax). */
 const idrExchangeSlugs = new Set<string>();
 
-/**
- * `${exchangeId}:${cmcId}` -> how many tokens one unit of that market's ticker
- * is priced in (`1000SATS` → 1000, `1MBABYDOGE` → 1e6, everything else → 1).
- */
 const multiplierByMarket = new Map<string, number>();
 
 const marketKey = (exchangeId: number, cmcId: number) =>
     `${exchangeId}:${cmcId}`;
 
-/**
- * How often lister's exchange list is re-read. An exchange added while the
- * receiver runs (a `--pintu`/`--mobee` import) gets its queue consumed within
- * this interval instead of waiting for a restart.
- */
 const EXCHANGE_REFRESH_MS = 60_000;
 
 type ExchangeRow = { id: number; slug: string; baseCurrency: string };
@@ -82,14 +63,6 @@ function applyExchanges(exchanges: ExchangeRow[]): void {
     }
 }
 
-/**
- * Rebuild the per-market ticker multipliers from lister.
- *
- * Market rows carry the exchange ticker but not the coin, so the coin list is
- * what distinguishes `1000SATS` (batches of SATS) from a coin that is itself
- * called `1000SATS` (`multiplierFor`). `undefined` means lister is unreachable
- * or the trial read failed; the caller keeps the current table.
- */
 async function loadMultipliers(): Promise<Map<string, number> | undefined> {
     try {
         const [markets, coins] = await Promise.all([
@@ -161,11 +134,6 @@ const CACHED_IDR_TTL = 1000 * 60 * 5;
 let cachedIdrPrice: number = IDR_FALLBACK;
 let cachedAt: number = 0;
 
-/**
- * USDT/IDR rate, read straight from Redis where the lister's last-price cron
- * writes it. Cached in-process so the hot path never pays a round trip; a
- * failed read keeps the last good rate rather than zeroing every price.
- */
 export async function getIdrPrice(): Promise<number> {
     const now = Date.now();
 
@@ -201,21 +169,10 @@ export type SearchedOrderbook = {
     sellVolume: number;
 };
 
-/**
- * Convert one snapshot to per-token IDR prices.
- *
- * `multiplier` is how many tokens the market's ticker is priced in (see
- * `./multiplier`): `1000CAT` quotes `price` for 1000 CAT, so the price is
- * divided by 1000 to get the per-token price every other venue is quoted in.
- */
 export async function convertPrice(
     orderbook: NormalizedOrderbookEvent,
     multiplier = 1,
 ): Promise<NormalizedOrderbookEvent> {
-    // IDR-quoted exchanges (e.g. Indodax) already publish prices in IDR and
-    // volumes as IDR notional, so there is nothing to convert: only the batched
-    // ticker needs normalizing. The notional is multiplier-independent (it is
-    // `price × quantity` in whatever unit the venue quotes), so it is kept.
     if (idrExchangeSlugs.has(orderbook.exchange)) {
         if (multiplier === 1) return orderbook;
 
@@ -230,11 +187,6 @@ export async function convertPrice(
 
     const idrPrice = await getIdrPrice();
 
-    // USDT-quoted books publish `[price per `multiplier` tokens, quantity in
-    // `multiplier` tokens]`. Dividing the price is what makes it per-token; the
-    // quantity is scaled by the same factor so `price × quantity` — the IDR
-    // notional the volume search accumulates — is unchanged by the
-    // normalization.
     for (const side of [orderbook.asks, orderbook.bids]) {
         for (let i = 0, len = side.length; i < len; i++) {
             const level = side[i]!;
@@ -246,18 +198,66 @@ export async function convertPrice(
     return orderbook;
 }
 
-// const SEARCH_VOLUME_TARGET = 10_000_000;
-const SEARCH_VOLUME_TARGET = 2_000_000;
+let minimumSearchVolume: number = DEFAULT_SETTINGS.minimumSearchVolume;
+
+function applySettings(settings: Settings): void {
+    if (settings.minimumSearchVolume === minimumSearchVolume) return;
+
+    logger.info(
+        `minimum search volume set to ${settings.minimumSearchVolume} Rupiah`,
+    );
+    minimumSearchVolume = settings.minimumSearchVolume;
+}
+
+async function loadSettings(): Promise<void> {
+    try {
+        const raw = await redis.get(SettingsKey);
+        const settings = decodeSettings(raw);
+
+        if (settings) applySettings(settings);
+        else if (raw !== null) logger.warn(`ignoring invalid ${SettingsKey}`);
+    } catch (error) {
+        logger.warn(`settings read failed: ${String(error)}`);
+    }
+}
+
+let settingsSubscriber: Awaited<ReturnType<typeof redis.duplicate>> | undefined;
+
+async function listenForSettings(): Promise<void> {
+    if (settingsSubscriber) return;
+
+    try {
+        const subscriber = await redis.duplicate();
+
+        settingsSubscriber = subscriber;
+        await subscriber.subscribe(SettingsChannel, (message) => {
+            const settings = decodeSettings(message);
+
+            if (!settings) {
+                logger.warn(
+                    `ignoring invalid settings event on ${SettingsChannel}`,
+                );
+
+                return;
+            }
+
+            applySettings(settings);
+        });
+        logger.info(`listening for settings changes on ${SettingsChannel}`);
+    } catch (error) {
+        logger.warn(
+            `settings listener failed, falling back to refresh: ${String(error)}`,
+        );
+    }
+}
 
 export function searchOrderbook(
     orderbook: NormalizedOrderbookEvent,
+    volumeTarget = minimumSearchVolume,
 ): SearchedOrderbook {
     const bids = orderbook.bids;
     const asks = orderbook.asks;
 
-    // IDR-quoted exchanges publish `[price, idr_volume]`, so the second value is
-    // already the IDR notional. USDT-quoted books are converted to IDR and carry
-    // base volume, so their product is the IDR notional.
     const isIdrQuoted = idrExchangeSlugs.has(orderbook.exchange);
 
     let buyVolume = 0;
@@ -268,7 +268,7 @@ export function searchOrderbook(
 
         buyVolume += isIdrQuoted ? level[1] : level[0] * level[1];
 
-        if (buyVolume >= SEARCH_VOLUME_TARGET) {
+        if (buyVolume >= volumeTarget) {
             buyPrice = level[0];
             break;
         }
@@ -282,7 +282,7 @@ export function searchOrderbook(
 
         sellVolume += isIdrQuoted ? level[1] : level[0] * level[1];
 
-        if (sellVolume >= SEARCH_VOLUME_TARGET) {
+        if (sellVolume >= volumeTarget) {
             sellPrice = level[0];
             break;
         }
@@ -297,10 +297,6 @@ export function searchOrderbook(
     };
 }
 
-/**
- * Validate one delivery. A poison payload or an unknown exchange is acked
- * and dropped (redelivery cannot fix it); `undefined` means nothing to do.
- */
 function readOrderbook(
     delivery: Delivery,
 ): { orderbook: NormalizedOrderbookEvent; exchangeId: number } | undefined {
@@ -376,11 +372,6 @@ function shardOf(slug: string): number {
 /* Conflate + write                                                           */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Unacked deliveries per queue. Must exceed the coins of the busiest venue
- * (Gate ~900) twice over: one waiting book per coin plus one in the batch being
- * written.
- */
 const QUEUE_PREFETCH = 4000;
 
 /** A failed batch is retried after this pause (no hot loop). */
@@ -428,20 +419,10 @@ function resetStats(): void {
     stats.maxLagMs = 0;
 }
 
-/**
- * Turn one snapshot into this venue's quote for the coin.
- *
- * `searchOrderbook` labels the book's sides, not the taker's: bids give its
- * `buyPrice`, asks its `sellPrice`. A leg buying on this venue pays the ask and
- * a leg selling here receives the bid, so the sides swap here.
- */
 async function quoteOrderbook(
     orderbook: NormalizedOrderbookEvent,
     exchangeId: number,
 ): Promise<OpportunityQuote> {
-    // Tickers that quote a batch instead of one token (`1000SATS`,
-    // `1MBABYDOGE`, on Binance and Pluang alike) are divided by their batch
-    // size so every venue is compared per token. The rest are quoted as-is.
     const multiplier =
         multiplierByMarket.get(marketKey(exchangeId, orderbook.cmcId)) ?? 1;
 
@@ -454,7 +435,6 @@ async function quoteOrderbook(
         buyVolume: finiteOrZero(searched.sellVolume),
         sellPrice: finiteOrZero(searched.buyPrice),
         sellVolume: finiteOrZero(searched.buyVolume),
-        at: Date.now(),
     };
 }
 
@@ -495,11 +475,6 @@ async function runWriter(): Promise<void> {
     }
 }
 
-/**
- * Store one batch of quotes, then ack it; on failure hand it back to
- * `pending`. One `HSET` for the batch; the last quote per venue+coin persists
- * until a newer book overwrites it.
- */
 async function writeBatch(batch: PendingBook[]): Promise<void> {
     const startedAt = performance.now();
     const fields: Record<string, string> = {};
@@ -602,11 +577,18 @@ function consume(slug: string): void {
     })();
 }
 
+await loadSettings();
+
+void listenForSettings();
+
 for (const slug of exchangeSlugIdMap.keys()) consume(slug);
 
 // A new exchange is picked up by the shard it hashes to; the multiplier table
 // is refreshed alongside (a new market may carry a batched ticker).
 setInterval(async () => {
+    // Fallback for a missed pub/sub event (e.g. while reconnecting).
+    await loadSettings();
+
     const exchanges = await loadExchanges();
 
     if (!exchanges) {

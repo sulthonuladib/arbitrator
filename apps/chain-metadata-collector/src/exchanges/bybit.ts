@@ -1,19 +1,3 @@
-/**
- * Bybit chain metadata.
- *
- * Bybit's keyless APIs only list tradable instruments, never their chains, so
- * this uses the private `GET /v5/asset/coin/query-info`. It needs an API key
- * plus Bybit's V5 HMAC-SHA256 signature over
- * `timestamp + apiKey + recvWindow + queryString`. Set `BYBIT_API_KEY` and
- * `BYBIT_API_SECRET` (read-only is enough) to crawl it; without them the
- * adapter throws `MissingCredentialsError`, which the scrape records as a skip
- * rather than failing the whole run.
- *
- * Each row is a coin with a `chains[]`; every chain carries the raw `chain`
- * label (e.g. `ETH`), a descriptive `chainType`, a `contractAddress`, and
- * string-encoded `chainDeposit`/`chainWithdraw` flags (`"1"` = enabled).
- */
-
 import { createHmac } from "node:crypto";
 
 import { env } from "@arbitrator/env-loader";

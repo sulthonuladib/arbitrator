@@ -3,56 +3,6 @@ import { createHash } from "node:crypto";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
-/**
- * Pluang (lister slug `pluang`) wire format. Pure helpers only, so they can be
- * tested without spawning the worker (`orderbooks/pluang.ts`).
- *
- * Pluang is not on CMC; its markets are created by cmc-collector's `--pluang`
- * scan, which stores Pluang's own ticker as `market.exchangeSymbol`.
- *
- * Keyless REST (found in the trade page's bundle):
- * - `GET api-pluang.pluang.com/api/v4/asset/cryptocurrency/web/
- *   cryptoCurrencyInfo` — every IDR market in one request: ticker, Pluang's
- *   internal crypto id, and `enableProMode`, which is the order book flag.
- * - `GET .../trading-info?cryptocurrency=<TICKER>` — the exact orderbook
- *   channel and price step for one coin.
- *
- * `wss://crypto-socket.pluang.com/socket.io/` speaks engine.io v4 + socket.io
- * v5 and is public but **signed**: the query string must carry
- * `x-timestamp` (`YYYY-MM-DD HH:MM:SS`, UTC) and `x-signature`, the SHA-256 of
- * `socket-service-<secret>-<timestamp>` (the secret ships in the web bundle).
- * Without them the server answers socket.io CONNECT_ERROR
- * `{"message":"Signature is required"}`. The worker connects with
- * `socket.io-client`, which handles the handshake, heartbeat and reconnects.
- *
- * Topics are `one_second:crypto:order_book:<cryptoId>_<granularity>`. The
- * granularity is the coin's price step and is **required**: `_1` works for a
- * coin whose step is 1 and for BTC, but a coin quoted at 0.001 (XRP, most
- * alts) or 0.000001 (PEPE, SHIB) publishes nothing at a wrong step. So the
- * channel is always taken from `trading-info`, never derived from the ticker.
- *
- * Each push is the **full top 10 levels per side** (no deltas, no sequence)
- * about once a second, `{ bids: [{ price, quantity }], asks: [...] }`, where
- * `quantity` is base units. lister marks Pluang as IDR-quoted, so the receiver
- * expects `[price, idr_notional]`: price * quantity.
- *
- * A connection carries at most **4 orderbook topics**; the 5th is answered
- * with the socket.io event `rateLimitExceeded` and its `topic`, and no data
- * ever arrives for it (the limit is per connection, not per signature/IP).
- *
- * **Only "pro mode" coins have depth.** `trading-info` returns a channel for
- * all 641 IDR markets, but a subscribe to a non-pro channel never produces a
- * frame: all 346 `enableProMode` channels streamed and all 295 non-pro ones
- * were silent (every channel tried on its own connection). USDT-IDR is one of
- * them, and the web terminal says so itself — its Order Book tab renders
- * "Order Book tidak tersedia untuk USDT". USDT has no depth anywhere: the
- * `crypto:bid_ask:<id>` topic on `wss://socket.pluang.com` is pro-only too, the
- * order socket (`pluang-orders-socket-service.pluang.com`) needs an access
- * token and carries the user's own orders, and there is no REST book endpoint.
- * All a non-pro coin publishes is a scalar quote on `crypto:price:<TICKER>`
- * (`buyBackPrice` / `sellPrice` / `midPrice`, no size), which is not a book.
- */
-
 export const PLUANG_API_URL = "https://api-pluang.pluang.com";
 
 /** socket.io origin; `socket.io-client` adds `/socket.io/?EIO=4&transport=websocket`. */
@@ -81,13 +31,6 @@ export type PluangCatalogueCoin = {
     hasOrderBook: boolean;
 };
 
-/**
- * The `data` object of `trading-info?cryptocurrency=<TICKER>`.
- *
- * `channel` exists for every coin, so it says nothing about depth: `proMode`
- * must be true for frames to arrive. `tradable` is the order-ticket flag (it
- * does not gate the book) and `hideOrderBook` is the page's own switch.
- */
 export type PluangTradingInfo = {
     channel?: string;
     granularity?: number;
@@ -95,10 +38,6 @@ export type PluangTradingInfo = {
     proMode: boolean;
     hideOrderBook: boolean;
 };
-
-// ---------------------------------------------------------------------------
-// Signed socket URL
-// ---------------------------------------------------------------------------
 
 /** `2026-12-10 07:58:43`: the exact timestamp format the signature covers. */
 export function socketTimestamp(now: Date = new Date()): string {
@@ -115,10 +54,6 @@ export function socketSignature(
         .digest("hex");
 }
 
-/**
- * The signed handshake query. It is bound to the timestamp, so every
- * connection (and every reconnect) needs a fresh one.
- */
 export function socketQuery(now: Date = new Date()) {
     const timestamp = socketTimestamp(now);
 
@@ -149,10 +84,6 @@ export const orderBookTopic = (
     granularity: number | string,
 ): string => `one_second:crypto:order_book:${pluangId}_${granularity}`;
 
-// ---------------------------------------------------------------------------
-// REST payloads (validated at the fetch: `Value.Check` against these schemas)
-// ---------------------------------------------------------------------------
-
 /** One `cryptoCurrencyInfo` row (all 641 live rows match, 2026-12-13). */
 export const PluangCatalogueItemSchema = Type.Object({
     id: Type.Number(),
@@ -162,10 +93,6 @@ export const PluangCatalogueItemSchema = Type.Object({
     enableProMode: Type.Boolean(),
 });
 
-/**
- * `cryptoCurrencyInfo`. Rows stay unchecked here and are checked one by one,
- * so a single odd row is skipped instead of failing the whole catalogue.
- */
 export const PluangCatalogueBodySchema = Type.Object({
     data: Type.Array(Type.Unknown()),
 });
@@ -236,10 +163,6 @@ export function parseTradingInfo(
     };
 }
 
-// ---------------------------------------------------------------------------
-// Order book
-// ---------------------------------------------------------------------------
-
 export const PluangLevelSchema = Type.Object({
     price: Type.Number(),
     quantity: Type.Number(),
@@ -255,10 +178,6 @@ export type PluangLevel = Static<typeof PluangLevelSchema>;
 
 export type PluangBookEvent = Static<typeof PluangBookEventSchema>;
 
-/**
- * Pluang reports base quantity, and lister marks the exchange IDR-quoted, so
- * the receiver expects `[price, idr_notional]`.
- */
 export function toLevel(row: PluangLevel): Level | undefined {
     const { price, quantity } = row;
 

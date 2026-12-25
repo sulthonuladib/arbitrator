@@ -92,13 +92,6 @@ const nextRequestId = () => {
     return requestId;
 };
 
-/**
- * The channel Indodax uses for a market. lister stores Indodax's *display*
- * ticker (`traded_currency_unit`), which is not always the websocket pair id
- * (`thresholdidr` but `T`; renamed markets stream the old ticker, `lendidr` for
- * `aaveidr`), so the CMC id is looked up first. Unknown ids fall back to
- * `<ticker>idr`.
- */
 const channelForSymbol = (cmcId: number, symbol: string): string => {
     const pairId =
         INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID.get(cmcId) ?? defaultPairId(symbol);
@@ -255,9 +248,6 @@ function connect(): void {
 
                 const data = parsed.result.data.data;
 
-                // Throttle the broker per coin; the receiver only needs the
-                // latest snapshot each second regardless of how fast indodax
-                // pushes.
                 const now = Date.now();
                 const lastSentAt = LastSentAt.get(channel);
 

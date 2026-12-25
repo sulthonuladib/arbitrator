@@ -1,13 +1,3 @@
-/**
- * Contract between `signal-board.ts` (which owns hide/sort) and
- * `signal-audio.ts` (which needs to know what the first card is).
- *
- * The board applies its state after every WebSocket swap, so an event is more
- * reliable than re-deriving the order somewhere else: it is dispatched after
- * `order`/`display` are already on the nodes, no matter which module the
- * browser ran first.
- */
-
 /** Fired on `document` once the board's hide/sort state is on the DOM. */
 export const BOARD_APPLIED_EVENT = "signal-board:applied";
 

@@ -49,12 +49,6 @@ export type TokocryptoFeedOptions = {
     log?: (message: string) => void;
 };
 
-/**
- * State machine for Tokocrypto's two hosts (legacy snapshots and the newer diff
- * stream) plus prompt REST seeding. Once a book is published its quote stays in
- * Redis until a newer book replaces it; REST is used only to seed a subscribed
- * pair and to reseed a broken diff chain, not as a periodic keepalive.
- */
 export class TokocryptoFeed {
     private readonly fetchSnapshot: TokocryptoFeedOptions["fetchSnapshot"];
     private readonly restRetryMs: number;
@@ -113,11 +107,6 @@ export class TokocryptoFeed {
         }
     }
 
-    /**
-     * Track socket liveness. A disconnected host drops every book whose
-     * relevance depends on it; reconnecting immediately requests a REST seed
-     * for those now-eligible, bookless symbols.
-     */
     setHostConnected(host: TokocryptoHost, connected: boolean): void {
         if (this.connected[host] === connected) {
             if (connected) this.reseedMissing();
@@ -190,9 +179,6 @@ export class TokocryptoFeed {
                 return;
             }
 
-            // If a REST request is already in flight it will seed this diff
-            // state too; otherwise back off after failures instead of retrying
-            // on every diff frame.
             this.requestRest(ticker, false);
 
             return;

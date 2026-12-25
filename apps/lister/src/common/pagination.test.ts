@@ -6,13 +6,6 @@ import { cryptocurrency } from "../core/cryptocurrency/cryptocurrency.sql";
 import { exchange } from "../core/exchange/exchange.sql";
 import { defaultSearchCondition } from "./pagination";
 
-/**
- * Drizzle reports numeric columns as `"number int32"` and enum columns as
- * `"string enum"`, and Postgres has no ILIKE operator for either, so the
- * search condition has to cast them to text. This regressed once: a numeric
- * `searchBy` (`id`, `cmcId`) produced `integer ILIKE $1` and every such search
- * failed with a 500.
- */
 const dialect = new PgDialect();
 
 function query(

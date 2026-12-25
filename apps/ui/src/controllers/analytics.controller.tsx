@@ -13,10 +13,6 @@ import {
     transferGapURL,
 } from "../views/pages/AnalyticsPage";
 
-/**
- * Loose query: the browser sends strings, an empty select for "All", and
- * `issue` once per checked box. `parseTransferGapFilter` normalises it.
- */
 const analyticsQuery = t.Object({
     page: t.Optional(t.String()),
     limit: t.Optional(t.String()),

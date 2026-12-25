@@ -49,11 +49,6 @@ function isConflict(error: { status: number } | null | undefined): boolean {
     return error?.status === 409;
 }
 
-/**
- * Truthful `#coin-assignment-empty` region. Rendered as a partial after every
- * list mutation so the target always exists and only its `hidden` state
- * changes. Never emits a partial that deletes an element that could be absent.
- */
 async function renderAssignmentEmptyPartial(
     lister: AppClients["lister"],
     coinId: number,
@@ -339,9 +334,6 @@ export const AssignmentController = new Elysia({
                     );
                 }
 
-                // An empty/whitespace symbol means "use the coin symbol",
-                // matching the confirm step's prefill. Only a non-empty
-                // out-of-range value is a validation error.
                 if (trimmed.length > 0) {
                     exchangeSymbol = trimmed;
                 }

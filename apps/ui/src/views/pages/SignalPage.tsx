@@ -25,15 +25,6 @@ const ORDER_BY_OPTIONS: Array<{ value: SignalOrderBy; label: string }> = [
     { value: "profitVolume", label: "Profit volume" },
 ];
 
-/**
- * Transfer routes, keyed by the buy/sell exchange base currency pair. The key
- * is also the CSS class that colours the card (`signal-<buy>-<sell>` in
- * `assets/styles/styles.css`), so the swatch in the filter matches the card.
- *
- * Filtering is client-side (`signal-board.ts` hides cards by `data-route`); the
- * selection lives in the URL as repeated `route=<key>` params so a filtered
- * board can be bookmarked or shared.
- */
 export const SIGNAL_ROUTES = [
     { key: "idr-usdt", letter: "A", label: "IDR → USDT" },
     { key: "usdt-idr", letter: "B", label: "USDT → IDR" },
@@ -53,11 +44,6 @@ export function isSignalRoute(value: string): value is SignalRoute {
     return SIGNAL_ROUTE_KEYS.includes(value);
 }
 
-/**
- * Route filter from the query string. Empty means "every route"; unknown keys
- * are dropped rather than rejected, so an old bookmark still opens the board.
- * The order is fixed by `SIGNAL_ROUTES`, which keeps the URL canonical.
- */
 export function parseRoutes(values: string[]): SignalRoute[] {
     const selected = new Set(values.filter(isSignalRoute));
 
@@ -67,10 +53,6 @@ export function parseRoutes(values: string[]): SignalRoute[] {
         .toArray();
 }
 
-/**
- * Alarm clips, one per integer profit percentage (5 covers 5% and above).
- * `signal-audio.ts` plays the matching one for the board's first card.
- */
 const ALARM_TRACKS = [
     { track: 1, file: "audio.mp3" },
     { track: 2, file: "2times-alarm.mp3" },
@@ -79,10 +61,6 @@ const ALARM_TRACKS = [
     { track: 5, file: "5times-alarm.mp3" },
 ];
 
-/**
- * Hidden alarm clips. They live outside `#signal-board`, so a WebSocket swap
- * never destroys an alarm that is playing.
- */
 export const SignalAlarm = () => (
     <>
         {ALARM_TRACKS.map(({ track, file }) => (
@@ -96,13 +74,6 @@ export const SignalAlarm = () => (
     </>
 );
 
-/**
- * Route filter. Checked means subscribed; `routes` comes from the `route`
- * query params, and an empty selection means every route (the four checkboxes
- * are then all checked, and the client drops the param from the URL again).
- * Each change sends the whole form to the WebSocket as a subscription
- * snapshot; the debounce keeps a quick multi-check from flooding it.
- */
 const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
     const active = new Set<string>(routes);
     const filtered = routes.length > 0 && routes.length < SIGNAL_ROUTES.length;
@@ -146,14 +117,6 @@ const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
     );
 };
 
-/**
- * Filter chrome. `hide` is purely client-side, so changing it never touches the
- * network and the form keeps focus; `signal-board.ts` also mirrors it into the
- * URL. `orderBy` and `route` are subscription inputs: each change (and each
- * socket reconnect) sends the whole form, so the server streams only the
- * selected routes. Signals are always ranked descending, so there is no
- * direction control.
- */
 export const SignalControls = ({
     query,
     exchanges,
@@ -258,12 +221,6 @@ export const SignalControls = ({
     </form>
 );
 
-/**
- * The board body. `#signal-board` is the stable morph-free wrapper; only its
- * children change. The stream replaces it with this markup on a membership
- * change (empty ↔ non-empty) and swaps individual cards in place the rest of
- * the time, so this output is also what the first WebSocket payload carries.
- */
 export const SignalBoard = ({
     data,
     filtered = false,
@@ -337,14 +294,6 @@ export const SignalBoard = ({
     );
 };
 
-/**
- * Full signal page. `#signal-live` owns the socket; it wraps the controls
- * (kept outside any swap target so their state survives) and `#signal-board`.
- * The connect URL is the initial subscription: `orderBy` plus the selected
- * routes, or every route when none are selected. Only the board's contents are
- * ever replaced, and `signal-board.ts` reapplies the local hide/sort state
- * after every push.
- */
 export const SignalPage = ({
     query,
     data,

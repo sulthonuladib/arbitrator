@@ -29,11 +29,6 @@ const publisher = await createOrderbookPublisher(exchange);
 
 const RECONNECT_DELAY_MS = 2000;
 
-/**
- * At most one book per coin is forwarded to RabbitMQ per interval. Mobee
- * pushes a full book every ~2 s; the latest one is kept and flushed on the next
- * tick, never dropped.
- */
 const SEND_INTERVAL_MS = 1000;
 
 type Method = "subscribe" | "unsubscribe";

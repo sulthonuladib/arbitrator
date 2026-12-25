@@ -22,10 +22,7 @@ export const chainLink = pg.pgTable("chain_link", {
         }),
     withdrawEnabled: pg.boolean().notNull().default(true),
     depositEnabled: pg.boolean().notNull().default(true),
-    /**
-     * When the matching flag last went from enabled to disabled; null while
-     * enabled. Maintained by the repository, never written by clients.
-     */
+
     withdrawDisabledAt: pg.timestamp({ mode: "date" }),
     depositDisabledAt: pg.timestamp({ mode: "date" }),
     ...addDefaultTimestampFields(),

@@ -12,15 +12,6 @@ export function addDefaultTimestampFields() {
     };
 }
 
-/**
- * Value for a `*DisabledAt` column written next to its boolean flag: null when
- * the flag is enabled, otherwise the moment it was first seen disabled. An
- * already-disabled row keeps its original timestamp, so repeated "disabled"
- * writes (collector re-scans) do not reset it.
- *
- * Uses the database clock, like `defaultNow()`, so the column is comparable
- * with `createdAt`/`updatedAt`.
- */
 export function disabledAtFor(
     enabled: boolean,
     column?: pg.PgColumn,

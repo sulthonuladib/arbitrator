@@ -40,12 +40,6 @@ export function capitalizeFirstLetter(str: string) {
         .join(" ");
 }
 
-/**
- * Human labels for the `searchBy`/`orderBy` keys the API accepts. Keys are
- * camelCase column names, which `capitalizeFirstLetter` renders as `CmcId` or
- * `RegisteredOnCmc`; the filter bars should name the field the way the table
- * does.
- */
 const FIELD_LABELS = new Map([
     ["id", "ID"],
     ["cmcId", "CMC ID"],
@@ -98,11 +92,6 @@ const priceFormatter = new Intl.NumberFormat("en-ID", {
     maximumFractionDigits: 2,
 });
 
-/**
- * Below 1, two decimals would round sub-cent prices to `0`; keep their real
- * digits instead. At or above 1, two decimals is enough (e.g. `1,23`), and the
- * trailing zeros are kept (e.g. `2,00`).
- */
 const precisePriceFormatter = new Intl.NumberFormat("en-ID", {
     maximumFractionDigits: 20,
 });
@@ -128,6 +117,43 @@ export function formatCompact(value: number): string {
     return volumeFormatter.format(value);
 }
 
+/** Whole Rupiah amount with Indonesian thousands separators, e.g. `2.000.000`. */
+const rupiahAmountFormatter = new Intl.NumberFormat("id-ID", {
+    maximumFractionDigits: 0,
+});
+
+export function formatRupiahAmount(value: number): string {
+    return rupiahAmountFormatter.format(value);
+}
+
+/** Whole Rupiah amount with its unit, e.g. `2.000.000 Rupiah`. */
+export function formatRupiah(value: number): string {
+    return `${formatRupiahAmount(value)} Rupiah`;
+}
+
+/** Accept formatted Rupiah text and return the plain integer, e.g. `2.000.000` -> `2000000`. */
+export function parseRupiahAmount(
+    value: string | undefined,
+): number | undefined {
+    const digits = (value ?? "").replace(/\D/g, "");
+
+    if (digits === "") return undefined;
+
+    const amount = Number(digits);
+
+    return Number.isSafeInteger(amount) && amount >= 1 ? amount : undefined;
+}
+
+/** Stable canonical key for an exchange pair in the settings form, e.g. `1:2`. */
+export function exchangePairKey(
+    exchangeAId: number,
+    exchangeBId: number,
+): string {
+    return exchangeAId < exchangeBId
+        ? `${exchangeAId}:${exchangeBId}`
+        : `${exchangeBId}:${exchangeAId}`;
+}
+
 /** Ratio (`0.0085`) as a percentage string (`0.85 %`). */
 export function formatProfitPercentage(ratio: number): string {
     return `${(ratio * 100).toFixed(2)} %`;
@@ -139,18 +165,6 @@ export function formatProfitPercentage(ratio: number): string {
 
 export type ValidationMessage = { field: string; message: string };
 
-/**
- * Validate a posted HTML form against a TypeBox schema and, when it fails, hand
- * back the inline copy for every offending field.
- *
- * HTML posts every value as a string, so the routes keep a *loose* body schema
- * (`t.Optional(t.String())` fields) and validate here instead: `Value.Convert`
- * coerces `"270"` into `270`, and the failure never becomes an Elysia 422
- * envelope, which keeps the form's own error region and `aria-invalid` trigger
- * intact. Each property's `error` option holds the copy `ValidationErrorList`
- * renders, so the rule and its message are declared once and the same option
- * documents the field in OpenAPI.
- */
 /** A form field as the loose route schemas let it through. */
 type FormValue = string | number | boolean | undefined;
 
@@ -202,11 +216,6 @@ export function formParse<T extends TSchema>(
     return { ok: false, messages };
 }
 
-/**
- * Normalise a form-posted checkbox/select: browsers send `"true"`/`"false"`
- * strings, API clients send real booleans. `Boolean("false")` is `true`, so the
- * two literals are compared explicitly.
- */
 export function toBoolean(
     value: string | boolean | undefined,
 ): boolean | undefined {
@@ -215,11 +224,6 @@ export function toBoolean(
     return value === true || value === "true";
 }
 
-/**
- * `"true"`/`"false"` from a form, or a real boolean from an API client.
- * Elysia does not coerce booleans in form bodies, so the route schemas accept
- * both shapes and the handlers normalise them with {@link toBoolean}.
- */
 export const formBoolean = t.Union([
     t.Literal("true"),
     t.Literal("false"),
@@ -233,11 +237,6 @@ export function toStringArray(value: string | string[] | undefined): string[] {
     return Array.isArray(value) ? value : [value];
 }
 
-/**
- * Eden treaty never throws on an HTTP failure: it resolves to
- * `{ data: null, error: { status, value } }`. Lister answers errors with
- * `{ message }`, but a proxy or a crash can return a plain string.
- */
 export type ApiError = { status: number; value: unknown } | null | undefined;
 
 /** The upstream message of an Eden error, when it carries one. */
@@ -247,10 +246,6 @@ const ErrorBodySchema = Type.Object({
     summary: Type.Optional(Type.String()),
 });
 
-/**
- * Only `value` is read: Eden widens `status` to `unknown` when a route declares
- * several statuses, so this also takes the sender client's errors.
- */
 export function apiErrorMessage(
     error: Pick<NonNullable<ApiError>, "value"> | null | undefined,
 ): string | undefined {
@@ -263,12 +258,6 @@ export function apiErrorMessage(
     return value.message || value.summary || undefined;
 }
 
-/**
- * Map an upstream "add" failure to a user-facing message and, when the cause
- * is obvious, the field to mark invalid. The API only exposes raw strings, so
- * this keeps duplicate-value errors actionable instead of showing
- * "Internal Server Error".
- */
 export function addErrorMessage(
     entity: string,
     error: ApiError,
@@ -306,12 +295,6 @@ export function addErrorMessage(
     };
 }
 
-/**
- * Elysia fills the pagination schema defaults before the handler runs, so every
- * field is present at runtime — only the TypeBox *static* type says `Partial`
- * (fields are `t.Optional` so Eden clients may send `{ limit: -1 }` alone).
- * This is the one place that asserts what the framework already guarantees.
- */
 export function resolvedQuery<T extends object>(query: T): Required<T> {
     // SAFETY: Elysia applies every pagination default before the handler runs.
     return query as Required<T>;

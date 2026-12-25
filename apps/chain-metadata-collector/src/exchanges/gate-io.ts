@@ -1,15 +1,3 @@
-/**
- * Gate.io chain metadata.
- *
- * `GET /api/v4/spot/currencies` is keyless and returns each currency with a
- * `chains[]` array; the flags are **negative** (`deposit_disabled`,
- * `withdraw_disabled`), so enabled = `!disabled`.
- *
- * A few currencies only carry the legacy single `chain` string with no flags;
- * those are emitted with deposit/withdraw enabled, since Gate does not say
- * otherwise.
- */
-
 import { GATE_CURRENCIES_URL } from "../config";
 import { fetchJson } from "../http";
 import type { RawCoinNetwork } from "../types";

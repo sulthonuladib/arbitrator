@@ -15,25 +15,6 @@ import type {
     Snapshot,
 } from "./types";
 
-/**
- * Pluang (`trade.pluang.com`) is not registered on CoinMarketCap and publishes
- * no documented public API. The web terminal reads two keyless endpoints on
- * `api-pluang.pluang.com`:
- *
- * - `cryptoCurrencyInfo` is the whole IDR universe in one request: every coin
- *   with its own ticker (`symbol`), display name, icon, `enableProMode` flag
- *   and — the useful part — `exchangeSymbols.coinmarket`, a CMC slug. Pluang
- *   quotes everything against IDR (`shortName` is `<TICKER>-IDR`).
- * - `trading-info?cryptocurrency=<TICKER>` is per coin: the orderbook channel
- *   (`one_second:crypto:order_book:<id>_<granularity>`), the price step
- *   (granularity), and the flags the web app uses to hide the book.
- *
- * Only coins with `enableProMode: true` get a live order book: subscribing to
- * the channel of a non-pro coin (USDT-IDR among them) yields no frames at all.
- * Those markets are still real, so they are imported — the sender worker skips
- * the ones without a book.
- */
-
 /** The subset of a `cryptoCurrencyInfo` row this collector consumes. */
 export type PluangCoinRaw = {
     id: number;
@@ -122,18 +103,6 @@ export type PluangReport = {
     skipped: PluangSkippedCoin[];
 };
 
-/**
- * Manual disambiguations for tickers the CMC slug cannot settle. Pluang leaves
- * `exchangeSymbols.coinmarket` empty for a handful of coins; these two would
- * otherwise be a conflict against lister's many same-ticker coins. Both are the
- * CMC coin whose name is identical to Pluang's:
- *
- * - `PEPE` -> Pepe (24478), not one of the 14 other "pepe" tokens;
- * - `VELO` -> Velo (7127), not Velodrome Finance.
- *
- * Review `data/pluang-symbols.json` after a scan; add here instead of letting
- * the resolver guess.
- */
 export const PLUANG_SYMBOL_ALIASES: ReadonlyMap<string, number> = new Map([
     ["PEPE", 24478],
     ["VELO", 7127],
@@ -159,9 +128,7 @@ async function fetchPluangJson<T>(url: string, label: string): Promise<T> {
         throw new Error(`${label} failed: HTTP ${response.status}`);
     }
 
-    // SAFETY: the raw response types are all-optional and every field is read
-    // defensively; a body of another shape throws while it is normalized,
-    // which fails this scan before anything is imported.
+    // SAFETY: raw response fields are optional and read defensively.
     return (await response.json()) as T;
 }
 
@@ -185,16 +152,6 @@ export async function fetchPluangCoins(): Promise<PluangCoinRaw[]> {
     return coins;
 }
 
-/**
- * The per-coin `trading-info` endpoint (orderbook channel + price step) is the
- * sender worker's business, not the scan's: it is one request per coin, and the
- * catalogue already says which coins have a book (`enableProMode`).
- */
-
-/**
- * One row per Pluang IDR market. A row whose quote is not IDR is skipped: the
- * exchange is classified `baseCurrency: "idr"` and the sender prices IDR books.
- */
 export function normalizePluangCoins(
     raw: readonly PluangCoinRaw[],
 ): NormalizedPluangCoins {
@@ -249,10 +206,6 @@ export function normalizePluangCoins(
     };
 }
 
-/**
- * Resolve Pluang coins to CMC ids through the shared non-CMC ladder: CMC slug,
- * manual alias, unique lister ticker, synthetic id (`coin-resolution.ts`).
- */
 export function resolvePluangCoins(
     coins: readonly PluangCoin[],
     coinMapBySlug: ReadonlyMap<string, CoinMapEntry>,
