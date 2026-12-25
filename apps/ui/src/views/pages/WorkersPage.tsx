@@ -2,7 +2,7 @@ import type { OrchestratorStatus } from "@arbitrator/contracts";
 import type { ExchangeSelect } from "@arbitrator/lister/types";
 
 import { ExchangeWorkerRow } from "../components/ExchangeWorkerRow";
-import { RefreshIcon } from "../components/icons";
+import { PlayIcon, RefreshIcon, StopIcon } from "../components/icons";
 import { countWorkerStates } from "../components/worker-state";
 
 /** Shared sender snapshot; the single source of truth lives in contracts. */
@@ -72,66 +72,135 @@ export function wrapWorkerRowPartial(slug: string, html: string): string {
     return `<hx-partial hx-target="#worker-row-${slug}" hx-swap="outerMorph">${html}</hx-partial>`;
 }
 
+/**
+ * Toolbar for the bulk actions. The buttons submit the enclosing
+ * `#workers-bulk-form` so htmx serialises every checked `slugs` input into one
+ * POST. `workers-selection.ts` keeps the count, select-all and disabled state
+ * in sync across row morphs; without JS the form still posts checked boxes.
+ */
+const WorkersBulkBar = () => (
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm text-base-content/70">
+                <span
+                    data-worker-selected-count="true"
+                    class="font-medium tabular-nums"
+                >
+                    0
+                </span>
+                {" selected"}
+            </span>
+            <button
+                type="button"
+                class="btn btn-outline btn-success btn-xs sm:btn-sm"
+                data-worker-bulk-start="true"
+                hx-post="/workers/start-batch"
+                hx-include="#workers-bulk-form"
+                hx-swap="none"
+                hx-indicator="#workers-indicator"
+                aria-label="Start selected exchanges"
+            >
+                <PlayIcon />
+                <span class="hidden sm:inline">Start selected</span>
+                <span class="sm:hidden">Start</span>
+            </button>
+            <button
+                type="button"
+                class="btn btn-outline btn-error btn-xs sm:btn-sm"
+                data-worker-bulk-stop="true"
+                hx-post="/workers/stop-batch"
+                hx-include="#workers-bulk-form"
+                hx-swap="none"
+                hx-indicator="#workers-indicator"
+                aria-label="Stop selected exchanges"
+            >
+                <StopIcon />
+                <span class="hidden sm:inline">Stop selected</span>
+                <span class="sm:hidden">Stop</span>
+            </button>
+        </div>
+        <p class="text-xs text-base-content/50">
+            Check exchanges to start or stop them together.
+        </p>
+    </div>
+);
+
 const WorkersTable = ({
     status,
     exchanges,
 }: {
     status: SenderStatus;
     exchanges: ExchangeSelect[];
-}) => (
-    <div class="w-full overflow-x-auto">
-        <table class="table w-full table-pin-rows [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-3 sm:[&_th]:px-3">
-            <caption class="sr-only">
-                Orderbook workers, one row per exchange: status, live workers
-                against the expected count, connected, reconnecting and errored
-                workers, and the number of coins streamed.
-            </caption>
-            <thead>
-                <tr>
-                    <th scope="col">Exchange</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="hidden sm:table-cell">
-                        Workers
-                    </th>
-                    <th scope="col" class="hidden text-right md:table-cell">
-                        Connected
-                    </th>
-                    <th scope="col" class="hidden text-right md:table-cell">
-                        Reconnecting
-                    </th>
-                    <th scope="col" class="hidden text-right md:table-cell">
-                        Errored
-                    </th>
-                    <th scope="col" class="hidden text-right lg:table-cell">
-                        Coins
-                    </th>
-                    <th scope="col" class="text-right">
-                        <span class="sr-only">Action</span>
-                    </th>
-                </tr>
-            </thead>
-            <tbody id="workers-tbody">
-                {exchanges.length > 0 ? (
-                    exchanges.map((exchange) =>
-                        renderWorkerRow(status, exchange),
-                    )
-                ) : (
+}) => {
+    const hasSelectable = exchanges.some((exchange) =>
+        status.supported.includes(exchange.slug),
+    );
+
+    return (
+        <div class="w-full overflow-x-auto">
+            <table class="table w-full table-pin-rows [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-3 sm:[&_th]:px-3">
+                <caption class="sr-only">
+                    Orderbook workers, one row per exchange: selectable
+                    checkbox, exchange, status, live workers against the
+                    expected count, connected, reconnecting and errored workers,
+                    and the number of coins streamed.
+                </caption>
+                <thead>
                     <tr>
-                        <td colspan="8" class="py-16 text-center">
-                            <p class="font-medium">No exchanges yet</p>
-                            <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
-                                <a href="/markets" class="link">
-                                    Add an exchange
-                                </a>{" "}
-                                to get started.
-                            </p>
-                        </td>
+                        <th scope="col" class="w-8 pr-0">
+                            <input
+                                type="checkbox"
+                                class="checkbox checkbox-xs"
+                                data-worker-select-all="true"
+                                disabled={!hasSelectable}
+                                aria-label="Select all startable exchanges"
+                            />
+                        </th>
+                        <th scope="col">Exchange</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="hidden sm:table-cell">
+                            Workers
+                        </th>
+                        <th scope="col" class="hidden text-right md:table-cell">
+                            Connected
+                        </th>
+                        <th scope="col" class="hidden text-right md:table-cell">
+                            Reconnecting
+                        </th>
+                        <th scope="col" class="hidden text-right md:table-cell">
+                            Errored
+                        </th>
+                        <th scope="col" class="hidden text-right lg:table-cell">
+                            Coins
+                        </th>
+                        <th scope="col" class="text-right">
+                            <span class="sr-only">Action</span>
+                        </th>
                     </tr>
-                )}
-            </tbody>
-        </table>
-    </div>
-);
+                </thead>
+                <tbody id="workers-tbody">
+                    {exchanges.length > 0 ? (
+                        exchanges.map((exchange) =>
+                            renderWorkerRow(status, exchange),
+                        )
+                    ) : (
+                        <tr>
+                            <td colspan="9" class="py-16 text-center">
+                                <p class="font-medium">No exchanges yet</p>
+                                <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
+                                    <a href="/markets" class="link">
+                                        Add an exchange
+                                    </a>{" "}
+                                    to get started.
+                                </p>
+                            </td>
+                        </tr>
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+};
 
 /**
  * The swap unit for an explicit refresh (`GET /workers/list`). Start/stop and
@@ -167,7 +236,10 @@ export const WorkersResults = ({ data }: { data: WorkersData }) => {
 
     return (
         <div id="workers-results" class="flex flex-col gap-4">
-            <WorkersTable status={data.status} exchanges={data.exchanges} />
+            <form id="workers-bulk-form" class="flex flex-col gap-3">
+                <WorkersBulkBar />
+                <WorkersTable status={data.status} exchanges={data.exchanges} />
+            </form>
         </div>
     );
 };

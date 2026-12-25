@@ -1,5 +1,8 @@
 import {
     orchestratorStatusSchema,
+    senderBatchRequestSchema,
+    senderBatchStartResponseSchema,
+    senderBatchStopResponseSchema,
     senderMessageSchema,
     senderStartResponseSchema,
     senderStopResponseSchema,
@@ -101,6 +104,30 @@ export function createApp(orchestrator: Orchestrator) {
 
                     return { stopped: params.slug };
                 },
+            )
+            .post(
+                "/exchanges/start-batch",
+                {
+                    body: senderBatchRequestSchema,
+                    response: { 200: senderBatchStartResponseSchema },
+                    detail: {
+                        summary: "Start several exchange workers in one batch",
+                        tags: ["orchestrator"],
+                    },
+                },
+                ({ body, orchestrator }) => orchestrator.startBatch(body.slugs),
+            )
+            .post(
+                "/exchanges/stop-batch",
+                {
+                    body: senderBatchRequestSchema,
+                    response: { 200: senderBatchStopResponseSchema },
+                    detail: {
+                        summary: "Stop several exchange workers in one batch",
+                        tags: ["orchestrator"],
+                    },
+                },
+                ({ body, orchestrator }) => orchestrator.stopBatch(body.slugs),
             )
             /**
              * Force a full reconcile from current lister metadata. Safety valve for a

@@ -239,6 +239,34 @@ export const WorkerCoinsCell = ({
     </td>
 );
 
+/** Selection cell for the bulk start/stop toolbar. Unsupported exchanges stay
+ * unselectable because the orchestrator has no worker adapter for them. */
+export const WorkerSelectCell = ({
+    slug,
+    name,
+    supported,
+}: {
+    slug: string;
+    name: string;
+    supported: boolean;
+}) => (
+    <td class="w-8 pr-0">
+        <input
+            type="checkbox"
+            class="checkbox checkbox-xs"
+            name="slugs"
+            value={slug}
+            data-worker-select="true"
+            disabled={!supported}
+            aria-label={
+                supported
+                    ? `Select ${name}`
+                    : `${name} cannot be selected because it has no worker adapter`
+            }
+        />
+    </td>
+);
+
 /**
  * Start/stop cell. The buttons return the smallest changed fragment (`hx-swap`
  * is `none`, so the server's `<hx-partial>` does the row morph) and keep the
@@ -323,6 +351,11 @@ export const ExchangeWorkerRow = ({
 
     return (
         <tr id={`worker-row-${exchange.slug}`}>
+            <WorkerSelectCell
+                slug={exchange.slug}
+                name={exchange.name}
+                supported={supported}
+            />
             <th scope="row" class="font-normal">
                 <div class="flex items-center gap-3">
                     <div class="avatar shrink-0">
