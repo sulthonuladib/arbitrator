@@ -15,6 +15,11 @@ await bundleClientSideResources();
 
 muteAotCoercionNotice();
 
+// The AOT plugin runs the app to capture its routes, and the bundle always
+// behaves as production. `serverTiming()` adds hooks outside production, so
+// capturing in any other mode makes every route differ and startup fail.
+process.env.NODE_ENV = "production";
+
 const result = await Bun.build({
     entrypoints: ["./src/main.ts"],
     target: "bun",
