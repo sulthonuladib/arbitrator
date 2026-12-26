@@ -277,7 +277,7 @@ export const SignalBoard = ({
             <div
                 id="signal-list"
                 data-signal-list="true"
-                class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8"
+                class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 min-[52rem]:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8"
             >
                 {data.signals.map((signal) => (
                     <SignalCard signal={signal} />
