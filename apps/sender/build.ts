@@ -9,6 +9,7 @@ const result = await Bun.build({
         "./src/workers/orderbooks/bitget.ts",
         "./src/workers/orderbooks/bybit.ts",
         "./src/workers/orderbooks/gate-io.ts",
+        "./src/workers/orderbooks/htx.ts",
         "./src/workers/orderbooks/indodax.ts",
         "./src/workers/orderbooks/kucoin.ts",
         "./src/workers/orderbooks/lbank.ts",

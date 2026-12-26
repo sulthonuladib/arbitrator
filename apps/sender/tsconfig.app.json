@@ -14,6 +14,8 @@
         "src/workers/orderbooks/bybit.ts",
         "src/workers/orderbooks/okx.ts",
         "src/workers/orderbooks/gate-io.ts",
+        "src/workers/orderbooks/htx.ts",
+        "src/workers/htx.ts",
         "src/workers/orderbooks/indodax.ts",
         "src/workers/orderbooks/indodax-symbols.ts",
         "src/workers/orderbooks/kucoin.ts",
