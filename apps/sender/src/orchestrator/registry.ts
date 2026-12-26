@@ -257,6 +257,24 @@ export const workerAdapters = {
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },
+    // HTX (formerly Huobi). Its lister slug is the CMC exchange slug `htx`.
+    // MBP 400 incremental updates over the gzipped `/feed` socket.
+    htx: {
+        slug: "htx",
+        modulePath: "src/workers/orderbooks/htx.ts",
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/htx.ts", options)
+                : new Worker(
+                      new URL("../workers/orderbooks/htx.ts", import.meta.url),
+                      options,
+                  ),
+        baseCurrency: "usdt",
+        // MBP 400 supports all spot pairs; leave headroom under HTX's
+        // 50 requests/s per-connection limit for subscribe + snapshot frames.
+        maxSubscriptionsPerConnection: 100,
+        supportsDynamicSubscribe: true,
+    },
 } satisfies Record<string, WorkerAdapter>;
 
 /** Lookup by an arbitrary slug (a lister slug may have no worker). */

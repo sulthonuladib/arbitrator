@@ -213,6 +213,12 @@ export const EXCHANGE_TARGETS: ExchangeTarget[] = [
         quoteCurrencyId: QuoteCurrency.USDT,
         baseCurrency: "usdt",
     },
+    {
+        source: "cmc",
+        slug: "htx",
+        quoteCurrencyId: QuoteCurrency.USDT,
+        baseCurrency: "usdt",
+    },
 ];
 
 export const MARKET_PAIRS_PAGE_SIZE = 100;
