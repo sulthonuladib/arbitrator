@@ -1,6 +1,12 @@
 import { aot } from "elysia/plugin/aot/bun";
 
-import { assertBuilt, compileTo } from "../../scripts/compile-target";
+import {
+    assertBuilt,
+    compileTo,
+    muteAotCoercionNotice,
+} from "../../scripts/compile-target";
+
+muteAotCoercionNotice();
 
 const result = await Bun.build({
     entrypoints: [

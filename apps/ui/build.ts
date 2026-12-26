@@ -1,6 +1,10 @@
 import { aot } from "elysia/plugin/aot/bun";
 
-import { assertBuilt, compileTo } from "../../scripts/compile-target";
+import {
+    assertBuilt,
+    compileTo,
+    muteAotCoercionNotice,
+} from "../../scripts/compile-target";
 import { bundleClientSideResources } from "./src/bundler";
 
 const AOT = true;
@@ -8,6 +12,8 @@ const AOT = true;
 // Generate the browser assets (Tailwind CSS, bundled scripts) into ./public so
 // the runtime image can serve them without a Tailwind toolchain.
 await bundleClientSideResources();
+
+muteAotCoercionNotice();
 
 const result = await Bun.build({
     entrypoints: ["./src/main.ts"],
