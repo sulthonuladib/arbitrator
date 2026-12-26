@@ -47,3 +47,22 @@ export function assertBuilt(result: Bun.BuildOutput, name: string): void {
 
     throw new Error(`build failed: ${name}`);
 }
+
+const AOT_COERCION_NOTICE =
+    /^\[elysia-aot\]: \d+ sealed validator slots? (?:carries|carry) a coercion\/codec schema;/;
+
+/**
+ * Drop Elysia's build-end notice about coerced schemas. It fires for every
+ * numeric/boolean `params`, `query` or `body` field, which is by design here,
+ * and the 422 body still names the field. Any other warning passes through;
+ * `ELYSIA_AOT_VERBOSE=1` prints the affected routes.
+ */
+export function muteAotCoercionNotice(): void {
+    const warn = console.warn;
+
+    console.warn = (...args) => {
+        if (AOT_COERCION_NOTICE.test(String(args[0]))) return;
+
+        warn(...args);
+    };
+}
