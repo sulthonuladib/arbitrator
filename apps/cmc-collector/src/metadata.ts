@@ -24,7 +24,7 @@ type CoinMapResponse = {
 };
 
 /** Fetch every active coin in the keyless coin map (one request). */
-async function fetchCoinMapEntries(): Promise<CoinMapEntry[]> {
+export async function fetchActiveCoinMap(): Promise<CoinMapEntry[]> {
     const url = new URL(COIN_MAP_URL);
     url.searchParams.set("listing_status", COIN_MAP_LISTING_STATUS);
 
@@ -59,7 +59,7 @@ async function fetchCoinMapEntries(): Promise<CoinMapEntry[]> {
 export async function fetchCoinMapBySlug(): Promise<Map<string, CoinMapEntry>> {
     const result = new Map<string, CoinMapEntry>();
 
-    for (const coin of await fetchCoinMapEntries()) {
+    for (const coin of await fetchActiveCoinMap()) {
         result.set(coin.slug.toLowerCase(), coin);
     }
 
@@ -71,7 +71,7 @@ export async function fetchCoinMap(
 ): Promise<Map<number, CoinMapEntry>> {
     const result = new Map<number, CoinMapEntry>();
 
-    for (const coin of await fetchCoinMapEntries()) {
+    for (const coin of await fetchActiveCoinMap()) {
         if (ids.has(coin.id)) result.set(coin.id, coin);
     }
 

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { type DesiredMarket, type ExistingMarket, diffMarkets } from "./import";
+import {
+    type DesiredMarket,
+    type ExistingMarket,
+    diffMarkets,
+    retireMappedMarketIds,
+} from "./import";
 
 const existing = (
     overrides: Partial<ExistingMarket> & {
@@ -152,6 +157,24 @@ describe("diffMarkets", () => {
 
         expect(diff.delist).toEqual([]);
         expect(diff.create).toEqual([]);
+    });
+
+    test("a mapped listing on a live-verified venue is delisted, not retired", () => {
+        // The exchange's own API confirmed the pair is gone, so the chain
+        // mapping is stale and the assignment is deleted like an unmapped one.
+        const markets = [
+            existing({ id: 10, cryptocurrencyId: 1 }),
+            existing({ id: 11, exchangeId: 2, cryptocurrencyId: 2 }),
+            existing({ id: 12, exchangeId: 3, cryptocurrencyId: 3 }),
+        ];
+
+        const retire = retireMappedMarketIds(
+            markets,
+            new Set([11, 12]),
+            new Set([2]),
+        );
+
+        expect([...retire]).toEqual([12]);
     });
 
     test("keys by exchange and coin, and ignores duplicate snapshot rows", () => {

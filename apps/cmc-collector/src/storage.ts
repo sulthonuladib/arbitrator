@@ -33,6 +33,8 @@ export async function writeSnapshot(
         },
     };
 
+    if (snapshot.live) manifest.live = snapshot.live;
+
     await Promise.all([
         writeJson(join(dataDir, EXCHANGES_FILE), snapshot.exchanges),
         writeJson(
@@ -68,11 +70,15 @@ export async function readSnapshot(dataDir: string): Promise<Snapshot> {
         readJson<SnapshotManifest>(join(dataDir, MANIFEST_FILE)),
     ]);
 
-    return {
+    const snapshot: Snapshot = {
         scrapedAt: manifest.scrapedAt,
         source: manifest.source,
         exchanges,
         cryptocurrencies,
         markets,
     };
+
+    if (manifest.live) snapshot.live = manifest.live;
+
+    return snapshot;
 }

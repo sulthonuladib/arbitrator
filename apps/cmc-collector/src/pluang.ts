@@ -8,6 +8,7 @@ import {
 } from "./coin-resolution";
 import { PLUANG_CRYPTO_INFO_URL, PLUANG_TARGET, QuoteCurrency } from "./config";
 import type { CoinMapEntry } from "./metadata";
+import { isTokenizedStock } from "./tokenized-stock";
 import type {
     CryptocurrencySnapshot,
     ExchangeSnapshot,
@@ -188,9 +189,16 @@ export function normalizePluangCoins(
         }
 
         const slug = item.exchangeSymbols?.coinmarket?.trim().toLowerCase();
+        const name = item.name?.trim() || symbol;
+
+        if (isTokenizedStock(name, slug)) {
+            skipped.push({ symbol, reason: "tokenized stock" });
+            continue;
+        }
+
         coins.set(symbol, {
             symbol,
-            name: item.name?.trim() || symbol,
+            name,
             logo: item.icon?.trim() || "",
             pluangId: item.id,
             hasOrderBook: item.enableProMode === true,

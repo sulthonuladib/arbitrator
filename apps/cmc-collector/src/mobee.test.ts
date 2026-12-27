@@ -19,8 +19,8 @@ const SUMMARY: MobeeSummaryCoin[] = [
         market_summary: [{ pair_ticker: "IDR" }, { pair_ticker: "USDT" }],
     },
     {
-        exchange_ticker: "NVDAX",
-        coin_name: "NVIDIA xStock",
+        exchange_ticker: "SUI",
+        coin_name: "Sui",
         market_summary: [{ pair_ticker: "IDR" }],
     },
     {
@@ -49,13 +49,13 @@ const STATS = {
         slug: "bitcoin",
         image: "https://assets.mobee.com/coin-icon-3d/btc.png",
     },
-    nvdax: {
-        exchange_ticker: "NVDAX",
+    sui: {
+        exchange_ticker: "SUI",
         data_source: "CoinMarketCap",
-        coin_name: "NVIDIA tokenized stock (Ondo)",
-        symbol: "NVDAON",
-        slug: "nvidia-tokenized-stock-ondo",
-        image: "https://assets.mobee.com/coin-icon-3d/nvdax.png",
+        coin_name: "Sui",
+        symbol: "SUI",
+        slug: "sui",
+        image: "https://assets.mobee.com/coin-icon-3d/sui.png",
     },
     renew: {
         exchange_ticker: "RENEW",
@@ -75,15 +75,7 @@ const STATS = {
 
 const COIN_MAP = new Map<string, CoinMapEntry>([
     ["bitcoin", { id: 1, name: "Bitcoin", symbol: "BTC", slug: "bitcoin" }],
-    [
-        "nvidia-tokenized-stock-ondo",
-        {
-            id: 38001,
-            name: "NVIDIA tokenized stock (Ondo)",
-            symbol: "NVDAON",
-            slug: "nvidia-tokenized-stock-ondo",
-        },
-    ],
+    ["sui", { id: 20947, name: "Sui", symbol: "SUI", slug: "sui" }],
 ]);
 
 const DB: MobeeDbCoin[] = [
@@ -98,19 +90,62 @@ describe("mobee normalize", () => {
         expect(coins.map((coin) => coin.symbol)).toEqual([
             "BTC",
             "MGO",
-            "NVDAX",
             "RENEW",
+            "SUI",
         ]);
         expect(skipped).toEqual([
             { symbol: "LSK", reason: "no IDR pair (USDT)" },
         ]);
-        expect(coins.find((coin) => coin.symbol === "NVDAX")?.cmcSlug).toBe(
-            "nvidia-tokenized-stock-ondo",
+        expect(coins.find((coin) => coin.symbol === "SUI")?.cmcSlug).toBe(
+            "sui",
         );
         // Internal rows carry a pair name in `slug`, never a CMC slug.
         expect(
             coins.find((coin) => coin.symbol === "RENEW")?.cmcSlug,
         ).toBeUndefined();
+    });
+});
+
+describe("mobee trade state", () => {
+    test("CurrencySettings tradeEnabled follows into the snapshot", () => {
+        const tradeEnabledByTicker = new Map([
+            ["BTC", true],
+            ["MGO", true],
+            ["RENEW", true],
+            ["SUI", false],
+        ]);
+
+        const normalized = normalizeMobeeCoins(
+            SUMMARY,
+            STATS,
+            tradeEnabledByTicker,
+        );
+
+        const resolution = resolveMobeeCoins(
+            normalized.coins,
+            COIN_MAP,
+            DB,
+            new Map(),
+            new Set(),
+        );
+
+        const snapshot = buildMobeeSnapshot(resolution);
+
+        const bySymbol = new Map(
+            snapshot.markets.map((market) => [
+                market.exchangeSymbol,
+                market.tradeEnabled,
+            ]),
+        );
+
+        expect(bySymbol.get("BTC")).toBe(true);
+        expect(bySymbol.get("SUI")).toBe(false);
+    });
+
+    test("a ticker missing from CurrencySettings defaults to enabled", () => {
+        const { coins } = normalizeMobeeCoins(SUMMARY, STATS, new Map());
+
+        expect(coins.every((coin) => coin.tradeEnabled)).toBe(true);
     });
 });
 
@@ -133,8 +168,8 @@ describe("mobee resolve", () => {
     test("CMC slug wins, even when Mobee's ticker differs from CMC's", () => {
         expect(bySymbol.get("BTC")).toMatchObject({ cmcId: 1, source: "cmc" });
         expect(bySymbol.get("BTC")?.dbCoin?.cmcId).toBe(1);
-        expect(bySymbol.get("NVDAX")).toMatchObject({
-            cmcId: 38001,
+        expect(bySymbol.get("SUI")).toMatchObject({
+            cmcId: 20947,
             source: "cmc",
         });
     });
@@ -214,6 +249,7 @@ describe("mobee resolve", () => {
                     logo: "",
                     cmcSlug: "bitcoin",
                     dataSource: "CoinMarketCap",
+                    tradeEnabled: true,
                 },
                 {
                     symbol: "XBT",
@@ -221,6 +257,7 @@ describe("mobee resolve", () => {
                     logo: "",
                     cmcSlug: "bitcoin",
                     dataSource: "CoinMarketCap",
+                    tradeEnabled: true,
                 },
             ],
             COIN_MAP,
@@ -249,8 +286,8 @@ describe("mobee resolve", () => {
             ]),
         ).toEqual([
             ["BTC", 1],
-            ["NVDAX", 38001],
             ["RENEW", bySymbol.get("RENEW")!.cmcId],
+            ["SUI", 20947],
         ]);
         expect(
             snapshot.markets.every(
@@ -259,21 +296,21 @@ describe("mobee resolve", () => {
                     market.tradeEnabled,
             ),
         ).toBe(true);
-        // BTC exists in lister; NVDAX comes from CMC metadata, RENEW from Mobee.
+        // BTC exists in lister; SUI comes from CMC metadata, RENEW from Mobee.
         expect(snapshot.cryptocurrencies).toEqual([
-            {
-                cmcId: 38001,
-                name: "NVIDIA tokenized stock (Ondo)",
-                symbol: "NVDAON",
-                slug: "nvidia-tokenized-stock-ondo",
-                logo: "https://s2.coinmarketcap.com/static/img/coins/64x64/38001.png",
-            },
             {
                 cmcId: bySymbol.get("RENEW")!.cmcId,
                 name: "RENEW Token",
                 symbol: "RENEW",
                 slug: "renew",
                 logo: "https://assets.mobee.com/coin-icon-3d/renew.png",
+            },
+            {
+                cmcId: 20947,
+                name: "Sui",
+                symbol: "SUI",
+                slug: "sui",
+                logo: "https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png",
             },
         ]);
     });

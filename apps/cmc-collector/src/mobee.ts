@@ -8,11 +8,13 @@ import {
 } from "./coin-resolution";
 import {
     MOBEE_COIN_STATS_URL,
+    MOBEE_CURRENCY_SETTINGS_URL,
     MOBEE_MARKET_SUMMARY_URL,
     MOBEE_TARGET,
     QuoteCurrency,
 } from "./config";
 import type { CoinMapEntry } from "./metadata";
+import { isTokenizedStock } from "./tokenized-stock";
 import type {
     CryptocurrencySnapshot,
     ExchangeSnapshot,
@@ -57,6 +59,19 @@ export type MobeeCoin = {
     cmcSlug?: string;
     /** Mobee's metadata source, for the report (`CoinMarketCap`, `Internal`...). */
     dataSource: string;
+    /** False when Mobee disabled trading (`CurrencySettings.tradeEnabled`). */
+    tradeEnabled: boolean;
+};
+
+/** The subset of a `api.mobee.com/api/CurrencySettings` row we consume. */
+export type MobeeCurrencySetting = {
+    shortName?: string;
+    tradeEnabled?: boolean;
+    currencyEnabled?: boolean;
+};
+
+type MobeeCurrencySettingsResponse = {
+    data?: MobeeCurrencySetting[];
 };
 
 export type MobeeSkippedCoin = { symbol: string; reason: string };
@@ -147,6 +162,45 @@ export async function fetchMobeeSummary(): Promise<MobeeSummaryCoin[]> {
     return all;
 }
 
+/**
+ * Fetch per-currency trading flags from Mobee's web API (`api.mobee.com`).
+ * Only `shortName` + `tradeEnabled` are used: the summary's IDR pairs are the
+ * coin universe, this is just the on/off switch (a disabled coin can still
+ * appear in the summary, e.g. CLOUD).
+ */
+export async function fetchMobeeCurrencySettings(): Promise<
+    Map<string, boolean>
+> {
+    const body = await fetchMobeeJson<MobeeCurrencySettingsResponse>(
+        MOBEE_CURRENCY_SETTINGS_URL,
+        "mobee currency settings",
+    );
+
+    if (!Array.isArray(body.data)) {
+        throw new Error("mobee currency settings: expected a data array");
+    }
+
+    const tradeEnabledByTicker = new Map<string, boolean>();
+
+    for (const row of body.data) {
+        const ticker = upper(row.shortName);
+
+        if (!ticker) continue;
+
+        // A coin's network rows share a ticker only for pseudo-currencies
+        // (USDT1, ETH2...), which are not in the IDR summary anyway. Any row
+        // reporting the ticker enabled keeps it enabled.
+        const enabled = row.tradeEnabled === true;
+
+        tradeEnabledByTicker.set(
+            ticker,
+            (tradeEnabledByTicker.get(ticker) ?? false) || enabled,
+        );
+    }
+
+    return tradeEnabledByTicker;
+}
+
 /** Fetch per-coin metadata keyed by lower-case ticker. */
 export async function fetchMobeeCoinStats(): Promise<
     Record<string, MobeeCoinStats>
@@ -166,6 +220,7 @@ export async function fetchMobeeCoinStats(): Promise<
 export function normalizeMobeeCoins(
     summary: readonly MobeeSummaryCoin[],
     stats: Readonly<Record<string, MobeeCoinStats>>,
+    tradeEnabledByTicker: ReadonlyMap<string, boolean> = new Map(),
 ): NormalizedMobeeCoins {
     const coins = new Map<string, MobeeCoin>();
     const skipped: MobeeSkippedCoin[] = [];
@@ -199,12 +254,21 @@ export function normalizeMobeeCoins(
         const dataSource = stat?.data_source?.trim() || "unknown";
         const slug = stat?.slug?.trim().toLowerCase();
 
+        const name =
+            item.coin_name?.trim() || stat?.coin_name?.trim() || symbol;
+
+        if (isTokenizedStock(name, slug)) {
+            skipped.push({ symbol, reason: "tokenized stock" });
+            continue;
+        }
+
         coins.set(symbol, {
             symbol,
-            name: item.coin_name?.trim() || stat?.coin_name?.trim() || symbol,
+            name,
             logo: stat?.image?.trim() || "",
             dataSource,
             cmcSlug: dataSource === "CoinMarketCap" && slug ? slug : undefined,
+            tradeEnabled: tradeEnabledByTicker.get(symbol) ?? true,
         });
     }
 
@@ -255,8 +319,9 @@ export function buildMobeeSnapshot(resolution: MobeeResolution): Snapshot {
             // sender subscribes `order_book.<exchangeSymbol>_IDR.current`.
             exchangeSymbol: item.coin.symbol,
             quoteCurrencyId: QuoteCurrency.IDR,
-            // The summary only lists tradable pairs; there is no halt flag.
-            tradeEnabled: true,
+            // Follows `CurrencySettings.tradeEnabled` (a disabled coin can
+            // still be listed in the summary, e.g. CLOUD).
+            tradeEnabled: item.coin.tradeEnabled,
         });
 
         // Existing lister rows keep their canonical metadata.

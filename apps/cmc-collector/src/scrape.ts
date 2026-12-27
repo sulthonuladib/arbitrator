@@ -6,8 +6,10 @@ import {
     QuoteCurrency,
 } from "./config";
 import { fetchIndodaxPairs, normalizeIndodaxPairs } from "./indodax";
+import { verifySnapshotLive } from "./live-verify";
 import { fetchMarketPairs } from "./market-pairs";
-import { fetchCoinMap } from "./metadata";
+import { fetchActiveCoinMap, fetchCoinMap } from "./metadata";
+import { isTokenizedStock } from "./tokenized-stock";
 import type {
     CryptocurrencySnapshot,
     ExchangeSnapshot,
@@ -29,7 +31,16 @@ type TargetResult = {
     coins: Map<number, CoinFallback>;
 };
 
-export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
+export type ScrapeOptions = {
+    /** Check the CMC snapshot against each exchange's own API. Default true. */
+    verifyLive?: boolean;
+};
+
+export async function scrape(
+    targets: ExchangeTarget[],
+    options: ScrapeOptions = {},
+): Promise<Snapshot> {
+    const { verifyLive = true } = options;
     const exchanges = new Map<number, ExchangeSnapshot>();
     const markets = new Map<string, MarketSnapshot>();
     const fallbacks = new Map<number, CoinFallback>();
@@ -65,6 +76,7 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
     const coinMap = await fetchCoinMap(new Set(sortedCoinIds));
 
     const cryptocurrencies: CryptocurrencySnapshot[] = [];
+    const tokenizedStockIds = new Set<number>();
 
     for (const id of sortedCoinIds) {
         const meta = coinMap.get(id);
@@ -75,23 +87,44 @@ export async function scrape(targets: ExchangeTarget[]): Promise<Snapshot> {
             continue;
         }
 
+        const name = meta?.name ?? fallback?.name ?? `Coin ${id}`;
+        const slug = meta?.slug ?? fallback?.slug ?? String(id);
+
+        if (isTokenizedStock(name, slug)) {
+            tokenizedStockIds.add(id);
+            continue;
+        }
+
         cryptocurrencies.push({
             cmcId: id,
-            name: meta?.name ?? fallback?.name ?? `Coin ${id}`,
+            name,
             // Fall back to the exchange ticker only if the coin map missed it.
             symbol: meta?.symbol ?? fallback?.symbol ?? String(id),
-            slug: meta?.slug ?? fallback?.slug ?? String(id),
+            slug,
             logo: meta ? coinLogoUrl(id) : fallback?.logo || coinLogoUrl(id),
         });
     }
 
-    return {
+    // Tokenized stocks/ETFs are not crypto coins: drop their markets too.
+    const snapshotMarkets = [...markets.values()].filter(
+        (market) => !tokenizedStockIds.has(market.cryptocurrencyCmcId),
+    );
+
+    const snapshot: Snapshot = {
         scrapedAt: new Date().toISOString(),
         source: snapshotSource(targets),
         exchanges: [...exchanges.values()],
         cryptocurrencies,
-        markets: [...markets.values()],
+        markets: snapshotMarkets,
     };
+
+    if (!verifyLive) return snapshot;
+
+    console.log("verifying against exchange APIs...");
+
+    const activeCoins = await fetchActiveCoinMap();
+
+    return await verifySnapshotLive(snapshot, activeCoins);
 }
 
 /** Which sources actually contributed to this snapshot. */

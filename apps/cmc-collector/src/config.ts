@@ -34,6 +34,10 @@ export const MOBEE_MARKET_SUMMARY_URL =
 export const MOBEE_COIN_STATS_URL =
     "https://service-v2.mobee.com/v1/modulus/utils/coin-stats";
 
+/** Per-currency flags (tradeEnabled, deposit/withdrawal); the IDR-pair coins filter below. */
+export const MOBEE_CURRENCY_SETTINGS_URL =
+    "https://api.mobee.com/api/CurrencySettings";
+
 /** Mobee's public logo. */
 export const MOBEE_LOGO_URL = "https://mobee.com/favicon.png";
 

@@ -9,6 +9,7 @@ import {
     buildMobeeReport,
     buildMobeeSnapshot,
     fetchMobeeCoinStats,
+    fetchMobeeCurrencySettings,
     fetchMobeeSummary,
     normalizeMobeeCoins,
     renderMobeeReport,
@@ -37,13 +38,19 @@ export async function runMobeeScan(
     await pingLister();
     console.log("scanning mobee...");
 
-    const [summaryCoins, stats, coinMap] = await Promise.all([
-        fetchMobeeSummary(),
-        fetchMobeeCoinStats(),
-        fetchCoinMapBySlug(),
-    ]);
+    const [summaryCoins, stats, tradeEnabledByTicker, coinMap] =
+        await Promise.all([
+            fetchMobeeSummary(),
+            fetchMobeeCoinStats(),
+            fetchMobeeCurrencySettings(),
+            fetchCoinMapBySlug(),
+        ]);
 
-    const normalized = normalizeMobeeCoins(summaryCoins, stats);
+    const normalized = normalizeMobeeCoins(
+        summaryCoins,
+        stats,
+        tradeEnabledByTicker,
+    );
 
     const dbCoins = must(
         "list cryptocurrencies",

@@ -50,6 +50,13 @@ export type ImportSummary = {
     };
     chainLinks: { created: number; updated: number };
     warnings: string[];
+    /** Live-verified pairs CMC does not list yet (left for manual research). */
+    unlisted: Array<{
+        exchangeSlug: string;
+        ticker: string;
+        name?: string;
+        cmcStatus: "not-on-cmc" | "ambiguous";
+    }>;
 };
 
 const marketKey = (exchangeId: number, cryptocurrencyId: number) =>
@@ -91,6 +98,33 @@ export type MarketDiff = {
 
     retire: ExistingMarket[];
 };
+
+/**
+ * A mapped market (real chain links) that is missing from the snapshot is
+ * normally retired, not deleted, so its chain links survive. When the venue
+ * was live-verified against its own API, a missing market is truly delisted
+ * there and is deleted even if mapped.
+ */
+export function retireMappedMarketIds(
+    markets: readonly ExistingMarket[],
+    mappedMarketIds: ReadonlySet<number>,
+    liveVerifiedExchangeIds: ReadonlySet<number>,
+): Set<number> {
+    const marketById = new Map(markets.map((market) => [market.id, market]));
+    const retire = new Set<number>();
+
+    for (const marketId of mappedMarketIds) {
+        const market = marketById.get(marketId);
+
+        if (market === undefined) continue;
+
+        if (!liveVerifiedExchangeIds.has(market.exchangeId)) {
+            retire.add(marketId);
+        }
+    }
+
+    return retire;
+}
 
 export function diffMarkets(
     existing: readonly ExistingMarket[],
@@ -187,7 +221,22 @@ export async function importSnapshot(
         },
         chainLinks: { created: 0, updated: 0 },
         warnings: [],
+        unlisted: [],
     };
+
+    if (snapshot.live) {
+        for (const item of snapshot.live.unlisted) {
+            const entry: ImportSummary["unlisted"][number] = {
+                exchangeSlug: item.exchangeSlug,
+                ticker: item.ticker,
+                cmcStatus: item.cmcStatus,
+            };
+
+            if (item.name) entry.name = item.name;
+
+            summary.unlisted.push(entry);
+        }
+    }
 
     const affectedExchangeIds = new Set<number>();
 
@@ -404,10 +453,32 @@ export async function importSnapshot(
             .map((link) => link.marketId),
     );
 
+    // When a venue was live-verified against its own API, anything missing
+    // from the snapshot is truly delisted there: delete the assignment even
+    // when it was mapped to real chains. Without live verification a missing
+    // mapped market is still only retired (CDC lag can hide live pairs).
+    const liveVerifiedSlugs = new Set<string>();
+
+    for (const exchange of snapshot.live?.exchanges ?? []) {
+        if (exchange.status === "ok") liveVerifiedSlugs.add(exchange.slug);
+    }
+
+    const liveVerifiedExchangeIds = new Set<number>();
+
+    for (const [slug, id] of exchangeIdBySlug) {
+        if (liveVerifiedSlugs.has(slug)) liveVerifiedExchangeIds.add(id);
+    }
+
+    const retireMappedIds = retireMappedMarketIds(
+        allMarkets,
+        mappedMarketIds,
+        liveVerifiedExchangeIds,
+    );
+
     const diff = diffMarkets(
         allMarkets.filter((row) => managedExchangeIds.has(row.exchangeId)),
         desired,
-        mappedMarketIds,
+        retireMappedIds,
     );
 
     const marketLabel = (market: {

@@ -2,6 +2,7 @@
 import { formatError } from "./cmc";
 import { EXCHANGE_TARGETS, INDODAX_TARGET } from "./config";
 import type { ImportSummary } from "./import";
+import { printSnapshotLive } from "./live-verify";
 import { scrape } from "./scrape";
 import { defaultDataDir, readSnapshot, writeSnapshot } from "./storage";
 
@@ -9,6 +10,8 @@ type Mode =
     | "scrape"
     | "import"
     | "all"
+    | "live"
+    | "unlisted"
     | "indodax"
     | "indodax-symbols"
     | "pintu"
@@ -20,8 +23,11 @@ type CliOptions = {
     prune: boolean;
     dryRun: boolean;
     unmappedChain: boolean;
+    liveCheck: boolean;
     dataDir: string;
     outPath: string | undefined;
+    only: string[] | undefined;
+    json: boolean;
     help: boolean;
 };
 
@@ -33,6 +39,8 @@ function parseArgs(argv: string[]): CliOptions {
         argv.includes("--indodax") || argv.includes("--indodax-scan");
 
     const wantsSymbols = argv.includes("--indodax-symbols");
+    const wantsLive = argv.includes("--live");
+    const wantsUnlisted = argv.includes("--unlisted");
     const wantsPintu = argv.includes("--pintu");
     const wantsMobee = argv.includes("--mobee");
     const wantsPluang = argv.includes("--pluang");
@@ -46,6 +54,8 @@ function parseArgs(argv: string[]): CliOptions {
     else if (wantsPintu) mode = "pintu";
     else if (wantsSymbols) mode = "indodax-symbols";
     else if (wantsIndodax) mode = "indodax";
+    else if (wantsLive) mode = "live";
+    else if (wantsUnlisted) mode = "unlisted";
     else if (wantsImport && wantsScrape) mode = "all";
     else if (wantsImport) mode = "import";
 
@@ -67,6 +77,18 @@ function parseArgs(argv: string[]): CliOptions {
     const outPath =
         outValue && !outValue.startsWith("-") ? outValue : undefined;
 
+    const onlyIndex = argv.findIndex((arg) => arg === "--only");
+    const onlyValue = onlyIndex === -1 ? undefined : argv[onlyIndex + 1];
+
+    const only = onlyValue
+        ? onlyValue
+              .split(",")
+              .map((part) => part.trim().toLowerCase())
+              .filter(Boolean)
+        : undefined;
+
+    const json = argv.includes("--json");
+
     const known = new Set([
         "--scrape",
         "--import",
@@ -74,12 +96,17 @@ function parseArgs(argv: string[]): CliOptions {
         "--indodax",
         "--indodax-scan",
         "--indodax-symbols",
+        "--live",
+        "--unlisted",
+        "--only",
+        "--json",
         "--pintu",
         "--mobee",
         "--pluang",
         "--prune",
         "--dry-run",
         "--no-unmapped-chain",
+        "--no-live-check",
         "--data-dir",
         "--dataDir",
         "--out",
@@ -103,8 +130,11 @@ function parseArgs(argv: string[]): CliOptions {
         prune: argv.includes("--prune"),
         dryRun: argv.includes("--dry-run"),
         unmappedChain: !argv.includes("--no-unmapped-chain"),
+        liveCheck: !argv.includes("--no-live-check"),
         dataDir,
         outPath,
+        only,
+        json,
         help: wantsHelp,
     };
 }
@@ -117,8 +147,25 @@ Usage:
 
 Modes (default: --scrape):
   --scrape           Scrape CMC and write the snapshot to the data directory.
+                     Also checks the result against each exchange's own API
+                     (--no-live-check to skip), dropping markets gone from the
+                     exchange and recording live pairs CMC does not know yet.
   --import           Import the stored snapshot into the lister database.
   --all              Scrape, then import.
+  --live             Scan each exchange's own public API (Binance, KuCoin,
+                     Bybit, MEXC, LBank, Gate, OKX, Bitget, HTX, Reku,
+                     Tokocrypto) and compare against lister. New listings
+                     already on CMC are created with their UNMPD link; missing
+                     markets are delisted from lister (even when mapped to real
+                     chains, because the exchange itself confirmed the pair is
+                     gone). New listings not on CMC yet are printed, written to
+                     data/new-listings.json and tracked until assigned. The full
+                     scan snapshot is written to data/live-scan.json.
+                     Indodax is excluded (use --indodax).
+  --unlisted         Check each CMC venue's live market pairs and print the
+                     markets lister has no assignment for yet (read-only;
+                     tokenized stocks/ETFs excluded). Supports --only <a,b>
+                     and --json.
   --indodax          Scan https://indodax.com/api/pairs live and reconcile only
                      Indodax: toggle trade and every chain's withdraw/deposit
                      from is_market_suspended/is_maintenance, delist markets no
@@ -163,7 +210,11 @@ Import options:
                      market). Without it they are left untouched. The other
                      imports always delist.
   --dry-run          Print the diff without writing (also works with --indodax,
-                     --pintu, --mobee and --pluang).
+                     --pintu, --mobee, --pluang and --live).
+  --no-live-check    With --scrape/--all: skip verifying CMC's rows against
+                     the exchange APIs.
+  --only <a,b>       With --unlisted: only check these exchange slugs.
+  --json             With --unlisted: print machine-readable JSON.
   --out <path>       With --indodax-symbols: write somewhere other than the
                      sender worker file.
   --no-unmapped-chain
@@ -182,11 +233,15 @@ public pair list, Pintu's Pro web APIs, Mobee's web APIs and Pluang's web
 APIs.`);
 }
 
-async function runScrape(dataDir: string): Promise<void> {
+async function runScrape(dataDir: string, liveCheck: boolean): Promise<void> {
     console.log(
         `scraping ${EXCHANGE_TARGETS.length} exchanges (CMC + Indodax)...`,
     );
-    const snapshot = await scrape(EXCHANGE_TARGETS);
+
+    const snapshot = await scrape(EXCHANGE_TARGETS, {
+        verifyLive: liveCheck,
+    });
+
     await writeSnapshot(dataDir, snapshot);
 
     console.log(
@@ -195,6 +250,27 @@ async function runScrape(dataDir: string): Promise<void> {
             `${snapshot.cryptocurrencies.length} cryptocurrencies, ` +
             `${snapshot.markets.length} markets`,
     );
+
+    if (snapshot.live) printSnapshotLive(snapshot.live);
+}
+
+async function runLiveScan(options: {
+    dryRun: boolean;
+    unmappedChain: boolean;
+    dataDir: string;
+}): Promise<void> {
+    const { runLive } = await import("./live-command");
+
+    await runLive(options);
+}
+
+async function runUnlisted(options: {
+    only: string[] | undefined;
+    json: boolean;
+}): Promise<void> {
+    const { runUnlisted } = await import("./unlisted-command");
+
+    await runUnlisted({ only: options.only, json: options.json });
 }
 
 async function runImport(
@@ -210,6 +286,12 @@ async function runImport(
 
     await pingLister();
     const summary = await importSnapshot(snapshot, options);
+
+    if (snapshot.live) {
+        const { writeSnapshotUnlistedTracker } = await import("./live-command");
+
+        await writeSnapshotUnlistedTracker(dataDir, snapshot);
+    }
 
     printSummary(summary, "import");
 }
@@ -341,7 +423,7 @@ async function main(): Promise<void> {
     }
 
     if (options.mode === "scrape" || options.mode === "all") {
-        await runScrape(options.dataDir);
+        await runScrape(options.dataDir, options.liveCheck);
     }
 
     if (options.mode === "import" || options.mode === "all") {
@@ -349,6 +431,18 @@ async function main(): Promise<void> {
             dryRun: options.dryRun,
             unmappedChain: options.unmappedChain,
         });
+    }
+
+    if (options.mode === "live") {
+        await runLiveScan({
+            dryRun: options.dryRun,
+            unmappedChain: options.unmappedChain,
+            dataDir: options.dataDir,
+        });
+    }
+
+    if (options.mode === "unlisted") {
+        await runUnlisted({ only: options.only, json: options.json });
     }
 
     if (options.mode === "indodax") {

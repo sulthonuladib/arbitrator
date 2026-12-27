@@ -6,6 +6,8 @@
         "scrape": "bun run src/index.ts --scrape",
         "import": "bun run src/index.ts --import",
         "sync": "bun run src/index.ts --all",
+        "live": "bun run src/index.ts --live",
+        "unlisted": "bun run src/index.ts --unlisted",
         "indodax": "bun run src/index.ts --indodax",
         "indodax:symbols": "bun run src/index.ts --indodax-symbols",
         "pintu": "bun run src/index.ts --pintu",
