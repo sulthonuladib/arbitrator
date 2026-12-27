@@ -177,3 +177,148 @@ export const transferGapListSchema = typedSchema<TransferGapList>(
         }),
     }),
 );
+
+/* -------------------------------------------------------------------------- */
+/* Unpriced coins                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Why a streamed (exchange, coin) pair has no usable price. */
+export const unpricedStates = [
+    "no-message",
+    "no-liquidity",
+    "one-sided",
+] as const;
+
+export type UnpricedState = (typeof unpricedStates)[number];
+
+export const unpricedOrderByKeys = [
+    "cryptocurrency",
+    "exchange",
+    "exchangeSymbol",
+    "state",
+] as const;
+
+export type UnpricedOrderBy = (typeof unpricedOrderByKeys)[number];
+
+export type UnpricedQuery = {
+    /** Started exchanges whose desired subscriptions should be checked. */
+    exchangeIds?: number[];
+    page?: number;
+    limit?: number;
+    search?: string;
+    state?: UnpricedState[];
+    exchangeId?: number;
+    orderBy?: UnpricedOrderBy;
+    order?: "asc" | "desc";
+};
+
+export const unpricedQuerySchema = typedSchema<UnpricedQuery>(
+    t.Object({
+        /** Started exchange ids; fewer than two means nothing is streamed. */
+        exchangeIds: t.Optional(t.Array(t.Integer())),
+        page: t.Optional(t.Integer({ minimum: 1, default: 1 })),
+        limit: t.Optional(
+            t.Integer({
+                minimum: -1,
+                maximum: 100,
+                default: 20,
+                description: paginationLimitMessage,
+            }),
+        ),
+        /** Matches coin name/symbol/slug, exchange name/slug and symbol. */
+        search: t.Optional(t.String({ default: "" })),
+        /** States to include; omitted or empty means every state. */
+        state: t.Optional(t.Array(literalUnion(unpricedStates))),
+        exchangeId: t.Optional(t.Integer()),
+        orderBy: t.Optional(
+            literalUnion(unpricedOrderByKeys, { default: "cryptocurrency" }),
+        ),
+        order: t.Optional(t.UnionEnum(["asc", "desc"], { default: "asc" })),
+    }),
+);
+
+type UnpricedCoinRow = {
+    /** Stable row id: `<exchangeId>:<cmcId>`. */
+    id: string;
+    state: UnpricedState;
+    cryptocurrency: {
+        id: number;
+        name: string;
+        symbol: string;
+        slug: string;
+        logo: string;
+        cmcId: number;
+    };
+    exchange: { id: number; name: string; slug: string; logo: string };
+    exchangeSymbol: string;
+    /** Null when no quote has been written yet (`no-message`). */
+    buyPrice: number | null;
+    sellPrice: number | null;
+    buyVolume: number | null;
+    sellVolume: number | null;
+};
+
+export const unpricedCoinSchema = typedSchema<UnpricedCoinRow>(
+    t.Object({
+        id: t.String(),
+        state: literalUnion(unpricedStates),
+        cryptocurrency: t.Object({
+            id: t.Integer(),
+            name: t.String(),
+            symbol: t.String(),
+            slug: t.String(),
+            logo: t.String(),
+            cmcId: t.Integer(),
+        }),
+        exchange: t.Object({
+            id: t.Integer(),
+            name: t.String(),
+            slug: t.String(),
+            logo: t.String(),
+        }),
+        exchangeSymbol: t.String(),
+        buyPrice: t.Union([t.Number(), t.Null()]),
+        sellPrice: t.Union([t.Number(), t.Null()]),
+        buyVolume: t.Union([t.Number(), t.Null()]),
+        sellVolume: t.Union([t.Number(), t.Null()]),
+    }),
+);
+
+export type UnpricedCoin = Static<typeof unpricedCoinSchema>;
+
+export type UnpricedCoinList = {
+    data: UnpricedCoin[];
+    /** Rows per state under the current search/exchange filters. */
+    counts: Record<UnpricedState, number>;
+    meta: {
+        items: number;
+        pages: number;
+        page: number;
+        limit: number;
+        from: number;
+        to: number;
+        hasNextPage: boolean;
+        hasPreviousPage: boolean;
+    };
+};
+
+export const unpricedCoinListSchema = typedSchema<UnpricedCoinList>(
+    t.Object({
+        data: t.Array(unpricedCoinSchema),
+        counts: t.Object({
+            "no-message": t.Integer(),
+            "no-liquidity": t.Integer(),
+            "one-sided": t.Integer(),
+        }),
+        meta: t.Object({
+            items: t.Integer(),
+            pages: t.Integer(),
+            page: t.Integer(),
+            limit: t.Integer(),
+            from: t.Integer(),
+            to: t.Integer(),
+            hasNextPage: t.Boolean(),
+            hasPreviousPage: t.Boolean(),
+        }),
+    }),
+);

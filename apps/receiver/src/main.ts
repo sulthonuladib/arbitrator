@@ -1,4 +1,11 @@
+import { OpportunityQuotesKey } from "@arbitrator/contracts";
+import { redis } from "bun";
+
 const workers = navigator.hardwareConcurrency;
+
+// Quotes are ephemeral per run: clearing the hash before the shards start makes
+// "no message yet" in analytics mean no book arrived since this receiver began.
+await redis.del(OpportunityQuotesKey).catch(() => {});
 
 const compiled = import.meta.path.startsWith("/$bunfs/");
 

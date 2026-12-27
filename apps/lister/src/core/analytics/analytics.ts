@@ -1,10 +1,17 @@
-import { sql, type SQL } from "drizzle-orm";
+import {
+    decodeQuote,
+    OpportunityQuotesKey,
+    quoteField,
+} from "@arbitrator/contracts";
+import { redis } from "bun";
+import { inArray, sql, type SQL } from "drizzle-orm";
 
 import { database } from "../../database/connection";
 import { chainLink } from "../chain-link/chain-link.sql";
 import { chain } from "../chain/chain.sql";
 import { cryptocurrency } from "../cryptocurrency/cryptocurrency.sql";
 import { exchange } from "../exchange/exchange.sql";
+import { Market } from "../market/market";
 import { market } from "../market/market.sql";
 import {
     transferGapIssues,
@@ -13,6 +20,12 @@ import {
     type TransferGapList,
     type TransferGapOrderBy,
     type TransferGapQuery,
+    type UnpricedCoin,
+    type UnpricedCoinList,
+    type UnpricedOrderBy,
+    type UnpricedQuery,
+    type UnpricedState,
+    unpricedStates,
 } from "./analytics.schema";
 
 /** Flat row of the `gaps` CTE, as Postgres returns it. */
@@ -364,6 +377,299 @@ export namespace Analytics {
                 limit,
                 from: rows.length === 0 ? 0 : offset + 1,
                 to: rows.length === 0 ? 0 : offset + rows.length,
+                hasNextPage: !isAll && page < pages,
+                hasPreviousPage: page > 1,
+            },
+        };
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Unpriced coins                                                              */
+/* -------------------------------------------------------------------------- */
+
+type UnpricedSortRow = {
+    row: UnpricedCoin;
+    coinName: string;
+    exchangeName: string;
+    exchangeSymbol: string;
+};
+
+/** Order expressions per sort key, over the enriched row. */
+function compareUnpriced(
+    a: UnpricedSortRow,
+    b: UnpricedSortRow,
+    orderBy: UnpricedOrderBy,
+    direction: 1 | -1,
+): number {
+    const key = (entry: UnpricedSortRow): string => {
+        switch (orderBy) {
+            case "exchange":
+                return entry.exchangeName.toLowerCase();
+            case "exchangeSymbol":
+                return entry.exchangeSymbol.toLowerCase();
+            case "state":
+                return entry.row.state;
+            case "cryptocurrency":
+            default:
+                return entry.coinName.toLowerCase();
+        }
+    };
+
+    const diff = key(a).localeCompare(key(b));
+
+    if (diff !== 0) return diff * direction;
+
+    return (
+        a.row.cryptocurrency.name.localeCompare(b.row.cryptocurrency.name) ||
+        a.row.exchange.name.localeCompare(b.row.exchange.name)
+    );
+}
+
+/** Undefined means the pair is priced on both sides and is not an issue. */
+function classifyQuote(
+    quote:
+        | {
+              buyPrice: number;
+              buyVolume: number;
+              sellPrice: number;
+              sellVolume: number;
+          }
+        | undefined,
+): UnpricedState | undefined {
+    if (!quote) return "no-message";
+
+    const noBuy = quote.buyPrice <= 0 || quote.buyVolume <= 0;
+    const noSell = quote.sellPrice <= 0 || quote.sellVolume <= 0;
+
+    if (!noBuy && !noSell) return undefined;
+
+    if (noBuy && noSell) return "no-liquidity";
+
+    return "one-sided";
+}
+
+export namespace Analytics {
+    /**
+     * Streamed (exchange, coin) subscriptions that currently have no usable
+     * price. Derived from the same desired subscription set the sender uses,
+     * joined with the receiver's live quotes in Redis, so a market that is
+     * unassigned, has trading disabled, or lost its route simply disappears.
+     */
+    export async function listUnpricedCoins(
+        query: UnpricedQuery,
+    ): Promise<UnpricedCoinList> {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const orderBy = query.orderBy ?? "cryptocurrency";
+        const direction: 1 | -1 = query.order === "desc" ? -1 : 1;
+        const exchangeIds = query.exchangeIds ?? [];
+
+        // SAFETY: the keys are exactly `unpricedStates`, every `UnpricedState` once.
+        const emptyCounts = Object.fromEntries(
+            unpricedStates.map((state) => [state, 0]),
+        ) as Record<UnpricedState, number>;
+
+        if (exchangeIds.length < 2) {
+            return {
+                data: [],
+                counts: emptyCounts,
+                meta: {
+                    items: 0,
+                    pages: 0,
+                    page,
+                    limit,
+                    from: 0,
+                    to: 0,
+                    hasNextPage: false,
+                    hasPreviousPage: false,
+                },
+            };
+        }
+
+        const desired = await Market.listTransferableCoins(exchangeIds);
+
+        if (desired.subscriptions.length === 0) {
+            return {
+                data: [],
+                counts: emptyCounts,
+                meta: {
+                    items: 0,
+                    pages: 0,
+                    page,
+                    limit,
+                    from: 0,
+                    to: 0,
+                    hasNextPage: false,
+                    hasPreviousPage: false,
+                },
+            };
+        }
+
+        const fields = desired.subscriptions.map((item) =>
+            quoteField(item.exchangeId, item.cmcId),
+        );
+
+        const values =
+            fields.length > 0
+                ? await redis.hmget(OpportunityQuotesKey, fields)
+                : [];
+
+        const quoteByField = new Map<
+            string,
+            {
+                buyPrice: number;
+                buyVolume: number;
+                sellPrice: number;
+                sellVolume: number;
+            }
+        >();
+
+        for (let index = 0; index < fields.length; index += 1) {
+            const field = fields[index]!;
+            const value = values[index];
+
+            if (value === null || value === undefined) continue;
+
+            const quote = decodeQuote(field, value);
+
+            if (quote) quoteByField.set(field, quote);
+        }
+
+        const cmcIds = [
+            ...new Set(desired.subscriptions.map((item) => item.cmcId)),
+        ];
+
+        const [coins, exchanges] = await Promise.all([
+            database
+                .select()
+                .from(cryptocurrency)
+                .where(inArray(cryptocurrency.cmcId, cmcIds)),
+            database
+                .select()
+                .from(exchange)
+                .where(
+                    inArray(
+                        exchange.id,
+                        desired.subscriptions.map((item) => item.exchangeId),
+                    ),
+                ),
+        ]);
+
+        const coinByCmcId = new Map(coins.map((row) => [row.cmcId, row]));
+
+        const exchangeById = new Map(exchanges.map((row) => [row.id, row]));
+
+        const search = query.search?.trim().toLowerCase() ?? "";
+
+        const rows: UnpricedSortRow[] = [];
+
+        for (const subscription of desired.subscriptions) {
+            const coin = coinByCmcId.get(subscription.cmcId);
+            const venue = exchangeById.get(subscription.exchangeId);
+
+            if (!coin || !venue) continue;
+
+            const field = quoteField(
+                subscription.exchangeId,
+                subscription.cmcId,
+            );
+
+            const quote = quoteByField.get(field);
+
+            const state = classifyQuote(quote);
+
+            if (state === undefined) continue;
+
+            if (
+                query.exchangeId !== undefined &&
+                subscription.exchangeId !== query.exchangeId
+            ) {
+                continue;
+            }
+
+            if (search !== "") {
+                const haystack = [
+                    coin.name,
+                    coin.symbol,
+                    coin.slug,
+                    venue.name,
+                    venue.slug,
+                    subscription.symbol,
+                ]
+                    .join(" ")
+                    .toLowerCase();
+
+                if (!haystack.includes(search)) continue;
+            }
+
+            const row: UnpricedCoin = {
+                id: `${subscription.exchangeId}:${subscription.cmcId}`,
+                state,
+                cryptocurrency: {
+                    id: coin.id,
+                    name: coin.name,
+                    symbol: coin.symbol,
+                    slug: coin.slug,
+                    logo: coin.logo,
+                    cmcId: coin.cmcId,
+                },
+                exchange: {
+                    id: venue.id,
+                    name: venue.name,
+                    slug: venue.slug,
+                    logo: venue.logo,
+                },
+                exchangeSymbol: subscription.symbol,
+                buyPrice: quote ? quote.buyPrice : null,
+                sellPrice: quote ? quote.sellPrice : null,
+                buyVolume: quote ? quote.buyVolume : null,
+                sellVolume: quote ? quote.sellVolume : null,
+            };
+
+            rows.push({
+                row,
+                coinName: coin.name,
+                exchangeName: venue.name,
+                exchangeSymbol: subscription.symbol,
+            });
+        }
+
+        const counts = { ...emptyCounts };
+
+        for (const entry of rows) {
+            counts[entry.row.state] += 1;
+        }
+
+        const selectedStates =
+            query.state && query.state.length > 0 ? query.state : undefined;
+
+        const filtered = selectedStates
+            ? rows.filter((entry) => selectedStates.includes(entry.row.state))
+            : rows;
+
+        filtered.sort((a, b) => compareUnpriced(a, b, orderBy, direction));
+
+        const total = filtered.length;
+        const isAll = limit === -1;
+        const offset = isAll ? 0 : (page - 1) * limit;
+
+        const pageRows = isAll
+            ? filtered
+            : filtered.slice(offset, offset + limit);
+
+        const pages = isAll ? 1 : Math.ceil(total / limit);
+
+        return {
+            data: pageRows.map((entry) => entry.row),
+            counts,
+            meta: {
+                items: total,
+                pages,
+                page,
+                limit,
+                from: pageRows.length === 0 ? 0 : offset + 1,
+                to: pageRows.length === 0 ? 0 : offset + pageRows.length,
                 hasNextPage: !isAll && page < pages,
                 hasPreviousPage: page > 1,
             },

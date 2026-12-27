@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 
 import { paginate } from "../../common/pagination";
 import { database } from "../../database/connection";
@@ -103,6 +103,17 @@ export namespace Cryptocurrency {
     }
 
     Array.from("");
+
+    export async function listByCmcIds(
+        cmcIds: number[],
+    ): Promise<CryptocurrencySelect[]> {
+        if (cmcIds.length === 0) return [];
+
+        return await database
+            .select()
+            .from(cryptocurrency)
+            .where(inArray(cryptocurrency.cmcId, cmcIds));
+    }
 
     export async function getByCmcId(cmcId: number) {
         return await database

@@ -1,6 +1,11 @@
-import type { OrchestratorStatus } from "@arbitrator/contracts";
+import type {
+    OrchestratorStatus,
+    SubscriptionDiagnostics,
+    WorkerEvent,
+} from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 
+import { Diagnostics } from "./diagnostics";
 import type { WorkerPool } from "./pool";
 import {
     type DesiredSubscription,
@@ -61,6 +66,9 @@ export class Orchestrator {
     private pending = false;
     /** Snapshot of the desired subscriptions used by the last reconcile. */
     private readonly desiredByExchange = new Map<string, number>();
+    private readonly diagnostics = new Diagnostics();
+    /** exchange slug -> (cmcId -> symbol) currently wanted, for diagnostics. */
+    private desiredSymbols = new Map<string, Map<number, string>>();
 
     constructor(
         private readonly pool: WorkerPool,
@@ -152,6 +160,42 @@ export class Orchestrator {
             ),
             supported: Object.keys(workerAdapters),
         };
+    }
+
+    /** Ephemeral per-run diagnostics: failed subscriptions and worker errors. */
+    diagnosticsSnapshot(): SubscriptionDiagnostics {
+        return this.diagnostics.snapshot();
+    }
+
+    /** Forward worker events into the diagnostics store. */
+    handleWorkerEvent(
+        _workerId: string,
+        exchangeSlug: string,
+        event: WorkerEvent,
+    ): void {
+        if (event.type === "subscribed") {
+            this.diagnostics.subscribed(exchangeSlug, event.cmcIds);
+
+            return;
+        }
+
+        if (event.type === "unsubscribed") {
+            this.diagnostics.unsubscribed(exchangeSlug, event.cmcIds);
+
+            return;
+        }
+
+        if (event.type === "state") {
+            if (event.state === "connected" || event.state === "reconnected") {
+                this.diagnostics.connected(exchangeSlug);
+            }
+
+            return;
+        }
+
+        if (event.type === "error") {
+            this.diagnostics.error(exchangeSlug, event.message, event.cmcIds);
+        }
     }
 
     /** Called when lister emits `metadata.changed`. No-op with nothing running. */
@@ -247,6 +291,8 @@ export class Orchestrator {
 
         if (started.length < 2) {
             this.desiredByExchange.clear();
+            this.desiredSymbols = new Map();
+            this.diagnostics.setDesired(this.desiredSymbols);
             this.apply(
                 reconcile({
                     startedExchanges: [],
@@ -295,13 +341,23 @@ export class Orchestrator {
         }
 
         this.desiredByExchange.clear();
+        this.desiredSymbols = new Map();
 
         for (const item of desired) {
             this.desiredByExchange.set(
                 item.exchangeSlug,
                 (this.desiredByExchange.get(item.exchangeSlug) ?? 0) + 1,
             );
+
+            const symbols =
+                this.desiredSymbols.get(item.exchangeSlug) ??
+                new Map<number, string>();
+
+            symbols.set(item.cmcId, item.symbol);
+            this.desiredSymbols.set(item.exchangeSlug, symbols);
         }
+
+        this.diagnostics.setDesired(this.desiredSymbols);
 
         this.apply(
             reconcile({

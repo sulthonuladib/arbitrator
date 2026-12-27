@@ -14,7 +14,9 @@ export function createOrchestrator(lister: ListerClient): Orchestrator {
         // exchange the user has since stopped.
         shouldRespawn: (slug) => current?.isStarted(slug) ?? false,
         onChanged: () => current?.handlePoolChanged(),
-        onWorkerEvent: (workerId, event) => {
+        onWorkerEvent: (workerId, event, exchangeSlug) => {
+            current?.handleWorkerEvent(workerId, exchangeSlug, event);
+
             if (event.type === "error") {
                 logger.error(`[${workerId}] worker reported: ${event.message}`);
 

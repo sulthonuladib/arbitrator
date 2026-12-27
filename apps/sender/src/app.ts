@@ -6,6 +6,7 @@ import {
     senderMessageSchema,
     senderStartResponseSchema,
     senderStopResponseSchema,
+    subscriptionDiagnosticsSchema,
     workerStatusSchema,
 } from "@arbitrator/contracts";
 import { openapi } from "@elysia/openapi";
@@ -168,6 +169,18 @@ export function createApp(orchestrator: Orchestrator) {
                 ({ orchestrator }) => ({
                     workers: orchestrator.status().workers,
                 }),
+            )
+            .get(
+                "/diagnostics",
+                {
+                    response: { 200: subscriptionDiagnosticsSchema },
+                    detail: {
+                        summary:
+                            "Ephemeral subscription failures and worker errors",
+                        tags: ["workers"],
+                    },
+                },
+                ({ orchestrator }) => orchestrator.diagnosticsSnapshot(),
             )
 
             .ws("/exchanges/ws", {

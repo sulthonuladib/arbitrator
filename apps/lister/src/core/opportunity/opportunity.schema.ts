@@ -30,6 +30,7 @@ export type OpportunitySignalExchange = Static<
 >;
 
 export const opportunitySignalCoinSchema = t.Object({
+    id: t.Integer(),
     cmcId: t.Integer(),
     name: t.String(),
     symbol: t.String(),

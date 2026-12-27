@@ -42,7 +42,11 @@ export const spawnThreadWorker: SpawnWorker = ({
     });
 
 export type PoolEvents = {
-    onWorkerEvent?: (workerId: string, event: WorkerEvent) => void;
+    onWorkerEvent?: (
+        workerId: string,
+        event: WorkerEvent,
+        exchangeSlug: string,
+    ) => void;
     /** Called when a worker dies on its own (error/exit), so the service can reconcile. */
     onWorkerFailure?: (
         workerId: string,
@@ -192,14 +196,18 @@ export class WorkerPool {
             }
 
             if (Value.Check(workerEventSchema, message)) {
-                this.events.onWorkerEvent?.(workerId, message);
+                this.events.onWorkerEvent?.(workerId, message, exchangeSlug);
             }
         });
         handle.on("error", (error) => {
-            this.events.onWorkerEvent?.(workerId, {
-                type: "error",
-                message: error.stack ?? error.message,
-            });
+            this.events.onWorkerEvent?.(
+                workerId,
+                {
+                    type: "error",
+                    message: error.stack ?? error.message,
+                },
+                exchangeSlug,
+            );
             this.dropWorker(workerId);
         });
         handle.on("exit", (exitCode) => {

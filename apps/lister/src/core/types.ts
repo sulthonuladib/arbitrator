@@ -24,4 +24,9 @@ export type {
     TransferGapList,
     TransferGapOrderBy,
     TransferGapQuery,
+    UnpricedCoin,
+    UnpricedCoinList,
+    UnpricedOrderBy,
+    UnpricedQuery,
+    UnpricedState,
 } from "./analytics/analytics.schema";

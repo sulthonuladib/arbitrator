@@ -321,6 +321,7 @@ export namespace Opportunity {
                 .where(inArray(exchange.id, exchangeIds)),
             database
                 .select({
+                    id: cryptocurrency.id,
                     cmcId: cryptocurrency.cmcId,
                     name: cryptocurrency.name,
                     symbol: cryptocurrency.symbol,

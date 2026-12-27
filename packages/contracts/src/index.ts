@@ -1,3 +1,5 @@
+export * from "./diagnostics";
+
 export * from "./domain";
 
 export * from "./events";

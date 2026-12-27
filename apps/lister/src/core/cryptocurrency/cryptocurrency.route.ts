@@ -80,6 +80,24 @@ export const cryptocurrencyRoutes = new Elysia({
             return result;
         },
     )
+    /** Resolve several CMC ids at once (analytics: failures carry only cmcId). */
+    .get(
+        "/by-cmc-ids",
+        {
+            query: t.Object({
+                cmcIds: t.Optional(t.Array(t.Integer())),
+            }),
+            response: { 200: t.Array(cryptocurrencySelectSchema) },
+            detail: { summary: "Find cryptocurrencies by CMC ids" },
+        },
+        async ({ query }) => {
+            const cmcIds = query.cmcIds ?? [];
+
+            if (cmcIds.length === 0) return [];
+
+            return await Cryptocurrency.listByCmcIds(cmcIds);
+        },
+    )
     /** Transfer routes between the coin's exchanges, as a matrix read-model. */
     .get(
         "/:id/routes",
