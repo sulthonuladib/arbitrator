@@ -11,6 +11,7 @@ import {
     type HtxSnapshot,
     HTX_FEED_URL,
     HTX_PUBLISH_DEPTH,
+    isHtxRateLimitError,
     parseFrame,
     pongFrame,
     snapshotRequestFrame,
@@ -33,8 +34,19 @@ const { exchange, threadId, symbols: initialSymbols } = bootstrap();
 const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
-/** HTX allows 50 valid requests/s per connection; pace below that. */
+/**
+ * HTX limits the market feed to 50 `sub`/`unsub` per second and 100 ms between
+ * `req` snapshots on one connection. Pace every outbound frame below both and
+ * retry any request the exchange answers with `429 too many request`.
+ */
 const SEND_INTERVAL_MS = 25;
+
+/** Extra spacing after a rate-limit error before the next request. */
+const RATE_LIMIT_BACKOFF_MS = 1000;
+const RATE_LIMIT_MAX_BACKOFF_MS = 30_000;
+
+/** Attempts before a topic that keeps getting rate limited is left unsynced. */
+const RATE_LIMIT_MAX_ATTEMPTS = 6;
 
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const PUBLISH_INTERVAL_MS = 1000;
@@ -51,6 +63,12 @@ const IDLE_TIMEOUT_MS = 45_000;
 const WATCHDOG_INTERVAL_MS = 5000;
 const RECONNECT_BASE_DELAY_MS = 2000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
+
+/** Snapshot `req` frames need their own gap: HTX allows one every 100 ms. */
+const SNAPSHOT_REQUEST_INTERVAL_MS = 120;
+
+/** Retry a snapshot `req` that got a 429 without losing the topic. */
+const SNAPSHOT_RATE_LIMIT_RETRY_MS = 2000;
 
 type PendingAction = "sub" | "unsub" | "req";
 
@@ -72,16 +90,24 @@ const SnapshotTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Topics the exchange rejected (unknown symbol); not retried until restart. */
 const Rejected = new Set<string>();
 
+/** topic -> rate-limit retries used by its current subscribe request. */
+const SubscribeRateLimitAttempts = new Map<string, number>();
+
 /** topic -> last publish time, for per-coin throttling. */
 const LastSentAt = new Map<string, number>();
 
+type OutboundFrame = { text: string; snapshot: boolean };
+
 let socket: WebSocket | undefined;
-let outbound: string[] = [];
+let outbound: OutboundFrame[] = [];
 let drainTimer: ReturnType<typeof setTimeout> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let requestSequence = 0;
+let lastSnapshotSentAt = 0;
 let lastFrameAt = 0;
 let reconnectAttempt = 0;
+let rateLimitBackoff = 0;
+let rateLimitStreak = 0;
 let shuttingDown = false;
 
 const isOpen = (): boolean => socket?.readyState === WebSocket.OPEN;
@@ -101,19 +127,40 @@ function toBytes(raw: RawData): Uint8Array {
 
 function drain(): void {
     if (drainTimer || !isOpen()) return;
-    const frame = outbound.shift();
 
-    if (frame === undefined) return;
-    socket?.send(frame);
+    const head = outbound[0];
+
+    if (head === undefined) return;
+
+    if (head.snapshot) {
+        const wait =
+            SNAPSHOT_REQUEST_INTERVAL_MS - (Date.now() - lastSnapshotSentAt);
+
+        if (wait > 0) {
+            drainTimer = setTimeout(() => {
+                drainTimer = undefined;
+                drain();
+            }, wait);
+
+            return;
+        }
+    }
+
+    outbound.shift();
+    socket?.send(head.text);
+
+    if (head.snapshot) lastSnapshotSentAt = Date.now();
+
     drainTimer = setTimeout(() => {
         drainTimer = undefined;
         drain();
     }, SEND_INTERVAL_MS);
 }
 
-function enqueue(frame: HtxClientFrame): void {
+function enqueue(frame: HtxClientFrame, snapshot = false): void {
     if (!isOpen()) return;
-    outbound.push(JSON.stringify(frame));
+
+    outbound.push({ text: JSON.stringify(frame), snapshot });
     drain();
 }
 
@@ -121,6 +168,29 @@ function resetOutbound(): void {
     outbound = [];
     clearTimeout(drainTimer);
     drainTimer = undefined;
+}
+
+/**
+ * A rate-limit response means the whole connection is over budget, so pause
+ * the drain and let the in-flight request retry after the backoff.
+ */
+function noteRateLimit(): void {
+    rateLimitStreak += 1;
+    rateLimitBackoff = Math.min(
+        RATE_LIMIT_BACKOFF_MS * 2 ** (rateLimitStreak - 1),
+        RATE_LIMIT_MAX_BACKOFF_MS,
+    );
+
+    clearTimeout(drainTimer);
+    drainTimer = setTimeout(() => {
+        drainTimer = undefined;
+        drain();
+    }, rateLimitBackoff);
+}
+
+function clearRateLimit(): void {
+    rateLimitStreak = 0;
+    rateLimitBackoff = 0;
 }
 
 // --- subscriptions and snapshots --------------------------------------------
@@ -142,7 +212,7 @@ function sendRequest(action: PendingAction, topic: string): void {
               ? unsubscribeFrame(topic, id)
               : snapshotRequestFrame(topic, id);
 
-    enqueue(frame);
+    enqueue(frame, action === "req");
 }
 
 function clearSnapshotTimer(topic: string): void {
@@ -206,6 +276,8 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
             SnapshotRequests.delete(topic);
         }
 
+        SubscribeRateLimitAttempts.delete(topic);
+
         // A rejected topic never made it onto the exchange's active list.
         if (!Rejected.delete(topic) && isOpen()) {
             sendRequest("unsub", topic);
@@ -264,7 +336,10 @@ function handleAck(frame: HtxAckFrame): void {
         if (inFlight?.id === frame.id) SnapshotRequests.delete(topic);
     }
 
+    clearRateLimit();
+
     if (pending.action === "sub") {
+        SubscribeRateLimitAttempts.delete(topic);
         const cmcId = feed.cmcId(topic);
 
         if (cmcId !== undefined) postSubscribed([cmcId]);
@@ -302,6 +377,56 @@ function handleError(
     const label = pending ? `${pending.action} ${pending.topic}` : "request";
     const detail = `${code} ${message}`.trim() || "request failed";
     const cmcId = pending ? feed.cmcId(pending.topic) : undefined;
+
+    if (isHtxRateLimitError(code, message)) {
+        noteRateLimit();
+        logger.warn(`htx ${label} rate limited: ${detail}`);
+
+        if (pending?.action === "unsub") {
+            scheduleRetry(() => {
+                if (!isOpen()) return;
+                sendRequest("unsub", pending.topic);
+            }, rateLimitBackoff);
+
+            return;
+        }
+
+        // The request never reached the exchange's active list, so retry it
+        // instead of rejecting the symbol forever.
+        if (pending?.action === "sub") {
+            const attempts =
+                (SubscribeRateLimitAttempts.get(pending.topic) ?? 0) + 1;
+
+            SubscribeRateLimitAttempts.set(pending.topic, attempts);
+
+            if (attempts < RATE_LIMIT_MAX_ATTEMPTS) {
+                scheduleRetry(() => {
+                    if (!feed.has(pending.topic) || !isOpen()) return;
+
+                    sendRequest("sub", pending.topic);
+                }, rateLimitBackoff);
+            } else {
+                logger.error(
+                    `htx ${pending.topic} still rate limited after ${attempts} attempts`,
+                );
+                postError(
+                    `htx subscribe rate limited: ${detail}`,
+                    cmcId === undefined ? undefined : [cmcId],
+                );
+            }
+
+            return;
+        }
+
+        if (pending?.action === "req") {
+            scheduleSnapshot(
+                pending.topic,
+                Math.max(rateLimitBackoff, SNAPSHOT_RATE_LIMIT_RETRY_MS),
+            );
+        }
+
+        return;
+    }
 
     logger.error(`htx ${label} failed: ${detail}`);
     postError(
@@ -380,6 +505,13 @@ function handleMessage(raw: RawData): void {
 
 // --- connection -------------------------------------------------------------
 
+function scheduleRetry(callback: () => void, delayMs: number): void {
+    setTimeout(() => {
+        if (shuttingDown) return;
+        callback();
+    }, delayMs);
+}
+
 function scheduleReconnect(): void {
     if (shuttingDown || reconnectTimer) return;
 
@@ -403,6 +535,9 @@ function resetConnectionState(): void {
     PendingRequests.clear();
     LastSentAt.clear();
     resetOutbound();
+    lastSnapshotSentAt = 0;
+    SubscribeRateLimitAttempts.clear();
+    clearRateLimit();
     feed.clearBooks();
 }
 

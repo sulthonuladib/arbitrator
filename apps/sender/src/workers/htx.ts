@@ -153,6 +153,24 @@ export function pongFrame(ts: number): HtxPong {
     return { pong: ts };
 }
 
+/**
+ * HTX reports a rate limit either as `rate-too-many-requests` (REST) or as a
+ * `bad-request` whose `err-msg` contains `429 too many request` (WebSocket).
+ * The v2 account socket uses code `4000` with `too.many.request`.
+ */
+export function isHtxRateLimitError(code: string, message: string): boolean {
+    const text = `${code} ${message}`.toLowerCase();
+
+    return (
+        text.includes("429") ||
+        text.includes("too many request") ||
+        text.includes("rate-too-many-requests") ||
+        text.includes("rate limit") ||
+        text.includes("rate-limit") ||
+        text.includes("too.many.request")
+    );
+}
+
 /** Inflate a gzipped binary frame, or decode plain UTF-8 text. */
 export function decodeFrame(raw: Uint8Array): string {
     if (raw[0] === 0x1f && raw[1] === 0x8b) {

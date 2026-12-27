@@ -6,6 +6,7 @@ import {
     type HtxDelta,
     HtxFeed,
     type HtxSnapshot,
+    isHtxRateLimitError,
     parseFrame,
     pongFrame,
     snapshotRequestFrame,
@@ -68,6 +69,25 @@ describe("htx", () => {
     test("gzip and plain frames decode to text", () => {
         expect(decodeFrame(gzipSync(Buffer.from(PING)))).toBe(PING);
         expect(decodeFrame(Buffer.from(PING))).toBe(PING);
+    });
+
+    test("rate limit errors are told apart from invalid symbols", () => {
+        expect(
+            isHtxRateLimitError(
+                "bad-request",
+                "429 too many request topic is market.btcusdt.mbp.400",
+            ),
+        ).toBe(true);
+        expect(
+            isHtxRateLimitError(
+                "rate-too-many-requests",
+                "exceeded rate limit",
+            ),
+        ).toBe(true);
+        expect(isHtxRateLimitError("4000", "too.many.request")).toBe(true);
+        expect(
+            isHtxRateLimitError("bad-request", "invalid symbol nopeusdt"),
+        ).toBe(false);
     });
 
     test("acks, errors, pings and pushes parse", () => {
