@@ -9,7 +9,13 @@ import { Value } from "typebox/value";
 
 import { BaseLayout } from "../helpers/BaseLayout";
 import { htmx } from "../plugins/htmx";
-import { apiErrorMessage, toStringArray } from "../utils";
+import {
+    apiErrorMessage,
+    formatCompact,
+    formatPrice,
+    formatProfitPercentage,
+    toStringArray,
+} from "../utils";
 import { PageHeading } from "../views/components/PageHeading";
 import { SignalCard } from "../views/components/SignalCard";
 import {
@@ -113,9 +119,13 @@ type Room = {
     signals: OpportunitySignal[];
     /** Last payload sent for each card, keyed by its DOM id. */
     cards: Map<string, string>;
+    /** Last formatted metrics per card, for field-level diffs. */
+    metrics: Map<string, CardMetrics>;
     /** Whether any board has been sent for this room yet. */
     rendered: boolean;
     busy: boolean;
+    /** Last loaded signals snapshot; skips rendering unchanged boards. */
+    signature: string;
 };
 
 const rooms = new Map<string, Room>();
@@ -154,43 +164,100 @@ function renderCard(signal: OpportunitySignal): string {
 }
 
 function fullBoard(room: Room): string {
-    return `<hx-partial hx-target="#signal-board" hx-swap="innerHTML">${String(
-        <SignalBoard
-            data={{ ok: true, signals: room.signals }}
-            filtered={room.routes.length > 0}
-        />,
-    )}</hx-partial>`;
+    return JSON.stringify({
+        type: "full",
+        html: String(
+            <SignalBoard
+                data={{ ok: true, signals: room.signals }}
+                filtered={room.routes.length > 0}
+            />,
+        ),
+    });
 }
+
+type CardMetrics = {
+    buyPrice: string;
+    sellPrice: string;
+    profitPercentage: string;
+    profitVolume: string;
+    buyVolume: string;
+    sellVolume: string;
+    rawProfitPercentage: number;
+    rawProfitVolume: number;
+};
+
+function metricsFor(signal: OpportunitySignal): CardMetrics {
+    return {
+        buyPrice: formatPrice(signal.buyPrice),
+        sellPrice: formatPrice(signal.sellPrice),
+        profitPercentage: formatProfitPercentage(signal.profitPercentage),
+        profitVolume: formatCompact(signal.profitVolume),
+        buyVolume: formatCompact(signal.buyVolume),
+        sellVolume: formatCompact(signal.sellVolume),
+        rawProfitPercentage: signal.profitPercentage,
+        rawProfitVolume: signal.profitVolume,
+    };
+}
+
+function sameMetrics(a: CardMetrics | undefined, b: CardMetrics): boolean {
+    if (!a) return false;
+
+    return (
+        a.buyPrice === b.buyPrice &&
+        a.sellPrice === b.sellPrice &&
+        a.profitPercentage === b.profitPercentage &&
+        a.profitVolume === b.profitVolume &&
+        a.buyVolume === b.buyVolume &&
+        a.sellVolume === b.sellVolume &&
+        a.rawProfitPercentage === b.rawProfitPercentage &&
+        a.rawProfitVolume === b.rawProfitVolume
+    );
+}
+
+type BoardDiff = {
+    added: string[];
+    updated: Array<
+        | { id: string; html: string }
+        | {
+              id: string;
+              metrics: CardMetrics;
+          }
+    >;
+    removed: string[];
+};
 
 function diffCards(
     previous: Map<string, string>,
     next: Map<string, string>,
-): string[] {
-    const tasks: string[] = [];
+    previousMetrics: Map<string, CardMetrics>,
+    nextMetrics: Map<string, CardMetrics>,
+): BoardDiff {
+    const added: string[] = [];
+    const updated: BoardDiff["updated"] = [];
+    const removed: string[] = [];
 
     for (const [id, html] of next) {
         const before = previous.get(id);
+        const metrics = nextMetrics.get(id);
 
         if (before === undefined) {
-            tasks.push(
-                `<hx-partial hx-target="#signal-list" hx-swap="beforeend">${html}</hx-partial>`,
-            );
-        } else if (before !== html) {
-            tasks.push(
-                `<hx-partial hx-target="#${id}" hx-swap="outerMorph">${html}</hx-partial>`,
-            );
+            added.push(html);
+            continue;
         }
+
+        if (metrics && !sameMetrics(previousMetrics.get(id), metrics)) {
+            updated.push({ id, metrics });
+            continue;
+        }
+
+        if (before !== html) updated.push({ id, html });
     }
 
     for (const id of previous.keys()) {
-        if (!next.has(id)) {
-            tasks.push(
-                `<hx-partial hx-target="#${id}" hx-swap="delete"></hx-partial>`,
-            );
-        }
+        if (!next.has(id)) removed.push(id);
     }
 
-    return tasks;
+    return { added, updated, removed };
 }
 
 function sendFullBoard(room: Room) {
@@ -212,23 +279,41 @@ async function refreshRoom(room: Room) {
         if (!data.ok) return;
 
         const { signals } = data;
+        const signature = JSON.stringify(signals);
+
+        if (signature === room.signature) {
+            room.rendered = true;
+
+            return;
+        }
+
+        room.signature = signature;
 
         const cards = new Map(
             signals.map((signal) => [cardId(signal), renderCard(signal)]),
         );
 
-        const tasks = diffCards(room.cards, cards);
+        const metrics = new Map(
+            signals.map((signal) => [cardId(signal), metricsFor(signal)]),
+        );
+
+        const diff = diffCards(room.cards, cards, room.metrics, metrics);
 
         const membershipFlipped =
             (cards.size === 0) !== (room.cards.size === 0);
 
         room.signals = signals;
         room.cards = cards;
+        room.metrics = metrics;
 
         if (!room.rendered || membershipFlipped) {
             sendFullBoard(room);
-        } else if (tasks.length > 0) {
-            const payload = tasks.join("");
+        } else if (
+            diff.added.length > 0 ||
+            diff.updated.length > 0 ||
+            diff.removed.length > 0
+        ) {
+            const payload = JSON.stringify({ type: "diff", ...diff });
 
             for (const ws of room.sockets) {
                 if (ws.readyState === 1) ws.send(payload);
@@ -266,8 +351,10 @@ function joinRoom(ws: Sendable, orderBy: OrderBy, routes: SignalRoute[]): void {
             sockets: new Set(),
             signals: [],
             cards: new Map(),
+            metrics: new Map(),
             rendered: false,
             busy: false,
+            signature: "",
         };
         rooms.set(key, room);
     }

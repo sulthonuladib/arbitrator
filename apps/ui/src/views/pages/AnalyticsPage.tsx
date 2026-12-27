@@ -77,6 +77,7 @@ export function parseTransferGapFilter(
 /** `?a=1&issue=x&issue=y`: repeated keys for the issue checkboxes. */
 export function transferGapURL(path: string, filter: TransferGapFilter) {
     const params = new URLSearchParams();
+    params.set("tab", "transfer-gaps");
     params.set("page", String(filter.page));
     params.set("limit", String(filter.limit));
     params.set("search", filter.search);
@@ -499,7 +500,7 @@ export const TransferGapResults = ({
     );
 };
 
-export const AnalyticsPage = async (filter: TransferGapFilter) => {
+export const AnalyticsTransferGapsPanel = async (filter: TransferGapFilter) => {
     const result = await loadTransferGaps(filter);
 
     return (

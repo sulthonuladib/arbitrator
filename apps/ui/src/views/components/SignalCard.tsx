@@ -5,7 +5,7 @@ import {
     formatPrice,
     formatProfitPercentage,
 } from "../../utils";
-import { ArrowRightIcon } from "./icons";
+import { ArrowRightIcon, PencilIcon } from "./icons";
 import { signalColorClass } from "./signal";
 
 /** A badge that copies its value when clicked (handled by `copy-to-clipboard.js`). */
@@ -95,26 +95,50 @@ export const SignalCard = ({ signal }: Props) => {
                             ID {cmcId}
                         </span>
                     </div>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-xs min-h-8 min-w-8"
+                        aria-label={`Edit assignments for ${coin.name}`}
+                        title={`Edit assignments for ${coin.name}`}
+                        data-open-dialog="coin_assignment_dialog"
+                        hx-get={`/coins/${coin.id}/assignment-modal`}
+                        hx-target="#coin_assignment_dialog_content"
+                        hx-swap="innerHTML"
+                    >
+                        <PencilIcon />
+                    </button>
                 </header>
 
                 <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-0.5 text-sm font-bold">
                     <dt class="opacity-90">Buy price</dt>
-                    <dd class="text-right font-bold tabular-nums">
+                    <dd
+                        class="text-right font-bold tabular-nums"
+                        data-signal-metric="buyPrice"
+                    >
                         {formatPrice(buyPrice)}
                     </dd>
                     <dt class="opacity-90">Sell price</dt>
-                    <dd class="text-right font-bold tabular-nums">
+                    <dd
+                        class="text-right font-bold tabular-nums"
+                        data-signal-metric="sellPrice"
+                    >
                         {formatPrice(sellPrice)}
                     </dd>
                 </dl>
 
                 <div class="text-center">
-                    <p class="signal-color text-3xl font-bold tabular-nums">
+                    <p
+                        class="signal-color text-3xl font-bold tabular-nums"
+                        data-signal-metric="profitPercentage"
+                    >
                         {formatProfitPercentage(profitPercentage)}
                     </p>
                     <p class="text-sm font-bold opacity-90">
                         Profit{" "}
-                        <span class="font-bold tabular-nums">
+                        <span
+                            class="font-bold tabular-nums"
+                            data-signal-metric="profitVolume"
+                        >
                             {formatCompact(profitVolume)}
                         </span>
                     </p>
@@ -168,11 +192,17 @@ export const SignalCard = ({ signal }: Props) => {
 
                 <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-2 text-sm font-bold">
                     <dt class="opacity-90">Buy volume</dt>
-                    <dd class="text-right font-bold tabular-nums">
+                    <dd
+                        class="text-right font-bold tabular-nums"
+                        data-signal-metric="buyVolume"
+                    >
                         {formatCompact(buyVolume)}
                     </dd>
                     <dt class="opacity-90">Sell volume</dt>
-                    <dd class="text-right font-bold tabular-nums">
+                    <dd
+                        class="text-right font-bold tabular-nums"
+                        data-signal-metric="sellVolume"
+                    >
                         {formatCompact(sellVolume)}
                     </dd>
                 </dl>

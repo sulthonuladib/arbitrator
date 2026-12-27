@@ -62,14 +62,18 @@ export const CoinTableRow = (props: CryptocurrencySelect) => {
                         <PencilIcon />
                         Edit
                     </button>
-                    <a
-                        href={`/coins/${props.id}/assignment`}
+                    <button
+                        type="button"
                         class="btn btn-sm min-h-9"
                         aria-label={`Manage assignments for ${props.name}`}
                         title={`Manage assignments for ${props.name}`}
+                        data-open-dialog="coin_assignment_dialog"
+                        hx-get={`/coins/${props.id}/assignment-modal`}
+                        hx-target="#coin_assignment_dialog_content"
+                        hx-swap="innerHTML"
                     >
                         Assignments
-                    </a>
+                    </button>
                     <RowActions
                         id={`coin-actions-${props.id}`}
                         name={props.name}

@@ -46,11 +46,9 @@ export const CoinWorkspaceIdentity = ({
 /** A durable URL and a full-width work area, not a second scrolling app inside a dialog. */
 export const CoinWorkspace = ({
     coin,
-    active,
     children,
 }: PropsWithChildren<{
     coin: CryptocurrencySelect;
-    active: "assignments" | "routes";
 }>) => (
     <section class="mx-auto flex w-full max-w-6xl flex-col gap-5">
         <a href="/coins" class="btn btn-ghost btn-sm w-fit">
@@ -60,22 +58,6 @@ export const CoinWorkspace = ({
             All coins
         </a>
         <CoinWorkspaceIdentity coin={coin} />
-        <nav class="tabs tabs-border" aria-label="Coin workspace">
-            <a
-                href={`/coins/${coin.id}/assignment`}
-                class={`tab ${active === "assignments" ? "tab-active" : ""}`}
-                aria-current={active === "assignments" ? "page" : undefined}
-            >
-                Exchange assignments
-            </a>
-            <a
-                href={`/coins/${coin.id}/routes`}
-                class={`tab ${active === "routes" ? "tab-active" : ""}`}
-                aria-current={active === "routes" ? "page" : undefined}
-            >
-                Transfer routes
-            </a>
-        </nav>
         {children}
         <CryptocurrencyEditModal />
     </section>

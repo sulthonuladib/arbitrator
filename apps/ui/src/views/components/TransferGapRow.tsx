@@ -157,14 +157,18 @@ export const TransferGapRow = (props: TransferGap) => {
                 )}
             </td>
             <td class="text-right">
-                <a
-                    href={`/coins/${coin.id}/assignment`}
+                <button
+                    type="button"
                     class="btn btn-ghost btn-square btn-sm"
                     aria-label={`Manage assignments for ${coin.name}`}
                     title={`Manage ${coin.name}`}
+                    data-open-dialog="coin_assignment_dialog"
+                    hx-get={`/coins/${coin.id}/assignment-modal`}
+                    hx-target="#coin_assignment_dialog_content"
+                    hx-swap="innerHTML"
                 >
                     <ArrowRightIcon />
-                </a>
+                </button>
             </td>
         </tr>
     );

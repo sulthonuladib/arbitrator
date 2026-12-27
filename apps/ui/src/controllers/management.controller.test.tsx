@@ -296,26 +296,38 @@ for (const [path, upstream, event] of deletionCases) {
     });
 }
 
-test("opening an exchange picker immediately renders available choices", async () => {
-    const response = await request("/coins/1/assignment/new");
-    const html = await response.text();
-    expect(response.status).toBe(200);
-    expect(html).toContain("Binance");
-    expect(html).toContain("assignments/select?exchangeId=2");
-    expect(html).not.toContain('hx-trigger="load"');
-    expect(calls).toHaveLength(1);
-});
-
-test("opening a chain picker immediately renders available choices", async () => {
-    const response = await request("/coins/1/assignments/4/chains/new");
+test("the assignment modal renders cards with their chains inline", async () => {
+    const response = await request("/coins/1/assignment-modal");
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain("Bitcoin");
-    expect(html).toContain("chains/select?chainId=3");
-    expect(calls).toHaveLength(1);
+    expect(html).toContain('id="market-card-4"');
+    expect(html).toContain("Search exchanges");
+    expect(html).not.toContain("expand-chains-button");
+    expect(calls.every(({ method }) => method === "GET")).toBe(true);
 });
 
-test("an exchange symbol save keeps the chain panel independent", async () => {
+test("combobox option pages are searchable, paginated and lazy", async () => {
+    const exchanges = await request(
+        "/coins/1/available-exchanges/options?search=Bin&page=1",
+    );
+
+    expect(exchanges.status).toBe(200);
+    const exchangeHtml = await exchanges.text();
+    expect(exchangeHtml).toContain('data-value="2"');
+    expect(exchangeHtml).toContain('data-label="Binance"');
+
+    const chains = await request(
+        "/coins/1/assignments/4/available-chains/options?search=Bit&page=1",
+    );
+
+    expect(chains.status).toBe(200);
+    const chainHtml = await chains.text();
+    expect(chainHtml).toContain('data-value="3"');
+    expect(chainHtml).toContain('data-label="Bitcoin"');
+});
+
+test("an exchange symbol save keeps the chain rows in the card", async () => {
     const response = await request("/coins/1/assignments/4", "PATCH", {
         exchangeSymbol: " XBT ",
     });
@@ -328,10 +340,9 @@ test("an exchange symbol save keeps the chain panel independent", async () => {
         exchangeSymbol: "XBT",
     });
     const html = await response.text();
-    expect(html).toContain('hx-morph-skip="true"');
-    expect(response.headers.get("HX-Trigger")).toContain(
-        "assignment-symbol-saved",
-    );
+    expect(html).toContain('id="market-card-4"');
+    expect(html).toContain('id="market-chains-list-4"');
+    expect(response.headers.get("HX-Trigger")).toContain("Symbol saved");
 });
 
 test("an invalid symbol reports a field error without saving", async () => {
@@ -361,22 +372,21 @@ test("an assignment cannot be changed through another coin's editor", async () =
     expect(calls.every(({ method }) => method === "GET")).toBe(true);
 });
 
-test("assignment workspaces have reloadable URLs and both navigation destinations", async () => {
+test("the assignment modal replaces the dedicated assignment page", async () => {
     const response = await app.handle(
         new Request("http://localhost/coins/1/assignment"),
     );
 
-    const html = await response.text();
-    expect(response.status).toBe(200);
-    expect(html).toContain('id="coin-workspace-identity"');
-    expect(html).toContain('href="/coins/1/routes"');
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/coins");
+
+    const modal = await request("/coins/1/assignment-modal");
+    const html = await modal.text();
     expect(html).toContain('id="coin-assignment-list"');
-    expect(html).toContain('id="assign-exchange-dialog"');
-    expect(html).toContain('data-open-dialog="assign-exchange-dialog"');
-    expect(html).toContain('id="assign-chain-dialog-4"');
-    expect(html).toContain('id="market-chain-staging-4"');
-    expect(html).toContain('data-symbol-trigger="4"');
-    expect(html.match(/id="coin-assignment-indicator"/g)).toHaveLength(1);
+    expect(html).toContain('id="market-chains-list-4"');
+    expect(html).toContain('id="assignment-count"');
+    expect(html).not.toContain("assign-exchange-dialog");
+    expect(html).not.toContain("assign-chain-dialog");
 });
 
 test("workspace editing updates its identity rather than targeting an absent table row", async () => {
@@ -403,6 +413,5 @@ test("transfer routes are a reloadable workspace destination", async () => {
 
     const html = await response.text();
     expect(response.status).toBe(200);
-    expect(html).toContain('aria-label="Coin workspace"');
-    expect(html).toContain('href="/coins/1/assignment"');
+    expect(html).toContain('id="coin-workspace-identity"');
 });

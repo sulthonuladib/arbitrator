@@ -134,7 +134,9 @@ function applyState(emit = false) {
     });
 
     for (const [index, node] of nodes.entries()) {
-        node.style.order = String(index);
+        const order = String(index);
+
+        if (node.style.order !== order) node.style.order = order;
     }
 
     // The server only renders the empty state when there are no signals at
@@ -171,13 +173,34 @@ function init() {
 
     if (!form) return;
 
-    form.addEventListener("change", () => applyState());
+    form.addEventListener("change", () => scheduleApply(false));
     applyState();
 }
 
 // A swap is either an incoming board push or an htmx page render; only the
 // former should sound the alarm, and only a push carries new percentages.
-document.addEventListener("htmx:after:swap", () => applyState(true));
+// One websocket push can carry dozens of card partials: batch them into a
+// single apply per animation frame instead of sorting the board per card.
+let queued = false;
+let queuedEmit = false;
+
+function scheduleApply(emit: boolean) {
+    queuedEmit = queuedEmit || emit;
+
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+        queued = false;
+        const shouldEmit = queuedEmit;
+        queuedEmit = false;
+
+        applyState(shouldEmit);
+    });
+}
+
+document.addEventListener("htmx:after:swap", () => scheduleApply(true));
+
+document.addEventListener("signal-board:refresh", () => scheduleApply(true));
 
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

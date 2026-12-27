@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "@kitajs/html";
 
+import { CoinAssignmentDialog } from "../views/components/CoinAssignmentModal";
 import { ConfirmDialog } from "../views/components/ConfirmDialog";
 import { Navbar } from "../views/components/Navbar";
 import { Sidebar } from "../views/components/Sidebar";
@@ -138,6 +139,20 @@ export const BaseLayout = async ({
                         as="script"
                     />
                     <script src="/public/dist/settings-routing.js"></script>
+
+                    <link
+                        rel="preload"
+                        href="/public/dist/combobox.js"
+                        as="script"
+                    />
+                    <script src="/public/dist/combobox.js"></script>
+
+                    <link
+                        rel="preload"
+                        href="/public/dist/signal-stream.js"
+                        as="script"
+                    />
+                    <script src="/public/dist/signal-stream.js"></script>
                 </head>
                 <body
                     hx-indicator:inherited=".progress"
@@ -193,6 +208,7 @@ export const BaseLayout = async ({
                         </div>
                     </div>
 
+                    <CoinAssignmentDialog />
                     <ConfirmDialog />
 
                     <div

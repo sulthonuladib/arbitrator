@@ -245,7 +245,7 @@ export const CryptocurrencyController = new Elysia({
                     title={`Arbitrator - ${coin.name} routes`}
                     heading="Coins"
                 >
-                    <CoinWorkspace coin={coin} active="routes">
+                    <CoinWorkspace coin={coin}>
                         <CoinRoutePanel data={routeData} />
                     </CoinWorkspace>
                 </BaseLayout>

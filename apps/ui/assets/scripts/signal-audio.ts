@@ -181,11 +181,18 @@ document.addEventListener("click", (event) => {
     renderControls();
 });
 
+let refreshQueued = false;
+
 document.addEventListener("htmx:after:swap", () => {
-    stopWhenBoardGone();
-    primeAlarms();
-    applyVolume();
-    renderControls();
+    if (refreshQueued) return;
+    refreshQueued = true;
+    requestAnimationFrame(() => {
+        refreshQueued = false;
+        stopWhenBoardGone();
+        primeAlarms();
+        applyVolume();
+        renderControls();
+    });
 });
 
 function init() {

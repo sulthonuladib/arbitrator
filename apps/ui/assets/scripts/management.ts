@@ -105,7 +105,7 @@ document.addEventListener("htmx:after:swap", (event) => {
         target.querySelector<HTMLElement>("[data-autofocus]") ??
         (ctx.sourceElement.dataset.openDialog
             ? target.querySelector<HTMLElement>(
-                  "input:not([type=hidden]), select",
+                  "input:not([type=hidden]):not([data-combobox-input]), select",
               )
             : null);
 
@@ -211,6 +211,26 @@ document.addEventListener("htmx:confirm", (event) => {
     );
     dialog.showModal();
 });
+
+document.addEventListener(
+    "close",
+    (event) => {
+        if (
+            !(event.target instanceof HTMLDialogElement) ||
+            event.target.id !== "coin_assignment_dialog"
+        ) {
+            return;
+        }
+
+        const content = event.target.querySelector("[data-dialog-content]");
+        content?.replaceChildren();
+        content
+            ?.closest("dialog")
+            ?.querySelectorAll(".combobox-panel")
+            .forEach((panel) => panel.remove());
+    },
+    true,
+);
 
 document.addEventListener("click", (event) => {
     const target = event.target;

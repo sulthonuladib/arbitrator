@@ -98,8 +98,6 @@ const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
                                 value={route.key}
                                 class="checkbox checkbox-sm"
                                 checked={!filtered || active.has(route.key)}
-                                hx-ws:send="true"
-                                hx-trigger="change delay:150ms"
                             />
                             <span
                                 class={`signal-${route.key} signal-bg size-2.5 shrink-0 rounded-full`}
@@ -126,14 +124,12 @@ export const SignalControls = ({
 }) => (
     <form
         id="signal-controls"
-        hx-ws:send="true"
-        hx-trigger="htmx:ws:after:connection from:#signal-live"
         onsubmit="return false"
         class="flex flex-wrap items-center gap-2"
     >
         <label class="select select-bordered w-40">
             <span class="sr-only">Sort by</span>
-            <select name="orderBy" hx-ws:send="true">
+            <select name="orderBy">
                 {ORDER_BY_OPTIONS.map((option) => (
                     <option
                         value={option.value}
@@ -310,10 +306,8 @@ export const SignalPage = ({
         for (const route of query.routes) params.append("route", route);
     }
 
-    const wsAttributes = {
-        "hx-ws:connect": `/signals/ws?${params.toString()}`,
-        "hx-swap": "none",
-        "hx-trigger": "load",
+    const streamAttributes = {
+        "data-signal-stream": `/signals/ws?${params.toString()}`,
     };
 
     return (
@@ -322,7 +316,7 @@ export const SignalPage = ({
             <section id="signals" class="w-full">
                 <div class="card w-full bg-base-100 shadow-xl">
                     <div class="card-body gap-4 p-4 sm:p-8">
-                        <div id="signal-live" {...wsAttributes}>
+                        <div id="signal-live" {...streamAttributes}>
                             <SignalControls
                                 query={query}
                                 exchanges={exchanges}

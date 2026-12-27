@@ -313,264 +313,89 @@ try {
     );
     assert.equal(coin.name, "Renamed Bitcoin");
 
-    await page
-        .getByRole("link", {
-            name: "Manage assignments for Renamed Bitcoin",
-            exact: true,
-        })
-        .click();
-    await page.getByRole("button", { name: "Edit coin", exact: true }).click();
-    await page
-        .locator("#cryptocurrency_edit_modal input[name=name]")
-        .fill("Workspace Bitcoin");
-    await page
-        .getByRole("button", { name: "Save changes", exact: true })
-        .click();
-    await page
-        .locator("#cryptocurrency_edit_modal")
-        .waitFor({ state: "hidden" });
-    await page.waitForFunction(
-        () =>
-            document.activeElement?.getAttribute("hx-get") ===
-            "/coins/1/edit-modal?view=workspace",
-    );
-    assert.equal(coin.name, "Workspace Bitcoin");
-
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
-
-        const openSymbol = async () => {
-            await page
-                .getByRole("button", {
-                    name: "Edit exchange symbol for Test exchange",
-                    exact: true,
-                })
-                .click();
-        };
-
-        const focusedSymbolControl = () =>
-            page.waitForFunction(
-                () => document.activeElement?.id === "edit-symbol-button-4",
-            );
-
-        await openSymbol();
-        await page.locator("#exchange-symbol-4").fill("Discard me");
         await page
-            .locator("#symbol-editor-4")
-            .getByRole("button", { name: "Cancel", exact: true })
-            .click();
-        await focusedSymbolControl();
-        assert.notEqual(market.exchangeSymbol, "Discard me");
-
-        await openSymbol();
-        await page.locator("#exchange-symbol-4").press("Escape");
-        await focusedSymbolControl();
-        assert.equal(await page.locator("#symbol-editor-4").isVisible(), false);
-
-        await openSymbol();
-        await page.locator("#exchange-symbol-4").fill(`BTC${width}`);
-        await page
-            .getByRole("button", { name: "Save symbol", exact: true })
-            .focus();
-        await page.keyboard.press("Enter");
-        await page.locator("#symbol-editor-4").waitFor({ state: "hidden" });
-        await focusedSymbolControl();
-        assert.equal(market.exchangeSymbol, `BTC${width}`);
-    }
-
-    for (const width of [1440, 390, 320]) {
-        await page.setViewportSize({ width, height: 900 });
-        const exchangeDialog = page.locator("#assign-exchange-dialog");
-        await page
-            .getByRole("button", { name: "Assign exchange", exact: true })
-            .click();
-        await exchangeDialog
             .getByRole("button", {
-                name: "Select Test second exchange",
+                name: "Manage assignments for Renamed Bitcoin",
                 exact: true,
             })
-            .waitFor();
+            .click();
+        const assignmentDialog = page.locator("#coin_assignment_dialog");
+        await assignmentDialog.locator("#market-card-4").waitFor();
         await page.waitForFunction(
-            () => document.activeElement?.id === "exchange-search",
-        );
-        assert.equal(
-            await page
-                .locator("#add-exchange-button")
-                .getAttribute("aria-expanded"),
-            "true",
+            () =>
+                document.activeElement?.id === "assignment-filter" ||
+                document.activeElement?.id === "assign-exchange-combobox",
         );
 
-        // Native dialogs can visit browser chrome, but never background controls.
-        for (let tab = 0; tab < 8; tab++) {
-            await page.keyboard.press("Shift+Tab");
-            assert.equal(
-                await exchangeDialog.evaluate(
-                    (dialog) =>
-                        dialog.contains(document.activeElement) ||
-                        document.activeElement === document.body,
-                ),
-                true,
-            );
+        await page.locator("#exchange-symbol-4").fill(`BTC${width}`);
+
+        const saveResponse = page.waitForResponse(
+            (response) =>
+                response.request().method() === "PATCH" &&
+                new URL(response.url()).pathname === "/coins/1/assignments/4",
+        );
+
+        await page
+            .locator("#exchange-symbol-form-4")
+            .getByRole("button", { name: "Save symbol", exact: true })
+            .click();
+        await saveResponse;
+        await page.waitForTimeout(100);
+        await page.waitForFunction(
+            (value) =>
+                document.querySelector<HTMLInputElement>("#exchange-symbol-4")
+                    ?.value === value,
+            `BTC${width}`,
+        );
+        assert.equal(market.exchangeSymbol, `BTC${width}`);
+
+        if (width === 1440) {
+            const chainInput = page.locator("#market-chain-combobox-4");
+            await chainInput.click();
+            await page.locator('[role="option"][data-value="7"]').waitFor();
+            await page.locator('[role="option"][data-value="7"]').click();
+            await page
+                .locator("#market-card-4")
+                .getByRole("button", { name: "Add chain", exact: true })
+                .click();
+            await page.locator("#chain-link-8").waitFor();
         }
 
-        await page.locator("#exchange-search").focus();
-        await page.keyboard.press("Escape");
-        await page.waitForFunction(
-            () =>
-                document.activeElement?.id === "add-exchange-button" &&
-                document.activeElement.getAttribute("aria-expanded") ===
-                    "false",
-        );
-        assert.equal(
-            await page
-                .locator("#add-exchange-button")
-                .getAttribute("aria-expanded"),
-            "false",
-        );
-
-        await page.locator("#expand-chains-button-4").click();
-        await page.locator("#add-chain-button-4").waitFor();
-        await page.locator("#add-chain-button-4").click();
-        const chainDialog = page.locator("#assign-chain-dialog-4");
-        await chainDialog
-            .getByRole("button", {
-                name: "Select Test Ethereum network",
-                exact: true,
-            })
-            .waitFor();
-        await page.waitForFunction(
-            () => document.activeElement?.id === "chain-search-4",
-        );
-        await chainDialog
-            .getByRole("button", { name: "Cancel", exact: true })
-            .click();
-        await page.waitForFunction(
-            () =>
-                document.activeElement?.id === "add-chain-button-4" &&
-                document.activeElement.getAttribute("aria-expanded") ===
-                    "false",
-        );
-        assert.equal(
-            await page
-                .locator("#add-chain-button-4")
-                .getAttribute("aria-expanded"),
-            "false",
-        );
         assert.equal(
             await page.evaluate(
                 () => document.documentElement.scrollWidth <= innerWidth,
             ),
             true,
         );
-        const panel = page.locator("#market-chains-row-4 section");
-        assert.equal(
-            await panel.evaluate(
-                (element) => element.scrollWidth <= element.clientWidth,
-            ),
-            true,
-        );
-        await page.locator("#expand-chains-button-4").click();
+        await assignmentDialog
+            .getByRole("button", { name: "Close assignments", exact: true })
+            .click();
+        await assignmentDialog.waitFor({ state: "hidden" });
     }
 
-    await page.locator("#add-exchange-button").click();
-    await page.waitForFunction(
-        () => document.activeElement?.id === "exchange-search",
-    );
-
-    const searchResponse = page.waitForResponse(
-        (response) =>
-            new URL(response.url()).pathname === "/coins/1/available-exchanges",
-    );
-
-    await page.locator("#exchange-search").fill("no matching exchange");
-    assert.equal(
-        new URL((await searchResponse).url()).searchParams.get("search"),
-        "no matching exchange",
-    );
-    await page
-        .locator("#available-exchanges")
-        .getByText("No exchanges match", { exact: false })
-        .waitFor();
-    await page
-        .getByRole("button", { name: "Clear search", exact: true })
-        .click();
+    // Search inside the lazy combobox.
     await page
         .getByRole("button", {
-            name: "Select Test second exchange",
+            name: "Manage assignments for Renamed Bitcoin",
             exact: true,
         })
         .click();
-    await page.waitForFunction(
-        () => document.activeElement?.id === "exchange-symbol-input",
-    );
+    await page.locator("#market-card-4").waitFor();
+    const exchangeInput = page.locator("#assign-exchange-combobox");
+    await exchangeInput.click();
+    await page.locator('[role="option"][data-value="3"]').waitFor();
+    await page.locator('[role="option"][data-value="3"]').click();
     await page.locator("#exchange-symbol-input").fill("TESTBTC");
-    rejectWrite = true;
     await page
-        .getByRole("button", { name: "Add exchange", exact: true })
+        .locator("#coin_assignment_dialog_content")
+        .getByRole("button", { name: "Assign exchange", exact: true })
         .click();
-    await page
-        .locator("#toast-container")
-        .getByText("Unable to assign the exchange. Try again.", { exact: true })
-        .waitFor();
-    assert.equal(
-        await page.locator("#assign-exchange-dialog").isVisible(),
-        true,
-    );
-    assert.equal(
-        await page.locator("#exchange-symbol-input").inputValue(),
-        "TESTBTC",
-    );
-    rejectWrite = false;
-    await page
-        .getByRole("button", { name: "Add exchange", exact: true })
-        .click();
-    await page.locator("#assign-exchange-dialog").waitFor({ state: "hidden" });
     await page.locator("#market-card-9").waitFor();
-    await page.waitForFunction(
-        () => document.activeElement?.id === "add-exchange-button",
-    );
     assert.equal(markets[1]?.exchangeSymbol, "TESTBTC");
 
-    await page.locator("#expand-chains-button-4").click();
-    await page.locator("#add-chain-button-4").click();
-    await page.locator("#chain-search-4").fill("no matching chain");
-    await page
-        .locator("#available-chains-4")
-        .getByText("No chains match", { exact: false })
-        .waitFor();
-    await page
-        .getByRole("button", { name: "Clear search", exact: true })
-        .click();
-    await page
-        .getByRole("button", {
-            name: "Select Test Ethereum network",
-            exact: true,
-        })
-        .click();
-    rejectWrite = true;
-    await page
-        .locator("#assign-chain-dialog-4")
-        .getByRole("button", { name: "Add chain", exact: true })
-        .click();
-    await page
-        .locator("#toast-container")
-        .getByText("Unable to assign the chain. Try again.", { exact: true })
-        .waitFor();
-    assert.equal(
-        await page.locator("#assign-chain-dialog-4").isVisible(),
-        true,
-    );
-    rejectWrite = false;
-    await page
-        .locator("#assign-chain-dialog-4")
-        .getByRole("button", { name: "Add chain", exact: true })
-        .click();
-    await page.locator("#assign-chain-dialog-4").waitFor({ state: "hidden" });
-    await page.locator("#chain-link-8").waitFor();
-    await page.waitForFunction(
-        () => document.activeElement?.id === "add-chain-button-4",
-    );
-
+    // Toggle rollback inside the modal.
     const deposit = page.getByRole("switch", {
         name: "Deposits on Test Bitcoin network",
         exact: true,
@@ -594,35 +419,32 @@ try {
     );
     rejectWrite = false;
 
-    // A symbol save must retain the expanded chain list and the new chain.
-    await page
-        .getByRole("button", {
-            name: "Edit exchange symbol for Test exchange",
-            exact: true,
-        })
-        .click();
+    // A symbol save retains the chain rows.
     await page.locator("#exchange-symbol-4").fill("CHAINSAFE");
     await page
+        .locator("#exchange-symbol-form-4")
         .getByRole("button", { name: "Save symbol", exact: true })
         .click();
-    await page.locator("#symbol-editor-4").waitFor({ state: "hidden" });
-    assert.equal(await page.locator("#chain-link-8").isVisible(), true);
-    assert.equal(
-        await page
-            .locator("#expand-chains-button-4")
-            .getAttribute("aria-expanded"),
-        "true",
+    await page.waitForFunction(
+        () =>
+            document.querySelector<HTMLInputElement>("#exchange-symbol-4")
+                ?.value === "CHAINSAFE",
     );
+    assert.equal(await page.locator("#chain-link-8").isVisible(), true);
+    await page
+        .locator("#coin_assignment_dialog")
+        .getByRole("button", { name: "Close assignments", exact: true })
+        .click();
+    await page.locator("#coin_assignment_dialog").waitFor({ state: "hidden" });
 
-    await page.getByRole("link", { name: "All coins", exact: true }).click();
     await page
         .getByRole("button", {
-            name: "More actions for Workspace Bitcoin",
+            name: "More actions for Renamed Bitcoin",
             exact: true,
         })
         .click();
     await page
-        .getByRole("button", { name: "Edit Workspace Bitcoin", exact: true })
+        .getByRole("button", { name: "Edit Renamed Bitcoin", exact: true })
         .click();
     await page
         .locator("#cryptocurrency_edit_modal input[name=name]")
