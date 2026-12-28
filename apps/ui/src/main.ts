@@ -33,6 +33,13 @@ if (!process.argv.includes("--cluster") && !inAotBuild()) {
 
 const port = env.PORT;
 
+// Bun replaces `process.env.NODE_ENV` with "production" in the compiled app, so
+// timing is always off there. Reading only `env` would turn it on at runtime,
+// after AOT compiled the routes without its hooks, and startup would fail.
+const hasServerTiming =
+    process.env.NODE_ENV !== "production" &&
+    (env.NODE_ENV === "development" || env.NODE_ENV === "local");
+
 const app = new Elysia()
     .use(
         openapi({
@@ -105,7 +112,7 @@ const app = new Elysia()
         set.headers["content-type"] = "text/html; charset=utf-8";
     })
     .use(staticPlugin({ prefix: "/public", assets: "./public" }))
-    .use(serverTiming())
+    .use(serverTiming({ enabled: hasServerTiming }))
     .use(clientsPlugin)
     .use(ErrorPageController)
     .use(HomeController)

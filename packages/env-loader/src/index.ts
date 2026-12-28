@@ -11,7 +11,7 @@ const optionalString = z.preprocess(
 
 const envSchema = z.object({
     NODE_ENV: z
-        .enum(["development", "test", "production"])
+        .enum(["development", "local", "test", "production"])
         .default("development"),
 
     // Postgres
