@@ -9,7 +9,7 @@ export const CoinTableRow = (props: CryptocurrencySelect) => {
         <tr id={`coin-table-row-${props.id}`}>
             <td class="max-w-0 sm:max-w-none">
                 <div class="flex items-center gap-2 sm:gap-3">
-                    <div class="avatar hidden shrink-0 min-[360px]:block">
+                    <div class="avatar hidden shrink-0 min-[324px]:block">
                         <div class="mask mask-circle size-8 sm:size-10">
                             {/* decorative: the coin name sits next to it */}
                             <img src={props.logo} alt="" loading="lazy" />

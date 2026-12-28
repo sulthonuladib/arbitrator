@@ -3,9 +3,20 @@ import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import type { OpportunitySignal } from "@arbitrator/lister/types";
 import { Elysia } from "elysia";
 import { websocket } from "elysia/websocket";
-import { Type } from "typebox";
 import { Value } from "typebox/value";
 
+import {
+    CatalogSchema,
+    type DiffFrame,
+    type Frame,
+    FrameSchema,
+    type FullFrame,
+    type Signal,
+    type SignalExchange,
+    signalId,
+    SnapshotSchema,
+    type Subscribe,
+} from "../views/pages/signal-frames";
 import { SignalController } from "./signal.controller";
 
 function signal(
@@ -56,9 +67,23 @@ function signal(
     };
 }
 
+const exchange: SignalExchange = {
+    id: 1,
+    name: "Buy exchange",
+    slug: "buy",
+    logo: "/buy.png",
+    baseCurrency: "usdt",
+};
+
+/** Pages get new numbers every second; ten times that here, to not wait. */
+const REFRESH_INTERVAL = 1000;
+const SPEED = 10;
+const TICK = REFRESH_INTERVAL / SPEED;
+
 let signals = [signal(1)];
 const app = new Elysia().use(websocket()).use(SignalController);
 let fetchMock: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
+let intervalMock: ReturnType<typeof spyOn<typeof globalThis, "setInterval">>;
 
 beforeAll(() => {
     // Exercise the real Eden read and WebSocket handler without live infra.
@@ -85,13 +110,28 @@ beforeAll(() => {
             }
 
             if (url.pathname === "/exchange")
-                return Response.json({ data: [] });
+                // The lister knows more about an exchange than a card shows.
+                return Response.json({
+                    data: [{ ...exchange, isActive: true, websiteUrl: "x" }],
+                });
             throw new Error(`Unexpected test request: ${url.pathname}`);
         },
         { preconnect: fetch.preconnect },
     );
 
     fetchMock = spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
+
+    const realSetInterval = globalThis.setInterval;
+
+    const fastSetInterval: typeof setInterval = Object.assign(
+        (handler: () => void, delay = 0) =>
+            realSetInterval(handler, delay / SPEED),
+        realSetInterval,
+    );
+
+    intervalMock = spyOn(globalThis, "setInterval").mockImplementation(
+        fastSetInterval,
+    );
 
     return new Promise<void>((resolve) => {
         app.listen({ hostname: "127.0.0.1", port: 0 }, () => resolve());
@@ -101,83 +141,63 @@ beforeAll(() => {
 afterAll(async () => {
     await app.stop(true);
     fetchMock.mockRestore();
+    intervalMock.mockRestore();
 });
 
-type CardMetrics = {
-    buyPrice: string;
-    sellPrice: string;
-    profitPercentage: string;
-    profitVolume: string;
-    buyVolume: string;
-    sellVolume: string;
-    rawProfitPercentage: number;
-    rawProfitVolume: number;
-};
-
-type SignalFrame =
-    | { type: "full"; html: string }
-    | {
-          type: "diff";
-          added: string[];
-          updated: Array<
-              | { id: string; html: string }
-              | { id: string; metrics: CardMetrics }
-          >;
-          removed: string[];
-      };
-
-const FullFrameSchema = Type.Object({
-    type: Type.Literal("full"),
-    html: Type.String(),
-});
-
-const CardMetricsSchema = Type.Object({
-    buyPrice: Type.String(),
-    sellPrice: Type.String(),
-    profitPercentage: Type.String(),
-    profitVolume: Type.String(),
-    buyVolume: Type.String(),
-    sellVolume: Type.String(),
-    rawProfitPercentage: Type.Number(),
-    rawProfitVolume: Type.Number(),
-});
-
-const DiffFrameSchema = Type.Object({
-    type: Type.Literal("diff"),
-    added: Type.Array(Type.String()),
-    updated: Type.Array(
-        Type.Union([
-            Type.Object({ id: Type.String(), html: Type.String() }),
-            Type.Object({ id: Type.String(), metrics: CardMetricsSchema }),
-        ]),
-    ),
-    removed: Type.Array(Type.String()),
-});
-
-function parseFrame(raw: string): SignalFrame {
+function parseFrame(raw: string): Frame {
     const value: unknown = JSON.parse(raw);
 
-    if (Value.Check(FullFrameSchema, value)) return value;
-
-    if (Value.Check(DiffFrameSchema, value)) return value;
+    if (Value.Check(FrameSchema, value)) return value;
     throw new Error(`Unexpected signal frame: ${raw.slice(0, 120)}`);
 }
 
-/** Buffer pushes, including the initial snapshot sent immediately on open. */
-function connect(query = "orderBy=profitPercentage") {
-    const ws = new WebSocket(
-        `ws://127.0.0.1:${app.server!.port}/signals/ws?${query}`,
-    );
+function full(raw: string): FullFrame {
+    const frame = parseFrame(raw);
+
+    if (frame.type !== "full") throw new Error("expected a full frame");
+
+    return frame;
+}
+
+function diff(raw: string): DiffFrame {
+    const frame = parseFrame(raw);
+
+    if (frame.type !== "diff") throw new Error("expected a diff frame");
+
+    return frame;
+}
+
+/** Every key anywhere in a message. */
+const keysOf = (raw: string) => new Set(raw.match(/"\w+"(?=:)/g));
+
+const ids = (list: Signal[]) => list.map(signalId);
+
+const list = (
+    routes: string[] = [],
+    orderBy: Subscribe["lists"][number]["orderBy"] = "profitPercentage",
+) => ({ orderBy, routes });
+
+/** Subscribe to these lists and buffer what the server pushes. */
+function connect(lists: Subscribe["lists"] = [list()]) {
+    const ws = new WebSocket(`ws://127.0.0.1:${app.server!.port}/signals/ws`);
 
     const messages: string[] = [];
     let notify: (() => void) | undefined;
+
+    const subscribe = (next: Subscribe["lists"]) => {
+        ws.send(JSON.stringify({ lists: next }));
+    };
+
+    ws.addEventListener("open", () => subscribe(lists));
     ws.addEventListener("message", (event) => {
         messages.push(String(event.data));
         notify?.();
     });
 
     return {
-        ws,
+        subscribe,
+        /** Everything pushed and not yet read. */
+        pending: messages,
         async next(): Promise<string> {
             if (messages.length === 0) {
                 await new Promise<void>((resolve, reject) => {
@@ -212,179 +232,156 @@ function connect(query = "orderBy=profitPercentage") {
     };
 }
 
-test("live updates push diff frames for only changed cards", async () => {
+test("live updates only carry what changed", async () => {
     signals = [signal(1)];
     const client = connect();
 
     try {
-        const snapshot = parseFrame(await client.next());
+        const snapshot = full(await client.next());
 
-        expect(snapshot.type).toBe("full");
+        expect(snapshot.channel).toBe("profitPercentage|*");
+        expect(ids(snapshot.signals)).toEqual(["1-1-2"]);
 
-        if (snapshot.type !== "full") throw new Error("expected full");
-
-        expect(snapshot.html).toContain('id="signal-list"');
-        expect(snapshot.html).toContain('id="signal-card-1-1-2"');
-        expect(snapshot.html).not.toContain('id="signal-card-2-1-3"');
-
-        // A newly started exchange supplies a new profitable leg while the
-        // board is already non-empty. The new card has no DOM target yet.
+        // A newly started exchange supplies a new profitable leg.
         signals = [signal(1), signal(2, 3)];
-        const push = parseFrame(await client.next());
+        const push = diff(await client.next());
 
-        expect(push.type).toBe("diff");
+        expect(ids(push.added)).toEqual(["2-1-3"]);
+        expect(push.updated).toEqual([]);
+        expect(push.removed).toEqual([]);
 
-        if (push.type !== "diff") throw new Error("expected diff");
-        expect(push.added.join("")).toContain('id="signal-card-2-1-3"');
-        expect(push.updated).toHaveLength(0);
-        expect(push.removed).toHaveLength(0);
+        // Only the numbers that moved are sent, not the whole signal.
+        signals = [{ ...signal(1), buyPrice: 9 }, signal(2, 3)];
+        const update = diff(await client.next());
 
-        // Normal market updates can also make a previously absent coin enter.
-        signals = [...signals, signal(3)];
-        const addition = parseFrame(await client.next());
+        expect(update.updated).toEqual([{ id: "1-1-2", buyPrice: 9 }]);
+        expect(update.added).toEqual([]);
+        expect(update.removed).toEqual([]);
 
-        expect(addition.type).toBe("diff");
+        // Anything else about a known signal means drawing its card again.
+        signals = [{ ...signal(1), buyExchangeSymbol: "XCOIN" }, signal(2, 3)];
+        const renamed = diff(await client.next());
 
-        if (addition.type !== "diff") throw new Error("expected diff");
-        expect(addition.added.join("")).toContain('id="signal-card-3-1-2"');
-        expect(addition.updated).toHaveLength(0);
+        expect(renamed.added.map((item) => item.buyExchangeSymbol)).toEqual([
+            "XCOIN",
+        ]);
+        expect(renamed.updated).toEqual([]);
 
-        // Existing cards update individually; unchanged ones stay put.
-        signals = signals.map((value) =>
-            value.cmcId === 1 ? { ...value, buyPrice: 9 } : value,
-        );
-        const update = parseFrame(await client.next());
+        // Top-60 turnover: one signal enters while the others leave.
+        signals = [signal(4)];
+        const turnover = diff(await client.next());
 
-        expect(update.type).toBe("diff");
-
-        if (update.type !== "diff") throw new Error("expected diff");
-        expect(update.updated).toHaveLength(1);
-        expect(update.updated[0]?.id).toBe("signal-card-1-1-2");
-        expect(update.updated[0] && "metrics" in update.updated[0]).toBe(true);
-        expect(update.added).toHaveLength(0);
-        expect(update.removed).toHaveLength(0);
-
-        // Top-60 turnover: one card enters while another leaves, with no
-        // empty/non-empty transition to force a full board replacement.
-        signals = [signal(3), signal(4)];
-        const turnover = parseFrame(await client.next());
-
-        expect(turnover.type).toBe("diff");
-
-        if (turnover.type !== "diff") throw new Error("expected diff");
-        expect(turnover.added.join("")).toContain('id="signal-card-4-1-2"');
-        expect(turnover.removed).toContain("signal-card-1-1-2");
-        expect(turnover.removed).toContain("signal-card-2-1-3");
+        expect(ids(turnover.added)).toEqual(["4-1-2"]);
+        expect(turnover.removed).toEqual(["1-1-2", "2-1-3"]);
 
         signals = [];
-        const empty = parseFrame(await client.next());
+        expect(diff(await client.next()).removed).toEqual(["4-1-2"]);
 
-        expect(empty.type).toBe("full");
-
-        if (empty.type !== "full") throw new Error("expected full");
-        expect(empty.html).toContain("No profitable signals");
-        expect(empty.html).not.toContain('id="signal-list"');
-
-        signals = [signal(5)];
-        const repopulated = parseFrame(await client.next());
-
-        expect(repopulated.type).toBe("full");
-
-        if (repopulated.type !== "full") throw new Error("expected full");
-        expect(repopulated.html).toContain('id="signal-list"');
-        expect(repopulated.html).toContain('id="signal-card-5-1-2"');
+        // Nothing changed, so nothing is sent.
+        await Bun.sleep(TICK * 3);
+        expect(client.pending).toEqual([]);
+        expect(intervalMock.mock.calls.at(-1)?.[1]).toBe(REFRESH_INTERVAL);
     } finally {
         await client.close();
     }
-}, 10000);
+});
 
-test("joining, reconnecting and switching streams resync the full board", async () => {
-    signals = [signal(5)];
-    const first = connect();
+test("a page is told about each coin once, and never about exchanges", async () => {
+    signals = [signal(50), signal(50, 3), signal(51)];
+    const client = connect();
 
     try {
-        const snapshot = await first.next();
-        const frame = parseFrame(snapshot);
+        const raw = await client.next();
+        const coins = full(raw).coins;
 
-        expect(frame.type).toBe("full");
+        expect(coins).toEqual([
+            { id: 50, cmcId: 50, name: "Coin 50", symbol: "COIN50" },
+            { id: 51, cmcId: 51, name: "Coin 51", symbol: "COIN51" },
+        ]);
+        expect(keysOf(raw)).not.toContain('"logo"');
+        expect(keysOf(raw)).not.toContain('"buyExchange"');
 
-        if (frame.type !== "full") throw new Error("expected full");
-        expect(frame.html).toContain('id="signal-card-5-1-2"');
+        // A coin that leaves and comes back is still known.
+        signals = [signal(51)];
+        expect(diff(await client.next()).coins).toEqual([]);
+        signals = [signal(50), signal(51), signal(52)];
+        const back = diff(await client.next());
 
-        const second = connect();
+        expect(ids(back.added)).toEqual(["50-1-2", "52-1-2"]);
+        expect(back.coins.map((coin) => coin.cmcId)).toEqual([52]);
 
-        try {
-            expect(await second.next()).toBe(snapshot);
-        } finally {
-            await second.close();
-        }
+        // Another list of the same page shares what the page knows.
+        client.subscribe([list(), list(["usdt-usdt"])]);
+        const joined = full(await client.next());
 
-        first.ws.send(JSON.stringify({ orderBy: "profitVolume" }));
-        expect(await first.next()).toBe(snapshot);
-        first.ws.send(JSON.stringify({ orderBy: "profitPercentage" }));
-        expect(await first.next()).toBe(snapshot);
+        expect(joined.signals).toHaveLength(3);
+        expect(joined.coins).toEqual([]);
     } finally {
-        await first.close();
+        await client.close();
     }
 });
 
-test("route subscriptions only stream the selected routes", async () => {
-    signals = [signal(10, 2, "idr-usdt"), signal(11, 2, "usdt-usdt")];
+test("digits that no card shows are neither sent nor an update", async () => {
+    const precise = {
+        ...signal(60),
+        buyPrice: 1531.99214,
+        buyVolume: 2_916_922.2973968,
+        profitPercentage: 0.061881785283474086,
+    };
 
-    const routeA = connect("orderBy=profitPercentage&route=idr-usdt");
+    signals = [precise];
+    const client = connect();
 
     try {
-        let frame = await routeA.next();
+        expect(full(await client.next()).signals[0]).toMatchObject({
+            buyPrice: 1532,
+            buyVolume: 2_916_922,
+            profitPercentage: 0.0619,
+        });
 
-        // The first frame can still be the previous test's cache; wait for the
-        // routed refresh to carry the route-A card.
-        for (
-            let attempt = 0;
-            attempt < 5 && !frame.includes("signal-card-10-1-2");
-            attempt += 1
-        ) {
-            frame = await routeA.next();
-        }
-
-        expect(frame).toContain("signal-card-10-1-2");
-        expect(frame).not.toContain("signal-card-11-1-2");
+        signals = [{ ...precise, buyPrice: 1531.99215 }];
+        await Bun.sleep(TICK * 3);
+        expect(client.pending).toEqual([]);
     } finally {
-        await routeA.close();
+        await client.close();
     }
+});
 
-    const all = connect();
+test("one socket carries every list of the page", async () => {
+    signals = [signal(10, 2, "idr-usdt"), signal(11, 2, "usdt-usdt")];
+    const client = connect([list(["idr-usdt"]), list(["usdt-usdt"])]);
 
     try {
-        let frame = await all.next();
+        const frames = [full(await client.next()), full(await client.next())];
 
-        for (
-            let attempt = 0;
-            attempt < 5 && !frame.includes("signal-card-11-1-2");
-            attempt += 1
-        ) {
-            frame = await all.next();
-        }
-
-        expect(frame).toContain("signal-card-10-1-2");
-        expect(frame).toContain("signal-card-11-1-2");
-
-        // Switching the route selection replaces the whole board, so no card
-        // from the previous selection survives.
-        all.ws.send(
-            JSON.stringify({
-                orderBy: "profitPercentage",
-                route: ["usdt-usdt"],
-            }),
+        const boards = new Map(
+            frames.map((frame) => [frame.channel, ids(frame.signals)]),
         );
-        const switched = parseFrame(await all.next());
 
-        expect(switched.type).toBe("full");
+        expect(boards).toEqual(
+            new Map([
+                ["profitPercentage|idr-usdt", ["10-1-2"]],
+                ["profitPercentage|usdt-usdt", ["11-1-2"]],
+            ]),
+        );
 
-        if (switched.type !== "full") throw new Error("expected full");
-        expect(switched.html).toContain('id="signal-card-11-1-2"');
-        expect(switched.html).not.toContain('id="signal-card-10-1-2"');
+        // Only the list on that route hears about it.
+        signals = [...signals, signal(12, 2, "usdt-usdt")];
+        const push = diff(await client.next());
+
+        expect(push.channel).toBe("profitPercentage|usdt-usdt");
+        expect(ids(push.added)).toEqual(["12-1-2"]);
+
+        // Changing one list resyncs that one and leaves the other running.
+        client.subscribe([list(["idr-usdt"]), list(["usdt-usdt", "usdt-idr"])]);
+        const switched = full(await client.next());
+
+        expect(switched.channel).toBe("profitPercentage|usdt-idr,usdt-usdt");
+        expect(ids(switched.signals)).toEqual(["11-1-2", "12-1-2"]);
+        await Bun.sleep(TICK * 2);
+        expect(client.pending).toEqual([]);
     } finally {
-        await all.close();
+        await client.close();
     }
 
     // The board cap is always 60, filtered or not.
@@ -400,4 +397,174 @@ test("route subscriptions only stream the selected routes", async () => {
     for (const url of opportunityUrls) {
         expect(url.searchParams.get("limit")).toBe("60");
     }
-}, 10000);
+});
+
+test("a second page joining a channel gets its current signals", async () => {
+    signals = [signal(5)];
+    const first = connect();
+
+    try {
+        const snapshot = await first.next();
+        const second = connect();
+
+        try {
+            expect(await second.next()).toBe(snapshot);
+        } finally {
+            await second.close();
+        }
+    } finally {
+        await first.close();
+    }
+});
+
+test("a socket leaves its old channels, and closing stops polling", async () => {
+    signals = [signal(30)];
+    const client = connect([list(["usdt-usdt"])]);
+
+    try {
+        await client.next();
+        client.subscribe([list(["usdt-idr", "usdt-usdt"])]);
+        await client.next();
+
+        // Both channels hold this route: only the current one may report it.
+        signals = [...signals, signal(31)];
+        await Bun.sleep(TICK * 3);
+        expect(client.pending.map((raw) => diff(raw).channel)).toEqual([
+            "profitPercentage|usdt-idr,usdt-usdt",
+        ]);
+    } finally {
+        await client.close();
+    }
+
+    await Bun.sleep(TICK);
+    const calls = fetchMock.mock.calls.length;
+    await Bun.sleep(TICK * 3);
+    expect(fetchMock.mock.calls.length).toBe(calls);
+});
+
+test("a malformed subscription changes nothing", async () => {
+    signals = [signal(40)];
+    const client = connect();
+
+    try {
+        await client.next();
+        client.subscribe(Array.from({ length: 5 }, () => list(["idr-idr"])));
+        signals = [...signals, signal(41)];
+        expect(diff(await client.next()).channel).toBe("profitPercentage|*");
+    } finally {
+        await client.close();
+    }
+});
+
+async function page(query: string, headers: Record<string, string> = {}) {
+    const response = await app.handle(
+        new Request(`http://localhost/signals${query}`, { headers }),
+    );
+
+    return response.text();
+}
+
+const occurrences = (html: string, text: string) => html.split(text).length - 1;
+
+/** The signals the page hands to the browser, per list. */
+function snapshots(html: string): string[][] {
+    return html
+        .matchAll(/data-signal-snapshot="true">(.*?)<\/script>/gs)
+        .map(([, json = ""]) =>
+            ids(Value.Parse(SnapshotSchema, JSON.parse(json))),
+        )
+        .toArray();
+}
+
+/** What the signals in a page refer to. */
+function catalog(html: string) {
+    const [, json = ""] =
+        /data-signal-catalog="true">(.*?)<\/script>/s.exec(html) ?? [];
+
+    return Value.Parse(CatalogSchema, JSON.parse(json));
+}
+
+test("the page holds each exchange and coin once, for all its lists", async () => {
+    signals = [signal(70, 2, "idr-usdt"), signal(70), signal(71)];
+    const html = await page("?panes=2&route=idr-usdt&route2=usdt-usdt");
+
+    expect(catalog(html)).toEqual({
+        exchanges: [exchange],
+        coins: [
+            { id: 70, cmcId: 70, name: "Coin 70", symbol: "COIN70" },
+            { id: 71, cmcId: 71, name: "Coin 71", symbol: "COIN71" },
+        ],
+    });
+});
+
+test("a page can load the exchanges again", async () => {
+    const response = await app.handle(
+        new Request("http://localhost/signals/exchanges"),
+    );
+
+    expect(await response.json()).toEqual([exchange]);
+});
+
+test("no query opens routes A, B and D beside C", async () => {
+    signals = [
+        signal(24, 2, "idr-usdt"),
+        signal(25, 2, "usdt-usdt"),
+        signal(26, 2, "idr-idr"),
+    ];
+    const html = await page("");
+
+    expect(html).toContain("data-signal-split=");
+    expect(html).toContain("data-fill-screen");
+    expect(snapshots(html)).toEqual([["24-1-2", "26-1-2"], ["25-1-2"]]);
+});
+
+test("one list has its own filter buttons in the navbar", async () => {
+    signals = [signal(20)];
+    const html = await page("?panes=1");
+
+    expect(occurrences(html, "data-signal-pane=")).toBe(1);
+    expect(occurrences(html, "data-signal-controls=")).toBe(1);
+    expect(html).not.toContain("data-signal-split=");
+    expect(html).not.toContain("data-fill-screen");
+    expect(html).not.toContain("data-signal-menu=");
+    expect(snapshots(html)).toEqual([["20-1-2"]]);
+});
+
+test("each split list has a menu in the navbar and its own signals", async () => {
+    signals = [signal(21, 2, "idr-usdt"), signal(22, 2, "usdt-usdt")];
+    const html = await page("?panes=2&route=idr-usdt&route2=usdt-usdt&size=62");
+    const [navbar = ""] = html.split('id="main-content"');
+
+    for (const id of ["signal-controls-1", "signal-controls-2"]) {
+        expect(navbar).toContain(`<form id="${id}"`);
+        expect(html).toContain(`data-signal-pane="${id}"`);
+    }
+
+    expect(occurrences(navbar, "data-signal-menu=")).toBe(2);
+    expect(occurrences(navbar, "data-signal-close=")).toBe(2);
+    expect(html).toContain("flex-grow:62");
+    expect(snapshots(html)).toEqual([["21-1-2"], ["22-1-2"]]);
+});
+
+test("a coin's name cannot break out of the page's data", async () => {
+    const hostile = signal(27);
+    hostile.coin.name = "</script><script>alert(1)</script>";
+    signals = [hostile];
+    const html = await page("?panes=1");
+
+    expect(html).not.toContain("alert(1)</script>");
+    expect(catalog(html).coins[0]?.name).toBe(hostile.coin.name);
+    expect(snapshots(html)).toEqual([["27-1-2"]]);
+});
+
+test("splitting swaps the navbar's filters out with the page", async () => {
+    signals = [signal(23)];
+    const html = await page("?panes=4", { "HX-Request": "true" });
+
+    expect(html).not.toContain("<html");
+    expect(html).toContain('id="page-toolbar"');
+    expect(html).toContain("hx-swap-oob");
+    expect(occurrences(html, "data-signal-controls=")).toBe(4);
+    // Four is the limit, so there is nothing left to split.
+    expect(html).toMatch(/<button id="signal-split"[^>]* disabled/);
+});

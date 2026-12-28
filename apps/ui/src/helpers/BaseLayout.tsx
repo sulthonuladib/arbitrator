@@ -8,11 +8,17 @@ import { Sidebar } from "../views/components/Sidebar";
 type Props = PropsWithChildren<{
     title?: string;
     heading?: string;
+    /** The page's own controls, shown in the navbar. */
+    toolbar?: JSX.Element;
+    /** One screen tall, for a page whose parts scroll on their own. */
+    fillScreen?: boolean;
 }>;
 
 export const BaseLayout = async ({
     title = "E9 - Arbitrator",
     heading,
+    toolbar,
+    fillScreen,
     children,
 }: Props) => {
     return (
@@ -91,7 +97,6 @@ export const BaseLayout = async ({
                         href="/public/dist/drawer-state.js"
                         as="script"
                     />
-                    <script src="/public/dist/drawer-state.js"></script>
 
                     <link
                         rel="preload"
@@ -111,6 +116,13 @@ export const BaseLayout = async ({
                         as="script"
                     />
                     <script src="/public/dist/signal-board.js"></script>
+
+                    <link
+                        rel="preload"
+                        href="/public/dist/signal-split.js"
+                        as="script"
+                    />
+                    <script src="/public/dist/signal-split.js"></script>
 
                     <link
                         rel="preload"
@@ -170,14 +182,22 @@ export const BaseLayout = async ({
                             id="left-drawer"
                             type="checkbox"
                             class="drawer-toggle inline"
+                            /* the script below owns the state, not the
+                               browser's form restore */
+                            autocomplete="off"
                         />
+                        {/* Blocking, and before the sidebar: see drawer-state.ts */}
+                        <script src="/public/dist/drawer-state.js"></script>
 
-                        <div class="drawer-content flex min-h-screen min-w-0 flex-col">
+                        <div
+                            data-fill-screen={fillScreen}
+                            class="drawer-content flex min-h-screen min-w-0 flex-col"
+                        >
                             <progress class="progress w-full"></progress>
-                            <Navbar heading={heading} />
+                            <Navbar heading={heading}>{toolbar}</Navbar>
                             <main
                                 id="main-content"
-                                class="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8"
+                                class="min-w-0 flex-1 overflow-y-auto p-3"
                             >
                                 {children}
                             </main>

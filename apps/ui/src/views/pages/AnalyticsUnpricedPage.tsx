@@ -10,8 +10,14 @@ import type {
 import { lister } from "@arbitrator/sdk";
 
 import { apiErrorMessage, type ApiError } from "../../utils";
-import { SearchIcon } from "../components/icons";
+import {
+    FilterCount,
+    FilterDropdown,
+    FilterOption,
+} from "../components/FilterDropdown";
 import { PageButton } from "../components/PageButton";
+import { ToolbarSearch } from "../components/PageToolbar";
+import { RowsSelect } from "../components/RowsSelect";
 import { SortableHeader } from "../components/SortableHeader";
 import {
     UNPRICED_STATE_LABELS,
@@ -126,26 +132,37 @@ const StateCount = ({
     </span>
 );
 
-export const UnpricedCountPartials = ({ result }: { result: UnpricedResult }) =>
-    result.data ? (
-        <>
-            {UnpricedStateOptions.map((state) => (
-                <hx-partial
-                    hx-target={`#${countId(state)}`}
-                    hx-swap="outerHTML"
-                >
-                    <StateCount
-                        state={state}
-                        count={result.data!.counts[state]}
-                    />
-                </hx-partial>
-            ))}
-        </>
-    ) : (
-        ""
-    );
+const FILTER_COUNT_ID = "unpriced-filter-count";
 
-export const UnpricedFilterBar = async ({
+/** Out-of-band toolbar updates for a list response (the form is static). */
+export const UnpricedToolbarPartials = ({
+    filter,
+    result,
+}: {
+    filter: UnpricedFilter;
+    result: UnpricedResult;
+}) => (
+    <>
+        <hx-partial hx-target={`#${FILTER_COUNT_ID}`} hx-swap="outerHTML">
+            <FilterCount id={FILTER_COUNT_ID} count={filter.state.length} />
+        </hx-partial>
+        {result.data
+            ? UnpricedStateOptions.map((state) => (
+                  <hx-partial
+                      hx-target={`#${countId(state)}`}
+                      hx-swap="outerHTML"
+                  >
+                      <StateCount
+                          state={state}
+                          count={result.data!.counts[state]}
+                      />
+                  </hx-partial>
+              ))
+            : null}
+    </>
+);
+
+export const UnpricedFilterBar = ({
     filter,
     counts,
     exchanges,
@@ -162,63 +179,50 @@ export const UnpricedFilterBar = async ({
         hx-trigger="submit, input delay:300ms"
         hx-sync="this:replace"
         hx-indicator={INDICATOR}
-        class="relative flex flex-col gap-3"
+        class="flex min-w-0 flex-1 basis-full items-center gap-2 @min-[54rem]:basis-0"
     >
-        <span
-            id="unpriced-indicator"
-            class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-        ></span>
+        <ToolbarSearch
+            label="Search coins and exchanges"
+            value={filter.search}
+            indicatorId="unpriced-indicator"
+            class="max-w-md"
+        />
 
-        <div class="flex flex-wrap items-center gap-2">
-            <label class="input min-w-0 w-full sm:w-72">
-                <span class="sr-only">Search coins and exchanges</span>
-                <SearchIcon />
-                <input
-                    type="search"
-                    name="search"
-                    value={filter.search}
-                    placeholder="Search"
-                    autocomplete="off"
-                />
-            </label>
-
-            <label class="select w-full sm:w-40">
-                <span class="sr-only">Exchange</span>
-                <select name="exchangeId">
-                    <option value="" selected={!filter.exchangeId}>
-                        All exchanges
+        <label class="select select-sm w-30 shrink-0 sm:w-36">
+            <span class="sr-only">Exchange</span>
+            <select name="exchangeId">
+                <option value="" selected={!filter.exchangeId}>
+                    All exchanges
+                </option>
+                {exchanges.map((exchange) => (
+                    <option
+                        value={exchange.id.toString()}
+                        selected={filter.exchangeId === exchange.id}
+                        safe
+                    >
+                        {exchange.name}
                     </option>
-                    {exchanges.map((exchange) => (
-                        <option
-                            value={exchange.id.toString()}
-                            selected={filter.exchangeId === exchange.id}
-                            safe
-                        >
-                            {exchange.name}
-                        </option>
-                    ))}
-                </select>
-            </label>
-        </div>
+                ))}
+            </select>
+        </label>
 
-        <fieldset class="flex flex-wrap items-center gap-2">
-            <legend class="sr-only">
-                States to show (none checked shows every state)
-            </legend>
-            {UnpricedStateOptions.map((state) => (
-                <label class="btn btn-sm btn-ghost gap-2 border-base-300 font-normal has-checked:btn-active has-checked:border-base-content/30">
-                    <input
-                        type="checkbox"
-                        class="sr-only"
+        <FilterDropdown countId={FILTER_COUNT_ID} count={filter.state.length}>
+            <fieldset class="flex flex-col gap-2">
+                <legend class="sr-only">
+                    States to show (none checked shows every state)
+                </legend>
+                {UnpricedStateOptions.map((state) => (
+                    <FilterOption
                         name="state"
                         value={state}
+                        label={UNPRICED_STATE_LABELS[state]}
                         checked={filter.state.includes(state)}
-                    />
-                    <span safe>{UNPRICED_STATE_LABELS[state]}</span>
-                    <StateCount state={state} count={counts?.[state]} />
-                </label>
-            ))}
-        </fieldset>
+                    >
+                        <StateCount state={state} count={counts?.[state]} />
+                    </FilterOption>
+                ))}
+            </fieldset>
+        </FilterDropdown>
     </form>
 );
 
@@ -386,19 +390,11 @@ export const UnpricedResults = ({
                                 {data.meta.items}
                             </span>
                         </span>
-                        <label class="select select-sm w-24">
-                            <span class="sr-only">Rows per page</span>
-                            <select name="limit" form={FORM}>
-                                {LIMIT_OPTIONS.map((option) => (
-                                    <option
-                                        value={option.toString()}
-                                        selected={filter.limit === option}
-                                    >
-                                        {option} rows
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                        <RowsSelect
+                            form={FORM}
+                            options={LIMIT_OPTIONS}
+                            limit={filter.limit}
+                        />
                     </div>
                     {data.meta.pages > 1 ? (
                         <div class="join">
@@ -440,37 +436,29 @@ export const UnpricedResults = ({
     );
 };
 
-export const AnalyticsUnpricedPanel = async ({
+export const AnalyticsUnpricedPanel = ({
     filter,
-    exchangeIds,
-    exchanges,
+    result,
+    streaming,
 }: {
     filter: UnpricedFilter;
-    exchangeIds: number[];
-    exchanges: Array<{ id: number; name: string }>;
-}) => {
-    const result = await loadUnpricedCoins(filter, exchangeIds);
-
-    return (
-        <section id="unpriced-list" class="w-full">
-            <div class="card w-full bg-base-100 shadow-sm">
-                <div class="card-body gap-4 p-3 sm:p-6">
-                    {exchangeIds.length < 2 ? (
-                        <div class="alert alert-info" role="status">
-                            <span>
-                                Start at least two exchanges on the Workers page
-                                to stream orderbooks and detect unpriced coins.
-                            </span>
-                        </div>
-                    ) : null}
-                    <UnpricedFilterBar
-                        filter={filter}
-                        counts={result.data?.counts}
-                        exchanges={exchanges}
-                    />
-                    <UnpricedResults filter={filter} result={result} />
-                </div>
+    result: UnpricedResult;
+    /** Whether enough exchanges are started for orderbooks to stream. */
+    streaming: boolean;
+}) => (
+    <section id="unpriced-list" class="w-full">
+        <div class="card w-full bg-base-100 shadow-sm">
+            <div class="card-body gap-4 p-3">
+                {streaming ? null : (
+                    <div class="alert alert-info" role="status">
+                        <span>
+                            Start at least two exchanges on the Workers page to
+                            stream orderbooks and detect unpriced coins.
+                        </span>
+                    </div>
+                )}
+                <UnpricedResults filter={filter} result={result} />
             </div>
-        </section>
-    );
-};
+        </div>
+    </section>
+);

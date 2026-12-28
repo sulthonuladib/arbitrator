@@ -4,60 +4,98 @@ import type {
 } from "@arbitrator/lister/types";
 import { lister } from "@arbitrator/sdk";
 import { Elysia, t } from "elysia";
-import type { Static } from "typebox";
 import { Value } from "typebox/value";
 
 import { BaseLayout } from "../helpers/BaseLayout";
 import { htmx } from "../plugins/htmx";
-import {
-    apiErrorMessage,
-    formatCompact,
-    formatPrice,
-    formatProfitPercentage,
-    toStringArray,
-} from "../utils";
+import { apiErrorMessage } from "../utils";
+import { roundPrice, roundRatio } from "../utils/format";
 import { PageHeading } from "../views/components/PageHeading";
-import { SignalCard } from "../views/components/SignalCard";
+import { PageToolbar } from "../views/components/PageToolbar";
+import { SignalToolbar } from "../views/components/SignalToolbar";
 import {
-    SIGNAL_ROUTES,
-    SignalBoard,
-    SignalPage,
-    parseRoutes,
-    type SignalQuery,
+    changedMetrics,
+    type DiffFrame,
+    type Frame,
+    isSameCard,
+    type Signal,
+    type SignalCoin,
+    type SignalExchange,
+    signalId,
+    type Subscribe,
+    SubscribeSchema,
+} from "../views/pages/signal-frames";
+import {
+    channelOf,
+    parsePanes,
+    routeFilter,
+    type SignalOrderBy,
     type SignalRoute,
-    type SignalsData,
-} from "../views/pages/SignalPage";
-
-const ORDER_BY_VALUES = ["profitPercentage", "profitVolume"] as const;
-
-type OrderBy = (typeof ORDER_BY_VALUES)[number];
+} from "../views/pages/signal-panes";
+import { SignalPage } from "../views/pages/SignalPage";
 
 /** The board never shows more than this many rows, filtered or not. */
 const SIGNAL_LIMIT = 60;
 
-/** `orderBy` picks the stream; it defaults to the profit-percentage board. */
-const orderBySchema = t.Union(
-    [t.Literal("profitPercentage"), t.Literal("profitVolume")],
-    { default: "profitPercentage" },
-);
+/** How often open pages get new numbers. */
+const REFRESH_INTERVAL = 1000;
 
+/**
+ * The first list's filters. Further ones repeat them with a number (`route2`,
+ * `hide2`, …), which `parsePanes` reads from the URL, as leniently as the rest.
+ * No query at all opens `DEFAULT_PANES`, so nothing here may have a default.
+ */
 const signalQuerySchema = t.Object({
-    orderBy: orderBySchema,
+    orderBy: t.Optional(t.String()),
     hide: t.Optional(t.Union([t.String(), t.Array(t.String())])),
     /** Route keys are validated leniently in `parseRoutes`, not by TypeBox. */
     route: t.Optional(t.Union([t.String(), t.Array(t.String())])),
+    /** How many lists to show side by side, up to four. */
+    panes: t.Optional(t.String()),
 });
 
-/** The same `orderBy`/`route` pair, but for the socket's subscription query. */
-const streamQuerySchema = t.Object({
-    orderBy: orderBySchema,
-    route: t.Optional(t.Union([t.String(), t.Array(t.String())])),
+/** The coins that a set of signals names, by CMC ID. */
+type Coins = Map<number, SignalCoin>;
+
+type LoadedSignals =
+    | { ok: true; signals: Signal[]; coins: Coins }
+    | { ok: false; message: string };
+
+/** Only what a card shows, to the digits it shows: the rest is just traffic. */
+const toSignal = (signal: OpportunitySignal): Signal => ({
+    cmcId: signal.cmcId,
+    buyExchangeId: signal.buyExchangeId,
+    sellExchangeId: signal.sellExchangeId,
+    buyExchangeSymbol: signal.buyExchangeSymbol,
+    sellExchangeSymbol: signal.sellExchangeSymbol,
+    buyPrice: roundPrice(signal.buyPrice),
+    sellPrice: roundPrice(signal.sellPrice),
+    // Rupiah, which has no smaller unit in use.
+    buyVolume: Math.round(signal.buyVolume),
+    sellVolume: Math.round(signal.sellVolume),
+    profitPercentage: roundRatio(signal.profitPercentage),
+    profitVolume: Math.round(signal.profitVolume),
 });
+
+const toCoin = ({ id, cmcId, name, symbol }: SignalCoin): SignalCoin => ({
+    id,
+    cmcId,
+    name,
+    symbol,
+});
+
+const toExchange = ({
+    id,
+    name,
+    slug,
+    logo,
+    baseCurrency,
+}: ExchangeSelect): SignalExchange => ({ id, name, slug, logo, baseCurrency });
 
 async function loadSignals(
-    orderBy: OrderBy,
+    orderBy: SignalOrderBy,
     routes: SignalRoute[],
-): Promise<SignalsData> {
+): Promise<LoadedSignals> {
     const { data, error } = await lister.opportunity.get({
         query: {
             orderBy,
@@ -75,7 +113,13 @@ async function loadSignals(
         };
     }
 
-    return { ok: true, signals: data.slice(0, SIGNAL_LIMIT) };
+    const signals = data.slice(0, SIGNAL_LIMIT);
+
+    return {
+        ok: true,
+        signals: signals.map(toSignal),
+        coins: new Map(signals.map(({ coin }) => [coin.cmcId, toCoin(coin)])),
+    };
 }
 
 async function loadExchanges(): Promise<ExchangeSelect[]> {
@@ -104,172 +148,106 @@ type Sendable = {
     send(data: string): void;
 };
 
-/** The route filter as a query param or a client message carries it. */
-const RouteFilterSchema = t.Union([t.String(), t.Array(t.Unknown())]);
+/** A page's socket, and what it has been told. */
+type Client = {
+    socket: Sendable;
+    /** The channels it follows: one per list on its page. */
+    channels: Set<string>;
+    /** By CMC ID. The page keeps them, so each coin is only sent once. */
+    knownCoins: Set<number>;
+};
 
-const FilterMessageSchema = t.Object({
-    orderBy: t.Optional(t.Unknown()),
-    route: t.Optional(RouteFilterSchema),
-});
+/** By socket id: Elysia hands every event its own wrapper of a socket. */
+const clients = new Map<string, Client>();
 
+/** What a room's clients were last sent. */
+type Board = {
+    /** By `signalId`. */
+    signals: Map<string, Signal>;
+    coins: Coins;
+};
+
+/** One channel (`channelOf`), and the clients with a list on it. */
 type Room = {
-    orderBy: OrderBy;
+    channel: string;
+    orderBy: SignalOrderBy;
     routes: SignalRoute[];
-    sockets: Set<Sendable>;
-    signals: OpportunitySignal[];
-    /** Last payload sent for each card, keyed by its DOM id. */
-    cards: Map<string, string>;
-    /** Last formatted metrics per card, for field-level diffs. */
-    metrics: Map<string, CardMetrics>;
-    /** Whether any board has been sent for this room yet. */
-    rendered: boolean;
+    clients: Set<Client>;
+    /** Null before the first load. */
+    board: Board | null;
     busy: boolean;
-    /** Last loaded signals snapshot; skips rendering unchanged boards. */
-    signature: string;
 };
 
 const rooms = new Map<string, Room>();
 
-/** Which channel each connected socket currently subscribes to. */
-const subscriptions = new Map<string, string>();
+/** Send a frame with the coins of its `signals` that are new to the client. */
+function send(client: Client, frame: Frame, signals: Signal[], coins: Coins) {
+    if (client.socket.readyState !== 1) return;
 
-function roomKey(orderBy: OrderBy, routes: SignalRoute[]): string {
-    return `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`;
-}
+    const unknown = new Map<number, SignalCoin>();
 
-const isRouteName = (item: unknown): item is string => typeof item === "string";
+    for (const { cmcId } of signals) {
+        const coin = coins.get(cmcId);
 
-function normalizeRoutes(
-    value: Static<typeof RouteFilterSchema> | undefined,
-): SignalRoute[] {
-    const values = Array.isArray(value)
-        ? value.filter(isRouteName)
-        : value === undefined
-          ? []
-          : [value];
+        if (coin && !client.knownCoins.has(cmcId)) unknown.set(cmcId, coin);
+    }
 
-    // Empty means "no filter": subscribe to the all-routes channel. Selecting
-    // all four checkboxes is the same channel, so canonicalise it to `[]`.
-    const routes = parseRoutes(values);
+    for (const cmcId of unknown.keys()) client.knownCoins.add(cmcId);
 
-    return routes.length === SIGNAL_ROUTES.length ? [] : routes;
-}
-
-function cardId(signal: OpportunitySignal): string {
-    return `signal-card-${signal.cmcId}-${signal.buyExchange.id}-${signal.sellExchange.id}`;
-}
-
-function renderCard(signal: OpportunitySignal): string {
-    return String(<SignalCard signal={signal} />);
-}
-
-function fullBoard(room: Room): string {
-    return JSON.stringify({
-        type: "full",
-        html: String(
-            <SignalBoard
-                data={{ ok: true, signals: room.signals }}
-                filtered={room.routes.length > 0}
-            />,
-        ),
-    });
-}
-
-type CardMetrics = {
-    buyPrice: string;
-    sellPrice: string;
-    profitPercentage: string;
-    profitVolume: string;
-    buyVolume: string;
-    sellVolume: string;
-    rawProfitPercentage: number;
-    rawProfitVolume: number;
-};
-
-function metricsFor(signal: OpportunitySignal): CardMetrics {
-    return {
-        buyPrice: formatPrice(signal.buyPrice),
-        sellPrice: formatPrice(signal.sellPrice),
-        profitPercentage: formatProfitPercentage(signal.profitPercentage),
-        profitVolume: formatCompact(signal.profitVolume),
-        buyVolume: formatCompact(signal.buyVolume),
-        sellVolume: formatCompact(signal.sellVolume),
-        rawProfitPercentage: signal.profitPercentage,
-        rawProfitVolume: signal.profitVolume,
-    };
-}
-
-function sameMetrics(a: CardMetrics | undefined, b: CardMetrics): boolean {
-    if (!a) return false;
-
-    return (
-        a.buyPrice === b.buyPrice &&
-        a.sellPrice === b.sellPrice &&
-        a.profitPercentage === b.profitPercentage &&
-        a.profitVolume === b.profitVolume &&
-        a.buyVolume === b.buyVolume &&
-        a.sellVolume === b.sellVolume &&
-        a.rawProfitPercentage === b.rawProfitPercentage &&
-        a.rawProfitVolume === b.rawProfitVolume
+    client.socket.send(
+        JSON.stringify({
+            ...frame,
+            coins: [...unknown.values()],
+        } satisfies Frame),
     );
 }
 
-type BoardDiff = {
-    added: string[];
-    updated: Array<
-        | { id: string; html: string }
-        | {
-              id: string;
-              metrics: CardMetrics;
-          }
-    >;
-    removed: string[];
-};
+function sendBoard(client: Client, channel: string, board: Board) {
+    const signals = [...board.signals.values()];
 
-function diffCards(
-    previous: Map<string, string>,
-    next: Map<string, string>,
-    previousMetrics: Map<string, CardMetrics>,
-    nextMetrics: Map<string, CardMetrics>,
-): BoardDiff {
-    const added: string[] = [];
-    const updated: BoardDiff["updated"] = [];
-    const removed: string[] = [];
-
-    for (const [id, html] of next) {
-        const before = previous.get(id);
-        const metrics = nextMetrics.get(id);
-
-        if (before === undefined) {
-            added.push(html);
-            continue;
-        }
-
-        if (metrics && !sameMetrics(previousMetrics.get(id), metrics)) {
-            updated.push({ id, metrics });
-            continue;
-        }
-
-        if (before !== html) updated.push({ id, html });
-    }
-
-    for (const id of previous.keys()) {
-        if (!next.has(id)) removed.push(id);
-    }
-
-    return { added, updated, removed };
+    send(
+        client,
+        { type: "full", channel, coins: [], signals },
+        signals,
+        board.coins,
+    );
 }
 
-function sendFullBoard(room: Room) {
-    const payload = fullBoard(room);
+function diffFrame(
+    channel: string,
+    previous: Board["signals"],
+    next: Board["signals"],
+): DiffFrame {
+    const diff: DiffFrame = {
+        type: "diff",
+        channel,
+        coins: [],
+        added: [],
+        updated: [],
+        removed: previous
+            .keys()
+            .filter((id) => !next.has(id))
+            .toArray(),
+    };
 
-    for (const ws of room.sockets) {
-        if (ws.readyState === 1) ws.send(payload);
+    for (const [id, signal] of next) {
+        const before = previous.get(id);
+
+        if (!before || !isSameCard(before, signal)) {
+            diff.added.push(signal);
+            continue;
+        }
+
+        const changed = changedMetrics(before, signal);
+
+        if (changed) diff.updated.push({ id, ...changed });
     }
+
+    return diff;
 }
 
 async function refreshRoom(room: Room) {
-    if (room.busy || room.sockets.size === 0) return;
+    if (room.busy || room.clients.size === 0) return;
     room.busy = true;
 
     try {
@@ -278,115 +256,119 @@ async function refreshRoom(room: Room) {
         // Keep the last good board on a transient error rather than blanking it.
         if (!data.ok) return;
 
-        const { signals } = data;
-        const signature = JSON.stringify(signals);
+        const previous = room.board;
 
-        if (signature === room.signature) {
-            room.rendered = true;
+        const board: Board = {
+            signals: new Map(
+                data.signals.map((signal) => [signalId(signal), signal]),
+            ),
+            coins: data.coins,
+        };
+
+        room.board = board;
+
+        if (!previous) {
+            for (const client of room.clients)
+                sendBoard(client, room.channel, board);
 
             return;
         }
 
-        room.signature = signature;
+        const diff = diffFrame(room.channel, previous.signals, board.signals);
 
-        const cards = new Map(
-            signals.map((signal) => [cardId(signal), renderCard(signal)]),
-        );
+        if (diff.added.length + diff.updated.length + diff.removed.length === 0)
+            return;
 
-        const metrics = new Map(
-            signals.map((signal) => [cardId(signal), metricsFor(signal)]),
-        );
-
-        const diff = diffCards(room.cards, cards, room.metrics, metrics);
-
-        const membershipFlipped =
-            (cards.size === 0) !== (room.cards.size === 0);
-
-        room.signals = signals;
-        room.cards = cards;
-        room.metrics = metrics;
-
-        if (!room.rendered || membershipFlipped) {
-            sendFullBoard(room);
-        } else if (
-            diff.added.length > 0 ||
-            diff.updated.length > 0 ||
-            diff.removed.length > 0
-        ) {
-            const payload = JSON.stringify({ type: "diff", ...diff });
-
-            for (const ws of room.sockets) {
-                if (ws.readyState === 1) ws.send(payload);
-            }
-        }
-
-        room.rendered = true;
+        for (const client of room.clients)
+            send(client, diff, diff.added, board.coins);
     } finally {
         room.busy = false;
     }
 }
 
-function joinRoom(ws: Sendable, orderBy: OrderBy, routes: SignalRoute[]): void {
-    const key = roomKey(orderBy, routes);
-    const currentKey = subscriptions.get(ws.id);
-
-    if (currentKey === key) return;
-
-    if (currentKey) {
-        const oldRoom = rooms.get(currentKey);
-
-        if (oldRoom) {
-            oldRoom.sockets.delete(ws);
-
-            if (oldRoom.sockets.size === 0) rooms.delete(currentKey);
-        }
-    }
-
-    let room = rooms.get(key);
+function joinRoom(
+    client: Client,
+    orderBy: SignalOrderBy,
+    routes: SignalRoute[],
+) {
+    const channel = channelOf({ orderBy, routes });
+    let room = rooms.get(channel);
 
     if (!room) {
         room = {
+            channel,
             orderBy,
             routes,
-            sockets: new Set(),
-            signals: [],
-            cards: new Map(),
-            metrics: new Map(),
-            rendered: false,
+            clients: new Set(),
+            board: null,
             busy: false,
-            signature: "",
         };
-        rooms.set(key, room);
+        rooms.set(channel, room);
     }
 
-    room.sockets.add(ws);
-    subscriptions.set(ws.id, key);
-    startTimer();
+    room.clients.add(client);
 
-    if (room.rendered) {
-        if (ws.readyState === 1) ws.send(fullBoard(room));
-    } else {
-        void refreshRoom(room);
+    if (room.board) sendBoard(client, channel, room.board);
+    else void refreshRoom(room);
+}
+
+function leaveRoom(client: Client, channel: string) {
+    const room = rooms.get(channel);
+
+    if (!room) return;
+
+    room.clients.delete(client);
+
+    if (room.clients.size === 0) rooms.delete(channel);
+}
+
+function clientOf(socket: Sendable): Client {
+    let client = clients.get(socket.id);
+
+    if (!client) {
+        client = { socket, channels: new Set(), knownCoins: new Set() };
+        clients.set(socket.id, client);
     }
+
+    return client;
+}
+
+/** Follow exactly these lists; ones the client already follows stay as is. */
+function subscribe(client: Client, lists: Subscribe["lists"]) {
+    const current = client.channels;
+
+    const wanted = new Map(
+        lists.map(({ orderBy, routes }) => {
+            const list = { orderBy, routes: routeFilter(routes) };
+
+            return [channelOf(list), list];
+        }),
+    );
+
+    client.channels = new Set(wanted.keys());
+
+    for (const channel of current) {
+        if (!wanted.has(channel)) leaveRoom(client, channel);
+    }
+
+    for (const [channel, { orderBy, routes }] of wanted) {
+        if (!current.has(channel)) joinRoom(client, orderBy, routes);
+    }
+
+    syncTimer();
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
-function broadcast() {
-    for (const room of rooms.values()) {
-        if (room.sockets.size > 0) void refreshRoom(room);
-    }
+function refreshRooms() {
+    for (const room of rooms.values()) void refreshRoom(room);
 }
 
-/** Run one shared interval only while at least one socket is subscribed. */
-function startTimer() {
-    if (timer) return;
-    timer = setInterval(broadcast, 500);
-    broadcast();
-}
-
-function stopTimer() {
-    if (timer && subscriptions.size === 0) {
+/** Run one shared interval only while at least one list is followed. */
+function syncTimer() {
+    if (rooms.size > 0) {
+        timer ??= setInterval(refreshRooms, REFRESH_INTERVAL);
+    } else if (timer) {
         clearInterval(timer);
         timer = null;
     }
@@ -398,27 +380,42 @@ export const SignalController = new Elysia({
 })
     .use(htmx())
 
-    .get("/signals", { query: signalQuerySchema }, async ({ query, hx }) => {
-        // `hide` is a repeated query param, a single value, or nothing.
-        const filters: SignalQuery = {
-            orderBy: query.orderBy,
-            hide: toStringArray(query.hide),
-            routes: parseRoutes(toStringArray(query.route)),
-        };
+    .get("/signals", { query: signalQuerySchema }, async ({ request, hx }) => {
+        const panes = parsePanes(new URL(request.url).searchParams);
 
-        const [data, exchanges] = await Promise.all([
-            loadSignals(filters.orderBy, normalizeRoutes(filters.routes)),
+        const [boards, exchanges] = await Promise.all([
+            Promise.all(
+                panes.map((pane) => loadSignals(pane.orderBy, pane.routes)),
+            ),
             loadExchanges(),
         ]);
 
+        const toolbar = <SignalToolbar panes={panes} exchanges={exchanges} />;
+
+        const coins = new Map(
+            boards.flatMap((board) => (board.ok ? [...board.coins] : [])),
+        );
+
+        const page = (
+            <SignalPage
+                panes={panes}
+                boards={boards}
+                catalog={{
+                    exchanges: exchanges.map(toExchange),
+                    coins: [...coins.values()],
+                }}
+            />
+        );
+
         if (!hx.isHTMX) {
             return (
-                <BaseLayout title="Arbitrator - Signals" heading="Signals">
-                    <SignalPage
-                        query={filters}
-                        data={data}
-                        exchanges={exchanges}
-                    />
+                <BaseLayout
+                    title="Arbitrator - Signals"
+                    heading="Signals"
+                    toolbar={toolbar}
+                    fillScreen={panes.length > 1}
+                >
+                    {page}
                 </BaseLayout>
             );
         }
@@ -426,54 +423,26 @@ export const SignalController = new Elysia({
         return (
             <>
                 <PageHeading heading="Signals" oob />
-                <title>Signals</title>
-                <SignalPage query={filters} data={data} exchanges={exchanges} />
+                <title>Arbitrator - Signals</title>
+                <PageToolbar oob>{toolbar}</PageToolbar>
+                {page}
             </>
         );
     })
 
+    /** For a page that meets an exchange added after it was opened. */
+    .get("/signals/exchanges", async () =>
+        (await loadExchanges()).map(toExchange),
+    )
+
+    /** One socket per page: it names its lists and gets their signals. */
     .ws("/signals/ws", {
-        query: streamQuerySchema,
-        open(ws) {
-            const socket: Sendable = ws;
-            joinRoom(socket, ws.query.orderBy, normalizeRoutes(ws.query.route));
-        },
         message(ws, message) {
-            const key = subscriptions.get(ws.id);
-            const room = key ? rooms.get(key) : undefined;
-
-            if (!room) return;
-
-            if (!Value.Check(FilterMessageSchema, message)) return;
-            const payload = message;
-
-            const orderBy =
-                payload.orderBy === "profitPercentage" ||
-                payload.orderBy === "profitVolume"
-                    ? payload.orderBy
-                    : room.orderBy;
-
-            const routes = normalizeRoutes(payload.route);
-
-            if (roomKey(orderBy, routes) === key) return;
-            const socket: Sendable = ws;
-            joinRoom(socket, orderBy, routes);
+            if (!Value.Check(SubscribeSchema, message)) return;
+            subscribe(clientOf(ws), message.lists);
         },
         close(ws) {
-            const key = subscriptions.get(ws.id);
-
-            if (key) {
-                const room = rooms.get(key);
-
-                if (room) {
-                    const socket: Sendable = ws;
-                    room.sockets.delete(socket);
-
-                    if (room.sockets.size === 0) rooms.delete(key);
-                }
-            }
-
-            subscriptions.delete(ws.id);
-            stopTimer();
+            subscribe(clientOf(ws), []);
+            clients.delete(ws.id);
         },
     });

@@ -3,6 +3,7 @@ import { Elysia } from "elysia";
 import { BaseLayout } from "../helpers/BaseLayout";
 import { htmx } from "../plugins/htmx";
 import { PageHeading } from "../views/components/PageHeading";
+import { PageToolbar } from "../views/components/PageToolbar";
 import { InternalServerErrorPage, NotFoundPage } from "../views/pages/Error";
 
 export const ErrorPageController = new Elysia({
@@ -15,6 +16,7 @@ export const ErrorPageController = new Elysia({
             return (
                 <>
                     <PageHeading heading="Not Found" oob />
+                    <PageToolbar oob />
                     <NotFoundPage />
                 </>
             );
@@ -31,6 +33,7 @@ export const ErrorPageController = new Elysia({
             return (
                 <>
                     <PageHeading heading="Internal Server Error" oob />
+                    <PageToolbar oob />
                     <InternalServerErrorPage />
                 </>
             );

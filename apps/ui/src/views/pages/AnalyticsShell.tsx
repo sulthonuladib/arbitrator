@@ -3,20 +3,27 @@ import { lister } from "@arbitrator/sdk";
 import { senderClient } from "../../sender.client";
 import {
     AnalyticsFailuresPanel,
+    failingExchanges,
+    FailureFilterBar,
+    loadFailures,
     parseFailureFilter,
     type FailureFilter,
     type FailureFilterInput,
 } from "./AnalyticsFailuresPage";
 import {
     AnalyticsTransferGapsPanel,
+    loadTransferGaps,
     parseTransferGapFilter,
+    TransferGapFilterBar,
     type TransferGapFilter,
     type TransferGapFilterInput,
 } from "./AnalyticsPage";
 import { type AnalyticsTab, AnalyticsTabs } from "./AnalyticsTabs";
 import {
     AnalyticsUnpricedPanel,
+    loadUnpricedCoins,
     parseUnpricedFilter,
+    UnpricedFilterBar,
     type UnpricedFilter,
     type UnpricedFilterInput,
 } from "./AnalyticsUnpricedPage";
@@ -71,39 +78,71 @@ export async function exchangeOptions() {
     return data.data;
 }
 
-export const AnalyticsShell = async ({ view }: { view: AnalyticsView }) => {
+/**
+ * The navbar toolbar and the page body, rendered from one load: the toolbar's
+ * counts and options come from the same data as the results.
+ */
+export async function renderAnalytics(view: AnalyticsView) {
     if (view.tab === "transfer-gaps") {
-        return (
-            <div class="flex flex-col gap-4">
-                <AnalyticsTabs active={view.tab} />
-                <AnalyticsTransferGapsPanel {...view.transferGaps} />
-            </div>
-        );
+        const filter = view.transferGaps;
+        const result = await loadTransferGaps(filter);
+
+        return {
+            toolbar: (
+                <>
+                    <AnalyticsTabs active={view.tab} />
+                    <TransferGapFilterBar
+                        filter={filter}
+                        counts={result.data?.counts}
+                    />
+                </>
+            ),
+            content: (
+                <AnalyticsTransferGapsPanel filter={filter} result={result} />
+            ),
+        };
     }
 
     if (view.tab === "failures") {
-        return (
-            <div class="flex flex-col gap-4">
-                <AnalyticsTabs active={view.tab} />
-                <AnalyticsFailuresPanel filter={view.failures} />
-            </div>
-        );
+        const filter = view.failures;
+        const result = await loadFailures();
+
+        return {
+            toolbar: (
+                <>
+                    <AnalyticsTabs active={view.tab} />
+                    <FailureFilterBar
+                        filter={filter}
+                        exchanges={failingExchanges(result)}
+                    />
+                </>
+            ),
+            content: <AnalyticsFailuresPanel filter={filter} result={result} />,
+        };
     }
 
+    const filter = view.unpriced;
     const exchanges = await exchangeOptions();
     const exchangeIds = await startedExchangeIds(exchanges);
+    const result = await loadUnpricedCoins(filter, exchangeIds);
 
-    return (
-        <div class="flex flex-col gap-4">
-            <AnalyticsTabs active={view.tab} />
+    return {
+        toolbar: (
+            <>
+                <AnalyticsTabs active={view.tab} />
+                <UnpricedFilterBar
+                    filter={filter}
+                    counts={result.data?.counts}
+                    exchanges={exchanges}
+                />
+            </>
+        ),
+        content: (
             <AnalyticsUnpricedPanel
-                filter={view.unpriced}
-                exchangeIds={exchangeIds}
-                exchanges={exchanges.map((exchange) => ({
-                    id: exchange.id,
-                    name: exchange.name,
-                }))}
+                filter={filter}
+                result={result}
+                streaming={exchangeIds.length >= 2}
             />
-        </div>
-    );
-};
+        ),
+    };
+}

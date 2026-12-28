@@ -1,44 +1,59 @@
-import { Type } from "typebox";
-import { Value } from "typebox/value";
+import { SignalBoard } from "../../src/views/components/SignalBoard";
+import {
+    type CardView,
+    metricTexts,
+    SignalCard,
+} from "../../src/views/components/SignalCard";
+import {
+    type CardSignal,
+    type Frame,
+    FrameSchema,
+    isSameCard,
+    type Signal,
+    signalId,
+    SnapshotSchema,
+    type Subscribe,
+} from "../../src/views/pages/signal-frames";
+import { channelOf } from "../../src/views/pages/signal-panes";
+import {
+    BOARD_REFRESH_EVENT,
+    type BoardRefreshDetail,
+    paneElements,
+    readPane,
+} from "./board-state";
+import {
+    canAnimateCards,
+    cardView,
+    markCardControls,
+    saveCardMotion,
+    saveCardView,
+} from "./card-view";
+import {
+    learn,
+    parseJson,
+    readCatalog,
+    reloadExchanges,
+    toCard,
+} from "./signal-catalog";
 
 /**
- * Signal board live updates over a plain WebSocket. The server sends JSON
- * frames: `{type:"full", html}` replaces the board, `{type:"diff", added,
- * updated, removed}` patches only the changed cards.
+ * Draws the signal lists and keeps them live over one WebSocket for the whole
+ * page. The server only sends data (see `signal-frames.ts`): `full` holds a
+ * channel's signals, `diff` what changed in them since. The exchanges and coins
+ * they name are kept in `signal-catalog.ts`.
  */
-type CardMetrics = {
-    buyPrice: string;
-    sellPrice: string;
-    profitPercentage: string;
-    profitVolume: string;
-    buyVolume: string;
-    sellVolume: string;
-    rawProfitPercentage: number;
-    rawProfitVolume: number;
-};
 
-type DiffFrame = {
-    type: "diff";
-    added: string[];
-    updated: Array<
-        { id: string; html: string } | { id: string; metrics: CardMetrics }
-    >;
-    removed: string[];
-};
+type Signals = Map<string, Signal>;
 
-type FullFrame = { type: "full"; html: string };
+/** The latest signals of every channel (`channelOf`) a list is on. */
+const channels = new Map<string, Signals>();
 
-type Frame = FullFrame | DiffFrame;
-
-const isFullFrame = (value: Frame): value is FullFrame => value.type === "full";
-
-let socket: WebSocket | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-let reconnectDelay = 500;
-let currentUrl = "";
+/** What each list's cards were last drawn from. */
+const drawn = new WeakMap<HTMLElement, { view: CardView; signals: Signals }>();
 
 type HtmxApi = { process?: (el: Element) => void };
 
+/** Cards carry `hx-*` attributes, which htmx only finds in its own swaps. */
 function process(root: Element) {
     // SAFETY: htmx is loaded as a classic script before this bundle and exposes
     // the global object with `process`.
@@ -47,262 +62,329 @@ function process(root: Element) {
     api?.process?.(root);
 }
 
-function refreshBoardState() {
-    document.dispatchEvent(new CustomEvent("signal-board:refresh"));
+/** Signals with an exchange that was added after the page opened wait for it. */
+function toCards(signals: Iterable<Signal>): CardSignal[] {
+    const cards: CardSignal[] = [];
+    let isMissing = false;
+
+    for (const signal of signals) {
+        const card = toCard(signal);
+
+        if (card) cards.push(card);
+        else isMissing = true;
+    }
+
+    if (isMissing) void drawMissing();
+
+    return cards;
 }
 
-function replaceBoard(html: string) {
-    const board = document.getElementById("signal-board");
-
-    if (!board) return;
-    board.innerHTML = html;
-    process(board);
-    refreshBoardState();
+async function drawMissing() {
+    if (await reloadExchanges()) drawAll();
 }
 
-const METRIC_KEYS = [
-    "buyPrice",
-    "sellPrice",
-    "profitPercentage",
-    "profitVolume",
-    "buyVolume",
-    "sellVolume",
-] as const;
+function createCard(signal: CardSignal, view: CardView): Element | null {
+    const template = document.createElement("template");
+    template.innerHTML = String(SignalCard({ signal, view }));
 
-function patchMetrics(card: HTMLElement, metrics: CardMetrics) {
-    for (const key of METRIC_KEYS) {
-        const node = card.querySelector<HTMLElement>(
-            `[data-signal-metric="${key}"]`,
+    return template.content.firstElementChild;
+}
+
+/** Write only the numbers that read differently now. */
+function updateCard(
+    card: HTMLElement,
+    before: Signal,
+    after: Signal,
+    view: CardView,
+) {
+    const old = metricTexts(before, view);
+    const next = metricTexts(after, view);
+
+    for (const node of card.querySelectorAll<HTMLElement>(
+        "[data-signal-metric]",
+    )) {
+        // SAFETY: `SignalCard` only puts metric names in this attribute.
+        const name = node.dataset.signalMetric as keyof typeof next;
+        const { html, title } = next[name];
+
+        if (html !== old[name].html) node.innerHTML = html;
+
+        if (title && title !== old[name].title) node.title = title;
+    }
+
+    card.dataset.profitPercentage = String(after.profitPercentage);
+    card.dataset.profitVolume = String(after.profitVolume);
+}
+
+/** Bring drawn cards from one set of signals to the next. */
+function updateList(
+    list: Element,
+    before: Signals,
+    after: Signals,
+    view: CardView,
+) {
+    const cards = new Map(
+        Array.from(
+            list.querySelectorAll<HTMLElement>("[data-signal-id]"),
+            (card) => [card.dataset.signalId, card],
+        ),
+    );
+
+    for (const [id, card] of cards) {
+        if (!id || !after.has(id)) card.remove();
+    }
+
+    const redrawn: Signal[] = [];
+
+    for (const [id, signal] of after) {
+        const old = before.get(id);
+        const card = cards.get(id);
+
+        if (card && old === signal) continue;
+
+        if (card && old && isSameCard(old, signal))
+            updateCard(card, old, signal, view);
+        else redrawn.push(signal);
+    }
+
+    for (const signal of toCards(redrawn)) {
+        const card = cards.get(signalId(signal));
+        const next = createCard(signal, view);
+
+        if (!next) continue;
+
+        if (card) card.replaceWith(next);
+        else list.append(next);
+        process(next);
+    }
+}
+
+/** Show a list's current signals; `live` when they just came in. */
+function draw(pane: HTMLElement, live: boolean) {
+    const { orderBy, routes } = readPane(pane);
+    const signals = channels.get(channelOf({ orderBy, routes }));
+    const board = pane.querySelector("[data-signal-board]");
+
+    // A list that just changed routes keeps its cards until the new ones come.
+    if (!signals || !board) return;
+
+    const view = cardView();
+    const before = drawn.get(pane);
+    const list = board.querySelector("[data-signal-list]");
+
+    if (list && before?.view === view && signals.size > 0) {
+        updateList(list, before.signals, signals, view);
+    } else {
+        board.innerHTML = String(
+            SignalBoard({
+                signals: toCards(signals.values()),
+                filtered: routes.length > 0,
+                view,
+            }),
         );
-
-        if (node) node.textContent = metrics[key];
+        process(board);
     }
 
-    card.dataset.profitPercentage = String(metrics.rawProfitPercentage);
-    card.dataset.profitVolume = String(metrics.rawProfitVolume);
+    drawn.set(pane, { view, signals });
+    pane.dispatchEvent(
+        new CustomEvent<BoardRefreshDetail>(BOARD_REFRESH_EVENT, {
+            bubbles: true,
+            detail: { live },
+        }),
+    );
 }
 
-function patchBoard(frame: DiffFrame) {
-    const list = document.getElementById("signal-list");
-
-    if (!list) return;
-
-    for (const id of frame.removed) {
-        document.getElementById(id)?.remove();
-    }
-
-    for (const item of frame.updated) {
-        const existing = document.getElementById(item.id);
-
-        if (!existing) continue;
-
-        if ("metrics" in item) {
-            patchMetrics(existing, item.metrics);
-            continue;
-        }
-
-        const template = document.createElement("template");
-
-        template.innerHTML = item.html;
-        const next = template.content.firstElementChild;
-
-        if (next) {
-            existing.replaceWith(next);
-            process(next);
-        }
-    }
-
-    for (const html of frame.added) {
-        const template = document.createElement("template");
-
-        template.innerHTML = html;
-        const node = template.content.firstElementChild;
-
-        if (node) {
-            list.appendChild(node);
-            process(node);
-        }
-    }
-
-    refreshBoardState();
+function drawAll() {
+    for (const pane of paneElements()) draw(pane, false);
 }
 
-const FullFrameSchema = Type.Object({
-    type: Type.Literal("full"),
-    html: Type.String(),
-});
+/**
+ * Redraw in the other card size with a crossfade. The sizes fit a different
+ * number of columns, so moving each card to its new place would send them all
+ * across each other.
+ */
+function fadeToSize() {
+    // Older browsers have no view transitions: they switch at once.
+    if (!canAnimateCards() || !("startViewTransition" in document)) {
+        drawAll();
 
-const CardMetricsSchema = Type.Object({
-    buyPrice: Type.String(),
-    sellPrice: Type.String(),
-    profitPercentage: Type.String(),
-    profitVolume: Type.String(),
-    buyVolume: Type.String(),
-    sellVolume: Type.String(),
-    rawProfitPercentage: Type.Number(),
-    rawProfitVolume: Type.Number(),
-});
-
-const UpdatedItemSchema = Type.Union([
-    Type.Object({ id: Type.String(), html: Type.String() }),
-    Type.Object({ id: Type.String(), metrics: CardMetricsSchema }),
-]);
-
-const DiffFrameSchema = Type.Object({
-    type: Type.Literal("diff"),
-    added: Type.Array(Type.String()),
-    updated: Type.Array(UpdatedItemSchema),
-    removed: Type.Array(Type.String()),
-});
-
-function parseFrame(raw: string): Frame | null {
-    let value: unknown;
-
-    try {
-        value = JSON.parse(raw);
-    } catch {
-        return null;
+        return;
     }
 
-    if (Value.Check(FullFrameSchema, value)) return value;
+    // Rejects when a second click cuts the fade short; the cards are right.
+    document.startViewTransition(drawAll).ready.catch(() => {});
+}
 
-    if (Value.Check(DiffFrameSchema, value)) return value;
+const byId = (signals: Signal[]): Signals =>
+    new Map(signals.map((signal) => [signalId(signal), signal]));
 
-    return null;
+/** A channel's signals after this frame; null for one the page has left. */
+function applyFrame(frame: Frame): Signals | null {
+    if (frame.type === "full") return byId(frame.signals);
+
+    const known = channels.get(frame.channel);
+
+    if (!known) return null;
+
+    const next = new Map(known);
+
+    for (const id of frame.removed) next.delete(id);
+
+    for (const { id, ...metrics } of frame.updated) {
+        const signal = next.get(id);
+
+        if (signal) next.set(id, { ...signal, ...metrics });
+    }
+
+    for (const signal of frame.added) next.set(signalId(signal), signal);
+
+    return next;
 }
 
 function handleFrame(raw: string) {
-    const parsed = parseFrame(raw);
+    const frame = parseJson(FrameSchema, raw);
 
-    if (!parsed) return;
+    if (!frame) return;
 
-    if (isFullFrame(parsed)) replaceBoard(parsed.html);
-    else patchBoard(parsed);
+    // Each coin only comes once, even in a frame for a list that just left.
+    learn(frame);
+    const signals = applyFrame(frame);
+
+    if (!signals) return;
+
+    channels.set(frame.channel, signals);
+
+    for (const pane of paneElements()) {
+        if (channelOf(readPane(pane)) === frame.channel) draw(pane, true);
+    }
 }
 
-function closeSocket() {
-    if (reconnectTimer) clearTimeout(reconnectTimer);
+const MIN_RECONNECT_DELAY = 500;
+const MAX_RECONNECT_DELAY = 10_000;
+
+let socket: WebSocket | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let reconnectDelay = MIN_RECONNECT_DELAY;
+
+/** Tell the server which lists the page has now; it answers for new ones. */
+function subscribe() {
+    const panes = paneElements().map(readPane);
+    const wanted = new Set(panes.map(channelOf));
+
+    for (const channel of channels.keys()) {
+        if (!wanted.has(channel)) channels.delete(channel);
+    }
+
+    if (socket?.readyState !== WebSocket.OPEN) return;
+
+    const message: Subscribe = {
+        lists: panes.map(({ orderBy, routes }) => ({ orderBy, routes })),
+    };
+
+    socket.send(JSON.stringify(message));
+}
+
+function connect() {
     reconnectTimer = undefined;
-    socket?.close();
-    socket = null;
-}
-
-function connect(url: string) {
-    closeSocket();
-    currentUrl = url;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${protocol}//${window.location.host}${url}`);
+    const ws = new WebSocket(`${protocol}//${window.location.host}/signals/ws`);
 
     socket = ws;
 
     ws.addEventListener("open", () => {
-        reconnectDelay = 500;
+        reconnectDelay = MIN_RECONNECT_DELAY;
+        subscribe();
     });
 
     ws.addEventListener("message", (event) => {
-        if (ws !== socket) return;
-
-        if (event.data instanceof Blob) {
-            void event.data.text().then((text) => handleFrame(text));
-
-            return;
-        }
-
-        handleFrame(String(event.data));
+        if (ws === socket) handleFrame(String(event.data));
     });
 
     ws.addEventListener("close", () => {
         if (ws !== socket) return;
         socket = null;
-        scheduleReconnect();
+        reconnectTimer = setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
     });
 
     ws.addEventListener("error", () => ws.close());
 }
 
-function scheduleReconnect() {
-    if (!currentUrl || reconnectTimer) return;
-    const delay = reconnectDelay;
+function disconnect() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = undefined;
+    const ws = socket;
 
-    reconnectDelay = Math.min(reconnectDelay * 2, 10_000);
-    reconnectTimer = setTimeout(() => {
-        reconnectTimer = undefined;
-
-        if (currentUrl) connect(currentUrl);
-    }, delay);
+    socket = null;
+    ws?.close();
+    channels.clear();
 }
 
-function sendSubscription() {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    const form = document.querySelector<HTMLFormElement>("#signal-controls");
+/** Start a new list from the signals the server put in the page. */
+function drawFirst(pane: HTMLElement) {
+    const channel = channelOf(readPane(pane));
 
-    const orderBy = form?.querySelector<HTMLSelectElement>(
-        'select[name="orderBy"]',
-    )?.value;
+    // Another list's live signals are newer than the ones in the page.
+    if (!channels.has(channel) || socket?.readyState !== WebSocket.OPEN) {
+        const signals = parseJson(
+            SnapshotSchema,
+            pane.querySelector("[data-signal-snapshot]")?.textContent ?? "",
+        );
 
-    const routes = Array.from(
-        form?.querySelectorAll<HTMLInputElement>(
-            'input[name="route"]:checked',
-        ) ?? [],
-    ).map((input) => input.value);
+        if (signals) channels.set(channel, byId(signals));
+    }
 
-    const allRoutes = form?.querySelectorAll<HTMLInputElement>(
-        'input[name="route"]',
-    ).length;
-
-    const filtered = routes.length > 0 && routes.length < (allRoutes ?? 0);
-
-    socket.send(
-        JSON.stringify({
-            orderBy:
-                orderBy === "profitVolume"
-                    ? "profitVolume"
-                    : "profitPercentage",
-            route: filtered ? routes : [],
-        }),
-    );
+    draw(pane, false);
 }
 
-function init() {
-    const live = document.getElementById("signal-live");
+/** Splitting, closing and page navigation swap lists in and out. */
+function syncPage() {
+    markCardControls();
+    const panes = paneElements();
 
-    if (!live) {
-        closeSocket();
+    if (panes.length === 0) {
+        disconnect();
 
         return;
     }
 
-    const url = live.dataset.signalStream;
+    readCatalog();
 
-    if (!url) return;
+    for (const pane of panes) {
+        if (!drawn.has(pane)) drawFirst(pane);
+    }
 
-    if (url === currentUrl && socket?.readyState === WebSocket.OPEN) return;
-    connect(url);
-
-    const form = document.querySelector<HTMLFormElement>("#signal-controls");
-
-    form?.addEventListener("change", (event) => {
-        const target = event.target;
-
-        if (!(
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLSelectElement
-        ))
-            return;
-
-        if (target.name !== "orderBy" && target.name !== "route") return;
-        sendSubscription();
-    });
+    if (socket || reconnectTimer) subscribe();
+    else connect();
 }
+
+document.addEventListener("change", (event) => {
+    const target = event.target;
+
+    if (!(
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement
+    ))
+        return;
+
+    if (target.name === "card-view") {
+        saveCardView(target.value === "compact" ? "compact" : "comfortable");
+        fadeToSize();
+    } else if (target.name === "orderBy" || target.name === "route") {
+        subscribe();
+        drawAll();
+    } else if (
+        target.name === "card-motion" &&
+        target instanceof HTMLInputElement
+    ) {
+        saveCardMotion(target.checked);
+    }
+});
+
+document.addEventListener("htmx:after:swap", syncPage);
 
 if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", syncPage);
 } else {
-    init();
+    syncPage();
 }
-
-// Re-init after htmx page navigation swaps the signals page in.
-document.addEventListener("htmx:after:swap", () => {
-    if (document.getElementById("signal-live")) init();
-    else closeSocket();
-});

@@ -7,6 +7,23 @@
 }
 
 /*
+  The whole UI at 90%, as if the browser were zoomed out: sizes are in `rem`, so
+  they follow the root font size. Media queries ignore it, so the breakpoints
+  (Tailwind's defaults) are scaled along. `drawer-state.ts` repeats `lg`.
+*/
+@theme {
+    --breakpoint-sm: 36rem;
+    --breakpoint-md: 43.2rem;
+    --breakpoint-lg: 57.6rem;
+    --breakpoint-xl: 72rem;
+    --breakpoint-2xl: 86.4rem;
+}
+
+html {
+    font-size: 90%;
+}
+
+/*
   The default border color has changed to `currentColor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still
   looks the same as it did with Tailwind CSS v3.
@@ -40,6 +57,23 @@
     position-area: bottom span-left;
     position-try-fallbacks: flip-block, flip-inline;
     margin: 0.25rem 0;
+}
+
+/*
+  Mark the row under the pointer in every table. The mix is opaque so pinned
+  cells, which paint their own background over scrolled content, can share it.
+  Mixed in sRGB because oklab leaves it invisible on near-black themes.
+  Empty-state rows (one cell spanning the table) are not rows to track.
+*/
+@media (hover: hover) {
+    .table tbody tr:not(:has(> [colspan])):hover,
+    .table tbody tr:not(:has(> [colspan])):hover > th {
+        background-color: color-mix(
+            in srgb,
+            var(--color-base-content) 10%,
+            var(--color-base-100)
+        );
+    }
 }
 
 ::selection {
@@ -92,4 +126,59 @@ input {
 
 .signal-ring {
     border-color: var(--signal-color);
+}
+
+/*
+  Split signal lists: the page is exactly one screen tall and each list scrolls
+  on its own, so there is no page scroll that could reach the footer.
+
+  Marked with an attribute, never with `:has()`: on an element around the lists
+  it makes the browser restyle the whole page whenever a card comes or goes.
+*/
+.drawer-content[data-fill-screen] {
+    height: 100dvh;
+    min-height: 0;
+
+    > main {
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    > footer {
+        display: none;
+    }
+}
+
+/*
+  Split lists and compact cards get as many columns as fit the list, not the
+  window, so cards stay about the same size however lists are resized. Beside
+  another list there are always two or more: a single column stretches its cards.
+*/
+[data-signal-list] {
+    --card-width: 12rem;
+    --card-max: 100%;
+}
+
+[data-signal-list="compact"] {
+    --card-width: 11.25rem;
+
+    /* Two still fit beside each other on a phone. */
+    @media (width < 36rem) {
+        --card-width: 9.5rem;
+    }
+}
+
+[data-signal-split] [data-signal-list],
+[data-signal-list="compact"] {
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(var(--card-width), var(--card-max)), 1fr)
+    );
+}
+
+@media (width >= 36rem) {
+    [data-signal-split] [data-signal-list] {
+        /* Half the list, less half the gap and room for rounding. */
+        --card-max: calc(50% - 0.5rem);
+    }
 }

@@ -65,16 +65,16 @@ export function wrapWorkerRowPartial(slug: string, html: string): string {
 }
 
 /**
- * Toolbar for the bulk actions. The buttons submit the enclosing
- * `#workers-bulk-form` so htmx serialises every checked `slugs` input into one
- * POST. `workers-selection.ts` keeps the count, select-all and disabled state
- * in sync across row morphs; without JS the form still posts checked boxes.
+ * The bulk actions. The buttons include `#workers-bulk-form` from the page so
+ * htmx serialises every checked `slugs` input into one POST.
+ * `workers-selection.ts` keeps the count, select-all and disabled state in sync
+ * across row morphs.
  */
 const WorkersBulkBar = () => (
     <div class="flex flex-wrap items-center gap-2">
         <button
             type="button"
-            class="btn btn-outline btn-success btn-xs sm:btn-sm"
+            class="btn btn-outline btn-success btn-sm max-sm:px-2"
             data-worker-bulk-start="true"
             hx-post="/workers/start-batch"
             hx-include="#workers-bulk-form"
@@ -88,7 +88,7 @@ const WorkersBulkBar = () => (
         </button>
         <button
             type="button"
-            class="btn btn-outline btn-error btn-xs sm:btn-sm"
+            class="btn btn-outline btn-error btn-sm max-sm:px-2"
             data-worker-bulk-stop="true"
             hx-post="/workers/stop-batch"
             hx-include="#workers-bulk-form"
@@ -104,9 +104,43 @@ const WorkersBulkBar = () => (
             <span data-worker-selected-count="true" class="tabular-nums">
                 0
             </span>
-            selected
+            <span class="max-sm:sr-only">selected</span>
         </span>
     </div>
+);
+
+export const WorkersToolbar = () => (
+    <>
+        <WorkersBulkBar />
+        <div class="ml-auto flex items-center gap-1 sm:gap-2">
+            <span
+                id="workers-indicator"
+                class="htmx-indicator loading loading-spinner loading-xs"
+            ></span>
+            <button
+                type="button"
+                class="btn btn-ghost btn-sm max-sm:btn-square"
+                hx-get="/workers/list"
+                hx-target="#workers-results"
+                hx-swap="outerHTML"
+                hx-indicator="#workers-indicator"
+                aria-label="Refresh worker status"
+            >
+                <RefreshIcon /> <span class="max-sm:hidden">Refresh</span>
+            </button>
+            <button
+                type="button"
+                class="btn btn-ghost btn-sm max-sm:px-2"
+                hx-post="/workers/reconcile"
+                hx-swap="none"
+                hx-indicator="#workers-indicator"
+                title="Re-read metadata from the lister and re-pack workers"
+                aria-label="Recompute workers from current metadata"
+            >
+                Recompute
+            </button>
+        </div>
+    </>
 );
 
 const WorkersTable = ({
@@ -232,38 +266,7 @@ export const WorkersPage = ({ data }: { data: WorkersData }) => {
         <div class="flex flex-col gap-6">
             <section id="workers-list" class="w-full">
                 <div class="card w-full bg-base-100 shadow-sm">
-                    <div class="card-body gap-4 p-3 sm:p-6">
-                        <header class="flex flex-wrap items-center justify-between gap-3">
-                            <WorkersBulkBar />
-                            <div class="flex items-center gap-2">
-                                <span
-                                    id="workers-indicator"
-                                    class="htmx-indicator loading loading-spinner loading-sm"
-                                ></span>
-                                <button
-                                    type="button"
-                                    class="btn btn-ghost btn-sm"
-                                    hx-get="/workers/list"
-                                    hx-target="#workers-results"
-                                    hx-swap="outerHTML"
-                                    hx-indicator="#workers-indicator"
-                                    aria-label="Refresh worker status"
-                                >
-                                    <RefreshIcon /> Refresh
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-ghost btn-sm"
-                                    hx-post="/workers/reconcile"
-                                    hx-swap="none"
-                                    hx-indicator="#workers-indicator"
-                                    title="Re-read metadata from the lister and re-pack workers"
-                                    aria-label="Recompute workers from current metadata"
-                                >
-                                    Recompute
-                                </button>
-                            </div>
-                        </header>
+                    <div class="card-body p-3">
                         <div id="workers-live" {...wsAttributes}>
                             <WorkersResults data={data} />
                         </div>

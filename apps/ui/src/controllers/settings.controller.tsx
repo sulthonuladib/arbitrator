@@ -8,6 +8,7 @@ import { htmx } from "../plugins/htmx";
 import { apiErrorMessage, exchangePairKey, parseRupiahAmount } from "../utils";
 import { ValidationErrorList } from "../views/components/FormErrors";
 import { PageHeading } from "../views/components/PageHeading";
+import { PageToolbar } from "../views/components/PageToolbar";
 import {
     RoutingSettings,
     SettingsPage,
@@ -102,6 +103,7 @@ export const SettingsController = new Elysia({
         return (
             <>
                 <PageHeading heading="Settings" oob />
+                <PageToolbar oob />
                 <title>Settings</title>
                 <SettingsPage data={data} />
             </>

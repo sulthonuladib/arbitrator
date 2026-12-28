@@ -181,7 +181,7 @@ export const CoinRoutePanel = ({ data }: PanelProps) => {
                     </thead>
                     <tbody>
                         {exchanges.map((from) => (
-                            <tr class="hover:bg-base-200/60">
+                            <tr>
                                 <th
                                     scope="row"
                                     class="sticky left-0 z-10 border-r border-base-300 bg-base-100"

@@ -1,57 +1,10 @@
-import type {
-    ExchangeSelect,
-    OpportunitySignal,
-} from "@arbitrator/lister/types";
-
-import { VolumeIcon, VolumeOffIcon } from "../components/icons";
-import { SignalCard } from "../components/SignalCard";
-
-export type SignalOrderBy = "profitPercentage" | "profitVolume";
-
-export type SignalQuery = {
-    orderBy: SignalOrderBy;
-    /** Exchange slugs whose signals are hidden (either leg). */
-    hide: string[];
-    /** Transfer routes to show; empty means all four. */
-    routes: SignalRoute[];
-};
+import { controlsId } from "../components/SignalToolbar";
+import type { Catalog, Signal } from "./signal-frames";
+import type { SignalPane } from "./signal-panes";
 
 export type SignalsData =
-    | { ok: true; signals: OpportunitySignal[] }
+    | { ok: true; signals: Signal[] }
     | { ok: false; message: string };
-
-const ORDER_BY_OPTIONS: Array<{ value: SignalOrderBy; label: string }> = [
-    { value: "profitPercentage", label: "Profit %" },
-    { value: "profitVolume", label: "Profit volume" },
-];
-
-export const SIGNAL_ROUTES = [
-    { key: "idr-usdt", letter: "A", label: "IDR → USDT" },
-    { key: "usdt-idr", letter: "B", label: "USDT → IDR" },
-    { key: "usdt-usdt", letter: "C", label: "USDT → USDT" },
-    // Only reachable once two IDR-quoted venues (Indodax + Pintu) are started.
-    { key: "idr-idr", letter: "D", label: "IDR → IDR" },
-] as const;
-
-export type SignalRoute = (typeof SIGNAL_ROUTES)[number]["key"];
-
-const SIGNAL_ROUTE_KEYS: readonly string[] = SIGNAL_ROUTES.map(
-    (route) => route.key,
-);
-
-/** Whether `value` names one of the four transfer routes. */
-export function isSignalRoute(value: string): value is SignalRoute {
-    return SIGNAL_ROUTE_KEYS.includes(value);
-}
-
-export function parseRoutes(values: string[]): SignalRoute[] {
-    const selected = new Set(values.filter(isSignalRoute));
-
-    return SIGNAL_ROUTES.values()
-        .map((route) => route.key)
-        .filter((key) => selected.has(key))
-        .toArray();
-}
 
 const ALARM_TRACKS = [
     { track: 1, file: "audio.mp3" },
@@ -61,7 +14,7 @@ const ALARM_TRACKS = [
     { track: 5, file: "5times-alarm.mp3" },
 ];
 
-export const SignalAlarm = () => (
+const SignalAlarm = () => (
     <>
         {ALARM_TRACKS.map(({ track, file }) => (
             <audio
@@ -74,267 +27,120 @@ export const SignalAlarm = () => (
     </>
 );
 
-const RouteFilter = ({ routes }: { routes: SignalRoute[] }) => {
-    const active = new Set<string>(routes);
-    const filtered = routes.length > 0 && routes.length < SIGNAL_ROUTES.length;
+/** Safe inside a script element, which a `<` in a coin's name could close. */
+const toJson = (data: Catalog | Signal[]) =>
+    JSON.stringify(data).replaceAll("<", "\\u003c");
+
+/**
+ * What a list starts from. Only the browser knows which card size the device
+ * uses, so `signal-stream.ts` draws these signals instead of the server.
+ */
+const BoardData = ({ data }: { data: SignalsData | undefined }) => {
+    if (data?.ok) {
+        return (
+            <script type="application/json" data-signal-snapshot="true">
+                {toJson(data.signals)}
+            </script>
+        );
+    }
 
     return (
-        <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
-            <summary class="btn btn-outline btn-sm">
-                Routes
-                <span id="signal-route-count">
-                    {filtered
-                        ? ` (${routes.length}/${SIGNAL_ROUTES.length})`
-                        : ""}
-                </span>
-            </summary>
-            <ul class="dropdown-content menu z-50 w-64 flex-nowrap rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
-                {SIGNAL_ROUTES.map((route) => (
-                    <li>
-                        <label class="flex cursor-pointer items-center gap-2">
-                            <input
-                                type="checkbox"
-                                name="route"
-                                value={route.key}
-                                class="checkbox checkbox-sm"
-                                checked={!filtered || active.has(route.key)}
-                            />
-                            <span
-                                class={`signal-${route.key} signal-bg size-2.5 shrink-0 rounded-full`}
-                                aria-hidden="true"
-                            ></span>
-                            <span>Rute {route.letter}</span>
-                            <span class="ml-auto text-xs font-normal opacity-60">
-                                {route.label}
-                            </span>
-                        </label>
-                    </li>
-                ))}
-            </ul>
-        </details>
+        <div class="alert alert-error" role="alert">
+            <div>
+                <p class="font-medium">Unable to load signals.</p>
+                <p class="text-sm opacity-80" safe>
+                    {data?.message ?? "No data."}
+                </p>
+            </div>
+        </div>
     );
 };
 
-export const SignalControls = ({
-    query,
-    exchanges,
-}: {
-    query: SignalQuery;
-    exchanges: ExchangeSelect[];
-}) => (
-    <form
-        id="signal-controls"
-        onsubmit="return false"
-        class="flex flex-wrap items-center gap-2"
-    >
-        <label class="select select-bordered w-40">
-            <span class="sr-only">Sort by</span>
-            <select name="orderBy">
-                {ORDER_BY_OPTIONS.map((option) => (
-                    <option
-                        value={option.value}
-                        selected={query.orderBy === option.value}
-                    >
-                        {option.label}
-                    </option>
-                ))}
-            </select>
-        </label>
-
-        <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
-            <summary class="btn btn-outline btn-sm">
-                Exchanges
-                <span id="signal-hide-count">
-                    {query.hide.length > 0 ? ` (${query.hide.length})` : ""}
-                </span>
-            </summary>
-            <ul class="dropdown-content menu z-50 max-h-96 w-60 flex-nowrap overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
-                {exchanges.length === 0 ? (
-                    <li class="px-3 py-2 text-sm opacity-60">
-                        No exchanges yet
-                    </li>
-                ) : (
-                    exchanges.map((exchange) => (
-                        <li>
-                            <label class="flex cursor-pointer items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    name="hide"
-                                    value={exchange.slug}
-                                    class="checkbox checkbox-sm"
-                                    checked={query.hide.includes(exchange.slug)}
-                                />
-                                <img
-                                    src={exchange.logo}
-                                    alt=""
-                                    loading="lazy"
-                                    class="size-4 rounded-full object-contain"
-                                />
-                                <span class="truncate" safe>
-                                    {exchange.name}
-                                </span>
-                            </label>
-                        </li>
-                    ))
-                )}
-            </ul>
-        </details>
-
-        <RouteFilter routes={query.routes} />
-
-        <div class="ml-auto flex items-center gap-2">
-            <button
-                id="signal-audio-mute"
-                type="button"
-                class="btn btn-ghost btn-sm btn-square"
-                aria-label="Mute signal alarm"
-                aria-pressed="false"
-                title="Mute signal alarm"
-            >
-                <VolumeIcon class="signal-audio-sound size-4" />
-                <VolumeOffIcon class="signal-audio-muted hidden size-4" />
-            </button>
-            <label class="flex items-center gap-2">
-                <span class="sr-only">Signal alarm volume</span>
-                <input
-                    id="signal-audio-volume"
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value="50"
-                    class="range range-xs w-24"
-                />
-            </label>
-            <output
-                id="signal-audio-volume-value"
-                for="signal-audio-volume"
-                class="w-9 text-xs font-bold tabular-nums opacity-70"
-            >
-                50%
-            </output>
-        </div>
-    </form>
+/** Drag, or use the arrow keys, to resize the panes on either side. */
+const PaneDivider = ({ before, after }: { before: number; after: number }) => (
+    <div
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-label="Resize the lists on either side"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round((before / (before + after)) * 100)}
+        data-signal-divider="true"
+        class="divider divider-horizontal m-0 w-3 [--divider-color:var(--color-base-content)] hover:divider-primary focus-visible:divider-primary active:divider-primary shrink-0 cursor-col-resize touch-none outline-none select-none max-sm:hidden"
+    ></div>
 );
 
-export const SignalBoard = ({
-    data,
-    filtered = false,
-}: {
-    data: SignalsData;
-    /** Whether the board only holds some of the four routes. */
-    filtered?: boolean;
-}) => {
-    if (!data.ok) {
-        return (
-            <div class="alert alert-error" role="alert">
-                <div>
-                    <p class="font-medium">Unable to load signals.</p>
-                    <p class="text-sm opacity-80" safe>
-                        {data.message}
-                    </p>
+type Props = {
+    panes: SignalPane[];
+    /** One per pane, in the same order. */
+    boards: SignalsData[];
+};
+
+type PageProps = Props & {
+    /** The exchanges and coins that the signals name by ID. */
+    catalog: Catalog;
+};
+
+const SplitPanes = ({ panes, boards }: Props) => (
+    // On a phone each list takes nearly the full width: swipe between them.
+    <section
+        id="signals"
+        data-signal-split="true"
+        aria-label="Signal lists"
+        class="flex h-full overflow-x-auto max-sm:snap-x max-sm:snap-mandatory max-sm:gap-2"
+    >
+        {panes.map((pane, index) => {
+            const previous = panes[index - 1];
+
+            return (
+                <>
+                    {previous ? (
+                        <PaneDivider before={previous.size} after={pane.size} />
+                    ) : null}
+                    {/* Always wide enough for two cards: one alone looks lost. */}
+                    <div
+                        role="region"
+                        aria-label={`List ${index + 1}`}
+                        data-signal-pane={controlsId(index)}
+                        style={`flex-grow:${pane.size}`}
+                        class="card min-w-[26rem] basis-0 bg-base-100 -outline-offset-2 shadow-xl data-signal-active:outline-primary max-sm:min-w-[94%] max-sm:snap-start"
+                    >
+                        <div
+                            data-signal-board="true"
+                            class="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]"
+                        >
+                            <BoardData data={boards[index]} />
+                        </div>
+                    </div>
+                </>
+            );
+        })}
+    </section>
+);
+
+const LonePane = ({ boards }: Props) => (
+    <section id="signals" class="w-full">
+        <div class="card w-full bg-base-100 shadow-xl">
+            <div class="card-body gap-4 p-3" data-signal-pane={controlsId(0)}>
+                <div data-signal-board="true">
+                    <BoardData data={boards[0]} />
                 </div>
             </div>
-        );
-    }
+        </div>
+    </section>
+);
 
-    if (data.signals.length === 0) {
-        return (
-            <div class="py-16 text-center">
-                <p class="font-medium">
-                    {filtered
-                        ? "No profitable signals for this route"
-                        : "No profitable signals"}
-                </p>
-                <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
-                    {filtered ? (
-                        <>
-                            Widen the route filter or{" "}
-                            <a href="/workers" class="link">
-                                start more exchanges
-                            </a>
-                            .
-                        </>
-                    ) : (
-                        <>
-                            <a href="/workers" class="link">
-                                Start at least two exchanges
-                            </a>{" "}
-                            to stream transferable coins.
-                        </>
-                    )}
-                </p>
-            </div>
-        );
-    }
+export const SignalPage = ({ panes, boards, catalog }: PageProps) => {
+    const Lists = panes.length === 1 ? LonePane : SplitPanes;
 
     return (
         <>
-            <div
-                id="signal-list"
-                data-signal-list="true"
-                class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 min-[52rem]:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8"
-            >
-                {data.signals.map((signal) => (
-                    <SignalCard signal={signal} />
-                ))}
-            </div>
-            {/* Shown by `signal-board.ts` when the local filters hide every card. */}
-            <div id="signal-filter-empty" class="hidden py-16 text-center">
-                <p class="font-medium">No signals for these filters</p>
-                <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
-                    Widen the exchange or route filter to see the board again.
-                </p>
-            </div>
-        </>
-    );
-};
-
-export const SignalPage = ({
-    query,
-    data,
-    exchanges,
-}: {
-    query: SignalQuery;
-    data: SignalsData;
-    exchanges: ExchangeSelect[];
-}) => {
-    const params = new URLSearchParams({ orderBy: query.orderBy });
-
-    // All four routes is the same channel as no filter: keep the URL canonical.
-    if (query.routes.length !== SIGNAL_ROUTES.length) {
-        for (const route of query.routes) params.append("route", route);
-    }
-
-    const streamAttributes = {
-        "data-signal-stream": `/signals/ws?${params.toString()}`,
-    };
-
-    return (
-        <div class="flex flex-col gap-6">
             <SignalAlarm />
-            <section id="signals" class="w-full">
-                <div class="card w-full bg-base-100 shadow-xl">
-                    <div class="card-body gap-4 p-4 sm:p-8">
-                        <div id="signal-live" {...streamAttributes}>
-                            <SignalControls
-                                query={query}
-                                exchanges={exchanges}
-                            />
-                            <div class="mt-4" id="signal-board">
-                                <SignalBoard
-                                    data={data}
-                                    filtered={
-                                        query.routes.length > 0 &&
-                                        query.routes.length <
-                                            SIGNAL_ROUTES.length
-                                    }
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </div>
+            <script type="application/json" data-signal-catalog="true">
+                {toJson(catalog)}
+            </script>
+            <Lists panes={panes} boards={boards} />
+        </>
     );
 };

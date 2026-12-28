@@ -14,7 +14,12 @@ import { ChainEditModalContent } from "../views/components/ChainEditModalContent
 import { ChainTableRow } from "../views/components/ChainTableRow";
 import { ValidationErrorList } from "../views/components/FormErrors";
 import { PageHeading } from "../views/components/PageHeading";
-import { ChainPage, ChainResults } from "../views/pages/ChainPage";
+import { PageToolbar } from "../views/components/PageToolbar";
+import {
+    ChainPage,
+    ChainResults,
+    ChainToolbar,
+} from "../views/pages/ChainPage";
 
 /** Add form rules; `formParse` turns failures into the inline error list. */
 const chainBody = t.Object({
@@ -47,7 +52,11 @@ export const ChainController = new Elysia({
 
             if (!hx.isHTMX) {
                 return (
-                    <BaseLayout title="Arbitrator - Chains" heading="Chains">
+                    <BaseLayout
+                        title="Arbitrator - Chains"
+                        heading="Chains"
+                        toolbar={<ChainToolbar {...resolvedQuery(query)} />}
+                    >
                         <ChainPage {...resolvedQuery(query)} />
                     </BaseLayout>
                 );
@@ -57,6 +66,9 @@ export const ChainController = new Elysia({
                 <>
                     <PageHeading heading="Chains" oob />
                     <title>Chains</title>
+                    <PageToolbar oob>
+                        <ChainToolbar {...resolvedQuery(query)} />
+                    </PageToolbar>
                     <ChainPage {...resolvedQuery(query)} />
                 </>
             );

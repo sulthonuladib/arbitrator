@@ -4,8 +4,10 @@ import { lister } from "@arbitrator/sdk";
 
 import { senderClient } from "../../sender.client";
 import { apiErrorMessage, type ApiError } from "../../utils";
-import { SearchIcon } from "../components/icons";
+import { RefreshIcon } from "../components/icons";
 import { PageButton } from "../components/PageButton";
+import { ToolbarSearch } from "../components/PageToolbar";
+import { RowsSelect } from "../components/RowsSelect";
 
 const LIMIT_OPTIONS = [10, 20, 50, 100];
 
@@ -152,56 +154,45 @@ export const FailureFilterBar = ({
         hx-trigger="submit, input delay:300ms"
         hx-sync="this:replace"
         hx-indicator={INDICATOR}
-        class="relative flex flex-col gap-3"
+        class="flex min-w-0 flex-1 basis-full items-center gap-2 @min-[54rem]:basis-0"
     >
-        <span
-            id="failure-indicator"
-            class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-        ></span>
+        <ToolbarSearch
+            label="Search coins, symbols and errors"
+            value={filter.search}
+            indicatorId="failure-indicator"
+            class="max-w-md"
+        />
 
-        <div class="flex flex-wrap items-center gap-2">
-            <label class="input min-w-0 w-full sm:w-72">
-                <span class="sr-only">Search coins, symbols and errors</span>
-                <SearchIcon />
-                <input
-                    type="search"
-                    name="search"
-                    value={filter.search}
-                    placeholder="Search"
-                    autocomplete="off"
-                />
-            </label>
-
-            <label class="select w-full sm:w-48">
-                <span class="sr-only">Exchange</span>
-                <select name="exchange">
-                    <option value="" selected={!filter.exchange}>
-                        All exchanges
+        <label class="select select-sm w-30 shrink-0 sm:w-36">
+            <span class="sr-only">Exchange</span>
+            <select name="exchange">
+                <option value="" selected={!filter.exchange}>
+                    All exchanges
+                </option>
+                {exchanges.map((slug) => (
+                    <option
+                        value={slug}
+                        selected={filter.exchange === slug}
+                        safe
+                    >
+                        {slug}
                     </option>
-                    {exchanges.map((slug) => (
-                        <option
-                            value={slug}
-                            selected={filter.exchange === slug}
-                            safe
-                        >
-                            {slug}
-                        </option>
-                    ))}
-                </select>
-            </label>
+                ))}
+            </select>
+        </label>
 
-            <button
-                type="button"
-                class="btn btn-ghost btn-sm sm:ml-auto"
-                hx-get="/analytics/failures/list"
-                hx-include={`#${FORM}`}
-                hx-target={`#${RESULTS}`}
-                hx-swap="outerMorph"
-                hx-indicator={INDICATOR}
-            >
-                Refresh
-            </button>
-        </div>
+        <button
+            type="button"
+            class="btn btn-ghost btn-sm ml-auto max-sm:btn-square"
+            hx-get="/analytics/failures/list"
+            hx-include={`#${FORM}`}
+            hx-target={`#${RESULTS}`}
+            hx-swap="outerMorph"
+            hx-indicator={INDICATOR}
+            aria-label="Refresh failures"
+        >
+            <RefreshIcon /> <span class="max-sm:hidden">Refresh</span>
+        </button>
     </form>
 );
 
@@ -436,19 +427,11 @@ export const FailureResults = ({
                             </span>{" "}
                             of <span class="tabular-nums">{total}</span>
                         </span>
-                        <label class="select select-sm w-24">
-                            <span class="sr-only">Rows per page</span>
-                            <select name="limit" form={FORM}>
-                                {LIMIT_OPTIONS.map((option) => (
-                                    <option
-                                        value={option.toString()}
-                                        selected={filter.limit === option}
-                                    >
-                                        {option} rows
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                        <RowsSelect
+                            form={FORM}
+                            options={LIMIT_OPTIONS}
+                            limit={filter.limit}
+                        />
                     </div>
                     {pages > 1 ? (
                         <div class="join">
@@ -527,28 +510,28 @@ export const FailureResults = ({
     );
 };
 
-export const AnalyticsFailuresPanel = async ({
-    filter,
-}: {
-    filter: FailureFilter;
-}) => {
-    const result = await loadFailures();
-
-    const exchanges = [
-        ...new Set([
-            ...result.rows.map((row) => row.exchangeSlug),
-            ...result.exchangeErrors.map((row) => row.exchangeSlug),
-        ]),
+/** Exchange slugs that currently report a failure, for the filter options. */
+export const failingExchanges = (result: FailureResult) =>
+    [
+        ...new Set(
+            [...result.rows, ...result.exchangeErrors].map(
+                (row) => row.exchangeSlug,
+            ),
+        ),
     ].sort();
 
-    return (
-        <section id="failure-list" class="w-full">
-            <div class="card w-full bg-base-100 shadow-sm">
-                <div class="card-body gap-4 p-3 sm:p-6">
-                    <FailureFilterBar filter={filter} exchanges={exchanges} />
-                    <FailureResults filter={filter} result={result} />
-                </div>
+export const AnalyticsFailuresPanel = ({
+    filter,
+    result,
+}: {
+    filter: FailureFilter;
+    result: FailureResult;
+}) => (
+    <section id="failure-list" class="w-full">
+        <div class="card w-full bg-base-100 shadow-sm">
+            <div class="card-body p-3">
+                <FailureResults filter={filter} result={result} />
             </div>
-        </section>
-    );
-};
+        </div>
+    </section>
+);

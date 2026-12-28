@@ -122,6 +122,15 @@ beforeAll(() => {
 
             if (url.pathname === "/market/4") return Response.json(market);
 
+            if (url.pathname === "/cryptocurrency")
+                return Response.json({ data: [coin], meta });
+
+            if (url.pathname === "/exchange")
+                return Response.json({ data: [exchange], meta });
+
+            if (url.pathname === "/chain")
+                return Response.json({ data: [chain], meta });
+
             if (url.pathname === "/cryptocurrency/1/routes")
                 return Response.json({ exchanges: [], routes: [] });
 
@@ -415,3 +424,31 @@ test("transfer routes are a reloadable workspace destination", async () => {
     expect(response.status).toBe(200);
     expect(html).toContain('id="coin-workspace-identity"');
 });
+
+for (const [path, name] of [
+    ["/coins", "coin"],
+    ["/markets", "market"],
+    ["/chain", "chain"],
+] as const) {
+    test(`${path}: the list controls sit in the navbar, outside the page body`, async () => {
+        const response = await app.handle(
+            new Request(`http://localhost${path}`),
+        );
+
+        const html = await response.text();
+        const [navbar = "", page = ""] = html.split('id="main-content"');
+
+        expect(navbar).toContain('id="page-toolbar"');
+        expect(navbar).toContain(`id="${name}-filter"`);
+        expect(page).not.toContain(`id="${name}-filter"`);
+        // Sorting and paging still submit the form from across the document.
+        expect(page).toContain(`form="${name}-filter"`);
+    });
+
+    test(`${path}: an htmx page response replaces the previous toolbar`, async () => {
+        const html = await (await request(path)).text();
+
+        expect(html).toMatch(/id="page-toolbar"[^>]*hx-swap-oob="true"/);
+        expect(html).toContain(`id="${name}-filter"`);
+    });
+}

@@ -51,7 +51,7 @@ function pairDisplay(key: string, exchangeById: Map<number, SettingsExchange>) {
 
 const SettingsError = ({ message }: { message: string }) => (
     <div class="card w-full bg-base-100 shadow-sm">
-        <div class="card-body gap-4 p-4 sm:p-6">
+        <div class="card-body gap-4 p-3">
             <div class="alert alert-error" role="alert">
                 <div>
                     <p class="font-medium">Unable to load settings.</p>
@@ -146,6 +146,47 @@ const ExchangePicker = ({
     </details>
 );
 
+/** Shared by both forms so fields and buttons line up between the rows. */
+const FIELD_GRID =
+    "grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]";
+
+/** The spinner is out of flow, so the label stays centered while it is hidden. */
+const SubmitButton = ({
+    label,
+    indicatorId,
+}: {
+    label: string;
+    indicatorId: string;
+}) => (
+    <button type="submit" class="btn relative sm:w-36">
+        <span
+            id={indicatorId}
+            class="htmx-indicator loading loading-spinner loading-xs absolute left-2"
+            aria-hidden="true"
+        ></span>
+        {label}
+    </button>
+);
+
+/** One setting on the board: its name on the left, its controls on the right. */
+const SettingRow = ({
+    title,
+    description,
+    children,
+}: {
+    title: string;
+    description: JSX.Element;
+    children: JSX.Element;
+}) => (
+    <div class="grid gap-3 py-4 first:pt-0 last:pb-0 @3xl:grid-cols-[14rem_minmax(0,1fr)] @3xl:gap-6">
+        <header class="flex flex-col">
+            <h2 class="text-base/5 font-semibold">{title}</h2>
+            <div class="text-sm/5 text-base-content/70">{description}</div>
+        </header>
+        {children}
+    </div>
+);
+
 export const RoutingSettings = ({
     settings,
     exchanges,
@@ -157,7 +198,7 @@ export const RoutingSettings = ({
     const disabled = settings.disabledRoutingPairs;
 
     return (
-        <section id="routing-settings" class="flex flex-col gap-4">
+        <section id="routing-settings" class="flex min-w-0 flex-col gap-3">
             <FormErrorRegion id="routing-error" />
 
             {exchanges.length < 2 ? (
@@ -179,40 +220,26 @@ export const RoutingSettings = ({
                         "hx-status:422": "target:#routing-error swap:innerHTML",
                         "hx-status:5xx": "swap:none",
                     }}
-                    class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                    class={FIELD_GRID}
                 >
                     <input type="hidden" name="action" value="disable" />
                     <ExchangePicker name="exchangeAId" exchanges={exchanges} />
                     <ExchangePicker name="exchangeBId" exchanges={exchanges} />
-                    <button type="submit" class="btn sm:mb-0">
-                        <span
-                            id="routing-save-indicator"
-                            class="htmx-indicator loading loading-spinner loading-xs"
-                            aria-hidden="true"
-                        ></span>
-                        Disable route
-                    </button>
+                    <SubmitButton
+                        label="Disable route"
+                        indicatorId="routing-save-indicator"
+                    />
                 </form>
             )}
 
             {disabled.length > 0 ? (
                 <div class="overflow-x-auto">
-                    <table class="table table-sm w-full [&_td]:px-2 [&_th]:px-2">
+                    <table class="table table-sm w-full table-fixed [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-4 sm:[&_th]:px-4">
                         <thead>
                             <tr>
-                                <th
-                                    scope="col"
-                                    class="text-xs font-medium text-base-content/60"
-                                >
-                                    Exchange A
-                                </th>
-                                <th
-                                    scope="col"
-                                    class="text-xs font-medium text-base-content/60"
-                                >
-                                    Exchange B
-                                </th>
-                                <th scope="col" class="w-20 text-right">
+                                <th scope="col">Exchange A</th>
+                                <th scope="col">Exchange B</th>
+                                <th scope="col" class="w-20 sm:w-36">
                                     <span class="sr-only">Action</span>
                                 </th>
                             </tr>
@@ -246,7 +273,7 @@ export const RoutingSettings = ({
                                                 </span>
                                             </div>
                                         </td>
-                                        <td class="text-right">
+                                        <td class="text-center">
                                             <form
                                                 hx-patch="/settings/routing"
                                                 hx-target="#routing-settings"
@@ -298,88 +325,81 @@ const SettingsBody = ({
     settings: Settings;
     exchanges: SettingsExchange[];
 }) => (
-    <div class="flex flex-col gap-4">
-        <div class="card w-full bg-base-100 shadow-sm">
-            <div class="card-body gap-4 p-4 sm:p-6">
-                <header>
-                    <h2 class="card-title text-base">Search</h2>
-                </header>
+    <div class="card @container w-full bg-base-100 shadow-sm">
+        <div class="card-body gap-0 divide-y divide-base-300 p-3">
+            <SettingRow
+                title="Search"
+                description={
+                    <label for="settings-minimum-volume">
+                        Minimum search volume
+                    </label>
+                }
+            >
+                <div class="flex min-w-0 flex-col gap-3">
+                    <FormErrorRegion id="settings-error" />
 
-                <FormErrorRegion id="settings-error" />
+                    <form
+                        id="volume-form"
+                        hx-patch="/settings"
+                        hx-swap="none"
+                        hx-indicator="#volume-save-indicator"
+                        data-hx-disable="find button[type=submit]"
+                        {...{
+                            "hx-status:422":
+                                "target:#settings-error swap:innerHTML",
+                            "hx-status:5xx": "swap:none",
+                            "hx-on:settings-validation-error":
+                                ariaInvalidHandler(),
+                        }}
+                        class={FIELD_GRID}
+                    >
+                        <div class="flex min-w-0 flex-col gap-1.5">
+                            <label class="input flex w-full items-center gap-2">
+                                <input
+                                    id="settings-minimum-volume"
+                                    name="minimumSearchVolume"
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    required
+                                    data-rupiah-input="true"
+                                    value={formatRupiahAmount(
+                                        settings.minimumSearchVolume,
+                                    )}
+                                    aria-describedby="settings-minimum-volume-error"
+                                    class="min-w-0 grow tabular-nums"
+                                />
+                                <span class="text-sm text-base-content/60">
+                                    Rupiah
+                                </span>
+                            </label>
+                            <span
+                                id="settings-minimum-volume-error"
+                                data-field-error="minimumSearchVolume"
+                                class="text-sm text-error"
+                                hidden
+                            ></span>
+                        </div>
+                        <SubmitButton
+                            label="Save"
+                            indicatorId="volume-save-indicator"
+                        />
+                    </form>
+                </div>
+            </SettingRow>
 
-                <form
-                    id="volume-form"
-                    hx-patch="/settings"
-                    hx-swap="none"
-                    hx-indicator="#volume-save-indicator"
-                    data-hx-disable="find button[type=submit]"
-                    {...{
-                        "hx-status:422":
-                            "target:#settings-error swap:innerHTML",
-                        "hx-status:5xx": "swap:none",
-                        "hx-on:settings-validation-error": ariaInvalidHandler(),
-                    }}
-                    class="flex flex-wrap items-end gap-3"
-                >
-                    <div class="flex min-w-0 flex-col gap-1.5">
-                        <label
-                            for="settings-minimum-volume"
-                            class="text-sm font-medium"
-                        >
-                            Minimum search volume
-                        </label>
-                        <label class="input flex w-full items-center gap-2 sm:w-64">
-                            <input
-                                id="settings-minimum-volume"
-                                name="minimumSearchVolume"
-                                type="text"
-                                inputmode="numeric"
-                                autocomplete="off"
-                                required
-                                data-rupiah-input="true"
-                                value={formatRupiahAmount(
-                                    settings.minimumSearchVolume,
-                                )}
-                                aria-describedby="settings-minimum-volume-error"
-                                class="min-w-0 grow tabular-nums"
-                            />
-                            <span class="text-sm text-base-content/60">
-                                Rupiah
-                            </span>
-                        </label>
-                        <span
-                            id="settings-minimum-volume-error"
-                            data-field-error="minimumSearchVolume"
-                            class="text-sm text-error"
-                            hidden
-                        ></span>
-                    </div>
-                    <button type="submit" class="btn">
-                        <span
-                            id="volume-save-indicator"
-                            class="htmx-indicator loading loading-spinner loading-xs"
-                            aria-hidden="true"
-                        ></span>
-                        Save
-                    </button>
-                </form>
-            </div>
-        </div>
-
-        <div class="card w-full bg-base-100 shadow-sm">
-            <div class="card-body gap-4 p-4 sm:p-6">
-                <header>
-                    <h2 class="card-title text-base">Market routing</h2>
-                </header>
-
+            <SettingRow
+                title="Market routing"
+                description="Disabled exchange pairs"
+            >
                 <RoutingSettings settings={settings} exchanges={exchanges} />
-            </div>
+            </SettingRow>
         </div>
     </div>
 );
 
 export const SettingsPage = ({ data }: { data: SettingsData }) => (
-    <section id="settings-panel" class="mx-auto w-full max-w-4xl">
+    <section id="settings-panel" class="w-full">
         {data.ok ? (
             <SettingsBody settings={data.settings} exchanges={data.exchanges} />
         ) : (

@@ -83,69 +83,6 @@ export function timeAgo(date: Date) {
     }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Signal formatting (en-ID: 1.234.567,89; compact volume: 277,45M)            */
-/* -------------------------------------------------------------------------- */
-
-/** Cap so dust prices stay readable instead of printing dozens of digits. */
-const MAX_PRICE_DECIMALS = 12;
-
-/** Formatters cached by decimal count (prices repeat the same few magnitudes). */
-const priceFormatters = new Map<number, Intl.NumberFormat>();
-
-function getPriceFormatter(decimals: number): Intl.NumberFormat {
-    let formatter = priceFormatters.get(decimals);
-
-    if (!formatter) {
-        formatter = new Intl.NumberFormat("en-ID", {
-            maximumFractionDigits: decimals,
-        });
-        priceFormatters.set(decimals, formatter);
-    }
-
-    return formatter;
-}
-
-/**
- * Decimal places needed for a 1% move to be visible, plus one guard digit.
- *
- * 1% of `20` is `0.2` (1 digit), so `20` gets 2 decimals. Trailing zeros are
- * dropped by the formatter, so `20,2` reads naturally while float residue like
- * `0.11230000000000000000002` rounds away to `0,1123`.
- */
-export function priceDecimals(value: number): number {
-    const magnitude = Math.abs(value);
-
-    if (!Number.isFinite(magnitude) || magnitude === 0) return 2;
-
-    const digits = 3 - Math.floor(Math.log10(magnitude));
-
-    return Math.min(Math.max(digits, 0), MAX_PRICE_DECIMALS);
-}
-
-const volumeFormatter = new Intl.NumberFormat("id-ID", {
-    notation: "compact",
-    style: "currency",
-    currency: "IDR",
-    // maximumFractionDigits: 2,
-    compactDisplay: "short",
-});
-
-/**
- * Price rounded to the precision where a 1% difference is visible (with a
- * guard digit), e.g. `20,2` or `0,1123`; large IDR amounts lose the cents.
- */
-export function formatPrice(value: number): string {
-    if (!Number.isFinite(value)) return String(value);
-
-    return getPriceFormatter(priceDecimals(value)).format(value);
-}
-
-/** Compact volume, e.g. `277,45M` (K/M/B). */
-export function formatCompact(value: number): string {
-    return volumeFormatter.format(value);
-}
-
 /** Whole Rupiah amount with Indonesian thousands separators, e.g. `2.000.000`. */
 const rupiahAmountFormatter = new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: 0,
@@ -181,11 +118,6 @@ export function exchangePairKey(
     return exchangeAId < exchangeBId
         ? `${exchangeAId}:${exchangeBId}`
         : `${exchangeBId}:${exchangeAId}`;
-}
-
-/** Ratio (`0.0085`) as a percentage string (`0.85 %`). */
-export function formatProfitPercentage(ratio: number): string {
-    return `${(ratio * 100).toFixed(2)} %`;
 }
 
 /* -------------------------------------------------------------------------- */

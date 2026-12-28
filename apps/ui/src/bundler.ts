@@ -17,6 +17,9 @@ async function bundle_dir(dirs: string) {
         outdir: DIST,
         naming: "[name].js",
         target: "browser",
+        // The compiled app doesn't read tsconfig.json, which names this for the
+        // signal cards' JSX.
+        jsx: { runtime: "automatic", importSource: "@kitajs/html" },
         // One IIFE per entry: these load as classic <script> tags, so top-level
         // names would otherwise share the global scope and collide.
         format: "iife",

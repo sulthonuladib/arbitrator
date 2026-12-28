@@ -6,86 +6,29 @@ type Resolved<T> = { [K in keyof T]-?: NonNullable<T[K]> };
 
 import { lister } from "@arbitrator/sdk";
 
-import { apiErrorMessage, fieldLabel } from "../../utils";
+import { apiErrorMessage } from "../../utils";
 import { AddExchangeModal } from "../components/AddExchangeModal";
+import { CatalogToolbar } from "../components/CatalogToolbar";
 import { ExchangeEditModal } from "../components/ExchangeEditModal";
-import { SearchIcon, PlusIcon } from "../components/icons";
+import { PlusIcon } from "../components/icons";
 import { MarketTableRow } from "../components/MarketTableRow";
 import { PageButton } from "../components/PageButton";
 import { SortableHeader } from "../components/SortableHeader";
 
-const LIMIT_OPTIONS = [10, 20, 50, 100];
-
-const MarketFilter = (props: Resolved<ListExchangeInput>) => {
-    const active = ExchangeSearchByOptions.find(
-        (option) => option === props.searchBy,
-    );
-
-    return (
-        <form
-            id="market-filter"
-            hx-get="/markets/list"
-            hx-target="#market-list-results"
-            hx-swap="outerMorph"
-            hx-trigger="submit, input delay:300ms, exchange-deleted from:body"
-            hx-sync="this:replace"
-            hx-indicator="#market-list-indicator"
-            class="relative flex flex-wrap items-center gap-3"
-        >
-            <span
-                id="market-list-indicator"
-                class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-            ></span>
-
-            <div class="join min-w-0 w-full sm:w-96">
-                <label class="input join-item min-w-0 flex-1">
-                    <span class="sr-only">Search exchanges</span>
-                    <SearchIcon />
-                    <input
-                        type="search"
-                        name="search"
-                        value={props.search}
-                        placeholder="Search"
-                        autocomplete="off"
-                    />
-                </label>
-                <label class="select join-item w-24 shrink-0 sm:w-36">
-                    <span class="sr-only">Search by</span>
-                    <select name="searchBy">
-                        {ExchangeSearchByOptions.map((option) => (
-                            <option value={option} selected={active === option}>
-                                {fieldLabel(option)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-
-            <label class="select w-24 shrink-0">
-                <span class="sr-only">Rows per page</span>
-                <select name="limit">
-                    {LIMIT_OPTIONS.map((option) => (
-                        <option
-                            value={option.toString()}
-                            selected={props.limit === option}
-                        >
-                            {option} rows
-                        </option>
-                    ))}
-                </select>
-            </label>
-
-            {/* type=button so it never submits the filter form */}
-            <button
-                type="button"
-                class="btn btn-primary ml-auto"
-                onclick="add_exchange_modal.showModal()"
-            >
-                <PlusIcon /> Add exchange
-            </button>
-        </form>
-    );
-};
+export const MarketToolbar = (props: Resolved<ListExchangeInput>) => (
+    <CatalogToolbar
+        name="market"
+        url="/markets/list"
+        deletedEvent="exchange-deleted"
+        searchLabel="Search exchanges"
+        search={props.search}
+        searchBy={props.searchBy}
+        searchByOptions={ExchangeSearchByOptions}
+        limit={props.limit}
+        addLabel="Add exchange"
+        addDialog="add_exchange_modal"
+    />
+);
 
 export const MarketResults = async (props: Resolved<ListExchangeInput>) => {
     const { data, error } = await lister.exchange.get({ query: props });
@@ -318,8 +261,7 @@ export const MarketResults = async (props: Resolved<ListExchangeInput>) => {
 export const MarketList = (props: Resolved<ListExchangeInput>) => (
     <section id="market-list" class="w-full">
         <div class="card w-full bg-base-100 shadow-sm">
-            <div class="card-body gap-5 p-3 sm:p-6">
-                <MarketFilter {...props} />
+            <div class="card-body p-3">
                 <MarketResults {...props} />
             </div>
         </div>

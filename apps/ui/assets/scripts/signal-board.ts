@@ -1,130 +1,80 @@
-import { BOARD_APPLIED_EVENT, type BoardAppliedDetail } from "./board-state";
+import {
+    SIGNAL_ROUTES,
+    type SignalOrderBy,
+} from "../../src/views/pages/signal-panes";
+import {
+    BOARD_APPLIED_EVENT,
+    BOARD_REFRESH_EVENT,
+    type BoardAppliedDetail,
+    type BoardRefreshDetail,
+    type BoardTop,
+    paneControls,
+    paneElements,
+    readPane,
+    restorePanes,
+    syncUrl,
+} from "./board-state";
+import { glideCards } from "./card-glide";
 
-type OrderBy = "profitPercentage" | "profitVolume";
+// This runs in the head, so nothing of the default lists is drawn yet.
+restorePanes();
 
-const DEFAULT_ORDER_BY: OrderBy = "profitPercentage";
-
-const ORDER_ATTRS: Record<OrderBy, string> = {
+const ORDER_ATTRS: Record<SignalOrderBy, string> = {
     profitPercentage: "data-profit-percentage",
     profitVolume: "data-profit-volume",
 };
 
-type ControlsState = {
-    orderBy: OrderBy;
-    hide: Set<string>;
-    routes: Set<string>;
-    routeCount: number;
-};
+function setText(root: HTMLElement | null, selector: string, text: string) {
+    const node = root?.querySelector(selector);
 
-const isOrderBy = (value: string | undefined): value is OrderBy =>
-    value === "profitPercentage" || value === "profitVolume";
-
-function readState(): ControlsState {
-    const form = document.querySelector<HTMLFormElement>("#signal-controls");
-
-    const selected = form?.querySelector<HTMLSelectElement>(
-        'select[name="orderBy"]',
-    )?.value;
-
-    const orderBy = isOrderBy(selected) ? selected : "profitPercentage";
-
-    const hide = new Set(
-        Array.from(
-            form?.querySelectorAll<HTMLInputElement>(
-                'input[name="hide"]:checked',
-            ) ?? [],
-        ).map((input) => input.value),
-    );
-
-    const routeInputs = Array.from(
-        form?.querySelectorAll<HTMLInputElement>('input[name="route"]') ?? [],
-    );
-
-    const routes = new Set(
-        routeInputs
-            .filter((input) => input.checked)
-            .map((input) => input.value),
-    );
-
-    return { orderBy, hide, routes, routeCount: routeInputs.length };
+    if (node && node.textContent !== text) node.textContent = text;
 }
 
-type BoardState = ReturnType<typeof readState>;
-
-function syncUrl(state: BoardState) {
-    const url = new URL(window.location.href);
-    const params = url.searchParams;
-
-    if (state.orderBy === DEFAULT_ORDER_BY) params.delete("orderBy");
-    else params.set("orderBy", state.orderBy);
-
-    params.delete("hide");
-
-    for (const slug of [...state.hide].sort()) params.append("hide", slug);
-
-    params.delete("route");
-
-    const routeFilterActive =
-        state.routes.size > 0 && state.routes.size < state.routeCount;
-
-    if (routeFilterActive) {
-        for (const route of [...state.routes].sort()) {
-            params.append("route", route);
-        }
-    }
-
-    const query = params.toString();
-    const next = `${url.pathname}${query ? `?${query}` : ""}`;
-    const current = `${window.location.pathname}${window.location.search}`;
-
-    if (next === current) return;
-
-    window.history.replaceState(window.history.state, "", next);
-}
-
-function applyState(emit = false) {
-    if (!document.querySelector("#signal-controls")) return;
-
-    const state = readState();
-    syncUrl(state);
-    const { orderBy, hide, routes, routeCount } = state;
-    const filterByRoute = routes.size > 0 && routes.size < routeCount;
+/** Hide and sort one list's cards; returns the first one left, if any. */
+function applyPane(pane: HTMLElement): BoardTop | null {
+    const controls = paneControls(pane);
+    const { orderBy, hide, routes } = readPane(pane);
+    const hidden = new Set(hide);
+    const shown = new Set<string>(routes);
 
     // Keep the badges in sync even when the board is empty (no grid to walk).
-    const count = document.querySelector("#signal-hide-count");
-
-    if (count) count.textContent = hide.size > 0 ? ` (${hide.size})` : "";
-
-    const routeLabel = document.querySelector("#signal-route-count");
-
-    if (routeLabel) {
-        routeLabel.textContent = filterByRoute
-            ? ` (${routes.size}/${routeCount})`
-            : "";
-    }
-
-    const list = document.querySelector<HTMLElement>("[data-signal-list]");
-
-    if (!list) return;
-
-    const attr = ORDER_ATTRS[orderBy];
+    setText(
+        controls,
+        "[data-signal-hide-count]",
+        hidden.size > 0 ? ` (${hidden.size})` : "",
+    );
+    setText(
+        controls,
+        "[data-signal-route-count]",
+        shown.size > 0 ? ` (${shown.size}/${SIGNAL_ROUTES.length})` : "",
+    );
 
     const nodes = Array.from(
-        list.querySelectorAll<HTMLElement>("[data-signal-node]"),
+        pane.querySelectorAll<HTMLElement>("[data-signal-node]"),
     );
 
     let visible = 0;
 
     for (const node of nodes) {
-        const hidden =
-            hide.has(node.dataset.buySlug ?? "") ||
-            hide.has(node.dataset.sellSlug ?? "") ||
-            (filterByRoute && !routes.has(node.dataset.route ?? ""));
+        const filtered =
+            hidden.has(node.dataset.buySlug ?? "") ||
+            hidden.has(node.dataset.sellSlug ?? "") ||
+            (shown.size > 0 && !shown.has(node.dataset.route ?? ""));
 
-        node.style.display = hidden ? "none" : "";
+        node.style.display = filtered ? "none" : "";
 
-        if (!hidden) visible += 1;
+        if (!filtered) visible += 1;
     }
+
+    // A split list's menu button shows the letters of its routes.
+    for (const chip of controls?.querySelectorAll<HTMLElement>(
+        "[data-signal-route-chip]",
+    ) ?? []) {
+        chip.hidden =
+            shown.size > 0 && !shown.has(chip.dataset.signalRouteChip ?? "");
+    }
+
+    const attr = ORDER_ATTRS[orderBy];
 
     nodes.sort((a, b) => {
         const av = Number(a.getAttribute(attr) ?? 0);
@@ -139,48 +89,57 @@ function applyState(emit = false) {
         if (node.style.order !== order) node.style.order = order;
     }
 
+    const list = pane.querySelector<HTMLElement>("[data-signal-list]");
+
+    if (list) glideCards(list);
+
     // The server only renders the empty state when there are no signals at
     // all; local filters hiding every card needs its own message.
-    const filterEmpty = document.querySelector("#signal-filter-empty");
-
-    if (filterEmpty) {
-        filterEmpty.classList.toggle("hidden", visible > 0);
-    }
-
-    if (!emit) return;
+    pane.querySelector("[data-signal-filter-empty]")?.classList.toggle(
+        "hidden",
+        visible > 0,
+    );
 
     // `nodes` is already sorted, so the first one still displayed on the board
     // is the card the user sees first. Hidden exchanges must not win the rank.
     const top = nodes.find((node) => node.style.display !== "none");
+
+    return top
+        ? { profitPercentage: Number(top.dataset.profitPercentage ?? 0) }
+        : null;
+}
+
+function applyState(emit: boolean) {
+    const panes = paneElements();
+
+    if (panes.length === 0) return;
+
+    syncUrl();
+
+    // One alarm for the whole page: lists beeping on their own would cut each
+    // other off, so the best card among the audible ones decides.
+    let best: BoardTop | null = null;
+
+    for (const pane of panes) {
+        const top = applyPane(pane);
+
+        if (!top || readPane(pane).muted) continue;
+
+        if (!best || top.profitPercentage > best.profitPercentage) best = top;
+    }
+
+    if (!emit) return;
+
     document.dispatchEvent(
         new CustomEvent<BoardAppliedDetail>(BOARD_APPLIED_EVENT, {
-            detail: {
-                top: top
-                    ? {
-                          id: top.id,
-                          profitPercentage: Number(
-                              top.dataset.profitPercentage ?? 0,
-                          ),
-                      }
-                    : null,
-            },
+            detail: { top: best },
         }),
     );
 }
 
-function init() {
-    const form = document.querySelector("#signal-controls");
-
-    if (!form) return;
-
-    form.addEventListener("change", () => scheduleApply(false));
-    applyState();
-}
-
-// A swap is either an incoming board push or an htmx page render; only the
-// former should sound the alarm, and only a push carries new percentages.
-// One websocket push can carry dozens of card partials: batch them into a
-// single apply per animation frame instead of sorting the board per card.
+// One message can redraw a few lists: apply once after all of them, still before
+// the browser paints. Not `requestAnimationFrame`, which stops while the page is
+// in the background, and the alarm has to sound there too.
 let queued = false;
 let queuedEmit = false;
 
@@ -189,7 +148,7 @@ function scheduleApply(emit: boolean) {
 
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => {
+    queueMicrotask(() => {
         queued = false;
         const shouldEmit = queuedEmit;
         queuedEmit = false;
@@ -198,12 +157,35 @@ function scheduleApply(emit: boolean) {
     });
 }
 
-document.addEventListener("htmx:after:swap", () => scheduleApply(true));
+document.addEventListener("htmx:after:swap", () => scheduleApply(false));
 
-document.addEventListener("signal-board:refresh", () => scheduleApply(true));
+document.addEventListener(BOARD_REFRESH_EVENT, (event) => {
+    const pane = event.target;
+
+    const detail: BoardRefreshDetail | undefined =
+        event instanceof CustomEvent ? event.detail : undefined;
+
+    // Every message sounds the alarm again while there is an opportunity, but
+    // one for a muted list must not re-sound another list's.
+    scheduleApply(
+        detail?.live === true &&
+            pane instanceof HTMLElement &&
+            !readPane(pane).muted,
+    );
+});
+
+// Delegated so the controls keep working across htmx page swaps.
+document.addEventListener("change", (event) => {
+    if (
+        event.target instanceof Element &&
+        event.target.closest("[data-signal-controls]")
+    ) {
+        scheduleApply(false);
+    }
+});
 
 if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", () => applyState(false));
 } else {
-    init();
+    applyState(false);
 }

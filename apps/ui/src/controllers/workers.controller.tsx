@@ -8,11 +8,13 @@ import { htmx } from "../plugins/htmx";
 import { getLastSenderStatus, subscribeToSenderStatus } from "../sender-stream";
 import { apiErrorMessage, toStringArray } from "../utils";
 import { PageHeading } from "../views/components/PageHeading";
+import { PageToolbar } from "../views/components/PageToolbar";
 import {
     renderWorkerRow,
     type WorkersData,
     WorkersPage,
     WorkersResults,
+    WorkersToolbar,
     wrapWorkerRowPartial,
 } from "../views/pages/WorkersPage";
 
@@ -231,7 +233,11 @@ export const WorkersController = new Elysia({
 
         if (!hx.isHTMX) {
             return (
-                <BaseLayout title="Arbitrator - Workers" heading="Workers">
+                <BaseLayout
+                    title="Arbitrator - Workers"
+                    heading="Workers"
+                    toolbar={<WorkersToolbar />}
+                >
                     <WorkersPage data={data} />
                 </BaseLayout>
             );
@@ -241,6 +247,9 @@ export const WorkersController = new Elysia({
             <>
                 <PageHeading heading="Workers" oob />
                 <title>Workers</title>
+                <PageToolbar oob>
+                    <WorkersToolbar />
+                </PageToolbar>
                 <WorkersPage data={data} />
             </>
         );

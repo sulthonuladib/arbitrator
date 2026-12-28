@@ -1,6 +1,6 @@
 import type { UnpricedCoin, UnpricedState } from "@arbitrator/lister/types";
 
-import { formatPrice } from "../../utils";
+import { formatPrice } from "../../utils/format";
 import { ArrowRightIcon } from "./icons";
 
 export const UNPRICED_STATE_LABELS: Record<UnpricedState, string> = {

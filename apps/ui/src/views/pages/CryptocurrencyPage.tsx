@@ -6,90 +6,29 @@ type Resolved<T> = { [K in keyof T]-?: NonNullable<T[K]> };
 
 import { lister } from "@arbitrator/sdk";
 
-import { apiErrorMessage, fieldLabel } from "../../utils";
+import { apiErrorMessage } from "../../utils";
 import { AddCoinModal } from "../components/AddCoinModal";
+import { CatalogToolbar } from "../components/CatalogToolbar";
 import { CoinTableRow } from "../components/CoinTableRow";
 import { CryptocurrencyEditModal } from "../components/CryptocurrencyEditModal";
-import { PlusIcon, SearchIcon } from "../components/icons";
+import { PlusIcon } from "../components/icons";
 import { PageButton } from "../components/PageButton";
 import { SortableHeader } from "../components/SortableHeader";
 
-const LIMIT_OPTIONS = [10, 20, 50, 100];
-
-const CoinFilter = (props: Resolved<ListCryptocurrencyInput>) => {
-    const active = CryptocurrencySearchByOptions.find(
-        (option) => option === props.searchBy,
-    );
-
-    return (
-        <form
-            id="coin-filter"
-            hx-get="/coins/list"
-            hx-target="#coin-list-results"
-            /* Only the results are swapped, so the form stays untouched. */
-            hx-swap="outerMorph"
-            /* submit handles the pagination buttons; `input` covers both the text
-         field and the <select>s. */
-            hx-trigger="submit, input delay:300ms, coin-deleted from:body"
-            /* abort the in-flight request when a newer one starts */
-            hx-sync="this:replace"
-            hx-indicator="#coin-list-indicator"
-            class="relative flex flex-wrap items-center gap-3"
-        >
-            <span
-                id="coin-list-indicator"
-                class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-            ></span>
-
-            <div class="join min-w-0 w-full sm:w-96">
-                <label class="input join-item min-w-0 flex-1">
-                    <span class="sr-only">Search coins</span>
-                    <SearchIcon />
-                    <input
-                        type="search"
-                        name="search"
-                        value={props.search}
-                        placeholder="Search"
-                        autocomplete="off"
-                    />
-                </label>
-                <label class="select join-item w-24 shrink-0 sm:w-36">
-                    <span class="sr-only">Search by</span>
-                    <select name="searchBy">
-                        {CryptocurrencySearchByOptions.map((option) => (
-                            <option value={option} selected={active === option}>
-                                {fieldLabel(option)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-
-            <label class="select w-24 shrink-0">
-                <span class="sr-only">Rows per page</span>
-                <select name="limit">
-                    {LIMIT_OPTIONS.map((option) => (
-                        <option
-                            value={option.toString()}
-                            selected={props.limit === option}
-                        >
-                            {option} rows
-                        </option>
-                    ))}
-                </select>
-            </label>
-
-            {/* type=button so it never submits the filter form */}
-            <button
-                type="button"
-                class="btn btn-primary ml-auto"
-                onclick="add_coin_modal.showModal()"
-            >
-                <PlusIcon /> Add coin
-            </button>
-        </form>
-    );
-};
+export const CoinToolbar = (props: Resolved<ListCryptocurrencyInput>) => (
+    <CatalogToolbar
+        name="coin"
+        url="/coins/list"
+        deletedEvent="coin-deleted"
+        searchLabel="Search coins"
+        search={props.search}
+        searchBy={props.searchBy}
+        searchByOptions={CryptocurrencySearchByOptions}
+        limit={props.limit}
+        addLabel="Add coin"
+        addDialog="add_coin_modal"
+    />
+);
 
 export const CoinResults = async (props: Resolved<ListCryptocurrencyInput>) => {
     const { data, error } = await lister.cryptocurrency.get({ query: props });
@@ -307,8 +246,7 @@ export const CoinResults = async (props: Resolved<ListCryptocurrencyInput>) => {
 export const CoinList = (props: Resolved<ListCryptocurrencyInput>) => (
     <section id="coin-list" class="w-full">
         <div class="card w-full bg-base-100 shadow-sm">
-            <div class="card-body gap-5 p-3 sm:p-6">
-                <CoinFilter {...props} />
+            <div class="card-body p-3">
                 <CoinResults {...props} />
             </div>
         </div>

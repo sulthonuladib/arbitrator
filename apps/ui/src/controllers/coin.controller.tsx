@@ -18,11 +18,17 @@ import { CoinTableRow } from "../views/components/CoinTableRow";
 import {
     CoinWorkspace,
     CoinWorkspaceIdentity,
+    CoinWorkspaceToolbar,
 } from "../views/components/CoinWorkspace";
 import { CryptocurrencyEditModalContent } from "../views/components/CryptoCurrencyEditModalContent";
 import { ValidationErrorList } from "../views/components/FormErrors";
 import { PageHeading } from "../views/components/PageHeading";
-import { CoinPage, CoinResults } from "../views/pages/CryptocurrencyPage";
+import { PageToolbar } from "../views/components/PageToolbar";
+import {
+    CoinPage,
+    CoinResults,
+    CoinToolbar,
+} from "../views/pages/CryptocurrencyPage";
 
 const addCoinBody = t.Object({
     name: t.String({ minLength: 1, error: "Enter the coin name." }),
@@ -57,7 +63,11 @@ export const CryptocurrencyController = new Elysia({
 
             if (!hx.isHTMX) {
                 return (
-                    <BaseLayout title="Arbitrator - Coins" heading="Coins">
+                    <BaseLayout
+                        title="Arbitrator - Coins"
+                        heading="Coins"
+                        toolbar={<CoinToolbar {...resolvedQuery(query)} />}
+                    >
                         <CoinPage {...resolvedQuery(query)} />
                     </BaseLayout>
                 );
@@ -67,6 +77,9 @@ export const CryptocurrencyController = new Elysia({
                 <>
                     <PageHeading heading="Coins" oob />
                     <title>Coins</title>
+                    <PageToolbar oob>
+                        <CoinToolbar {...resolvedQuery(query)} />
+                    </PageToolbar>
                     <CoinPage {...resolvedQuery(query)} />
                 </>
             );
@@ -244,6 +257,7 @@ export const CryptocurrencyController = new Elysia({
                 <BaseLayout
                     title={`Arbitrator - ${coin.name} routes`}
                     heading="Coins"
+                    toolbar={<CoinWorkspaceToolbar />}
                 >
                     <CoinWorkspace coin={coin}>
                         <CoinRoutePanel data={routeData} />

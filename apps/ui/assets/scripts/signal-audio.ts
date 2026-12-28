@@ -59,6 +59,11 @@ function applyVolume() {
 }
 
 function renderControls() {
+    const silent = muted || volume === 0;
+
+    // The split lists' own alarm icons show off while the whole page is silent.
+    document.documentElement.toggleAttribute("data-signal-silent", silent);
+
     const slider = document.querySelector<HTMLInputElement>(
         "#signal-audio-volume",
     );
@@ -75,7 +80,6 @@ function renderControls() {
     if (value) value.textContent = `${volume}%`;
 
     if (toggle) {
-        const silent = muted || volume === 0;
         toggle.setAttribute("aria-pressed", String(silent));
         toggle.setAttribute(
             "aria-label",

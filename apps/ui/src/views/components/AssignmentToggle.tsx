@@ -17,11 +17,13 @@ export const AssignmentToggle = ({
     <label
         class={
             compact
-                ? "flex min-h-11 w-fit cursor-pointer flex-col items-start gap-1 text-sm sm:flex-row sm:items-center sm:gap-2"
+                ? "flex min-h-11 min-w-13 cursor-pointer flex-col items-start justify-center gap-1 text-sm"
                 : "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-field bg-base-200 p-3 text-sm md:flex-row md:items-center md:gap-3"
         }
     >
-        <span class={compact ? "text-xs sm:sr-only" : undefined}>{label}</span>
+        <span class={compact ? "text-xs text-base-content/70" : undefined}>
+            {label}
+        </span>
         <span class="flex items-center gap-2">
             <input
                 type="checkbox"

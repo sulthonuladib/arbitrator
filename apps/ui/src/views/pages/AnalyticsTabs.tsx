@@ -1,7 +1,7 @@
 export const ANALYTICS_TABS = [
     { key: "transfer-gaps", label: "Transfer gaps" },
-    { key: "failures", label: "Subscription failures" },
-    { key: "unpriced", label: "Unpriced coins" },
+    { key: "failures", label: "Failures" },
+    { key: "unpriced", label: "Unpriced" },
 ] as const;
 
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number]["key"];
@@ -17,7 +17,10 @@ export function parseAnalyticsTab(value: string | undefined): AnalyticsTab {
 }
 
 export const AnalyticsTabs = ({ active }: { active: AnalyticsTab }) => (
-    <nav class="tabs tabs-border" aria-label="Analytics sections">
+    <nav
+        class="tabs tabs-border tabs-sm shrink-0 flex-nowrap"
+        aria-label="Analytics sections"
+    >
         {ANALYTICS_TABS.map((tab) => (
             <a
                 href={`/analytics?tab=${tab.key}`}

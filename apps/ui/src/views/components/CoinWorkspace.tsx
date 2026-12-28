@@ -43,6 +43,15 @@ export const CoinWorkspaceIdentity = ({
     </header>
 );
 
+export const CoinWorkspaceToolbar = () => (
+    <a href="/coins" class="btn btn-ghost btn-sm">
+        <span class="rotate-180">
+            <ArrowRightIcon />
+        </span>{" "}
+        All coins
+    </a>
+);
+
 /** A durable URL and a full-width work area, not a second scrolling app inside a dialog. */
 export const CoinWorkspace = ({
     coin,
@@ -51,12 +60,6 @@ export const CoinWorkspace = ({
     coin: CryptocurrencySelect;
 }>) => (
     <section class="mx-auto flex w-full max-w-6xl flex-col gap-5">
-        <a href="/coins" class="btn btn-ghost btn-sm w-fit">
-            <span class="rotate-180">
-                <ArrowRightIcon />
-            </span>{" "}
-            All coins
-        </a>
         <CoinWorkspaceIdentity coin={coin} />
         {children}
         <CryptocurrencyEditModal />

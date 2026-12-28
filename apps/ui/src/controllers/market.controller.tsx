@@ -15,7 +15,12 @@ import { ExchangeEditModalContent } from "../views/components/ExchangeEditModalC
 import { ValidationErrorList } from "../views/components/FormErrors";
 import { MarketTableRow } from "../views/components/MarketTableRow";
 import { PageHeading } from "../views/components/PageHeading";
-import { MarketPage, MarketResults } from "../views/pages/MarketPage";
+import { PageToolbar } from "../views/components/PageToolbar";
+import {
+    MarketPage,
+    MarketResults,
+    MarketToolbar,
+} from "../views/pages/MarketPage";
 
 const exchangeBody = t.Object({
     cmcId: t.Integer({ minimum: 1, error: "Enter a positive CMC ID." }),
@@ -60,6 +65,7 @@ export const ExchangeController = new Elysia({
                     <BaseLayout
                         title="Arbitrator - Exchanges"
                         heading="Exchanges"
+                        toolbar={<MarketToolbar {...resolvedQuery(query)} />}
                     >
                         <MarketPage {...resolvedQuery(query)} />
                     </BaseLayout>
@@ -70,6 +76,9 @@ export const ExchangeController = new Elysia({
                 <>
                     <PageHeading heading="Exchanges" oob />
                     <title>Exchanges</title>
+                    <PageToolbar oob>
+                        <MarketToolbar {...resolvedQuery(query)} />
+                    </PageToolbar>
                     <MarketPage {...resolvedQuery(query)} />
                 </>
             );

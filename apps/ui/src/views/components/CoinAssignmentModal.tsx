@@ -141,7 +141,7 @@ export const CoinAssignmentModalContent = ({
                                 ariaLabel={null}
                             />
                         </label>
-                        <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                        <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
                             <input
                                 type="checkbox"
                                 name="tradeEnabled"
@@ -153,7 +153,7 @@ export const CoinAssignmentModalContent = ({
                         </label>
                         <button
                             type="submit"
-                            class="btn btn-primary min-h-11"
+                            class="btn btn-primary"
                             data-combobox-submit="true"
                             disabled
                         >

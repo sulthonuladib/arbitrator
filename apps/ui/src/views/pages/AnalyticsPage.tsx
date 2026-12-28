@@ -10,8 +10,14 @@ import type {
 import { lister } from "@arbitrator/sdk";
 
 import { apiErrorMessage, type ApiError } from "../../utils";
-import { SearchIcon } from "../components/icons";
+import {
+    FilterCount,
+    FilterDropdown,
+    FilterOption,
+} from "../components/FilterDropdown";
 import { PageButton } from "../components/PageButton";
+import { ToolbarSearch } from "../components/PageToolbar";
+import { RowsSelect } from "../components/RowsSelect";
 import { SortableHeader } from "../components/SortableHeader";
 import {
     TRANSFER_GAP_ISSUE_LABELS,
@@ -126,7 +132,7 @@ export async function loadTransferGaps(
 
 const countId = (issue: TransferGapIssue) => `transfer-gap-count-${issue}`;
 
-/** Count inside an issue chip; `hx-partial` refreshes it after each list swap. */
+/** Count beside an issue; `hx-partial` refreshes it after each list swap. */
 const IssueCount = ({
     issue,
     count,
@@ -139,27 +145,44 @@ const IssueCount = ({
     </span>
 );
 
-/** Out-of-band count updates for a list response (the chips are static). */
-export const IssueCountPartials = ({ result }: { result: TransferGapResult }) =>
-    result.data ? (
-        <>
-            {TransferGapIssueOptions.map((issue) => (
-                <hx-partial
-                    hx-target={`#${countId(issue)}`}
-                    hx-swap="outerHTML"
-                >
-                    <IssueCount
-                        issue={issue}
-                        count={result.data!.counts[issue]}
-                    />
-                </hx-partial>
-            ))}
-        </>
-    ) : (
-        ""
-    );
+const FILTER_COUNT_ID = "transfer-gap-filter-count";
 
-const TransferGapFilterBar = async ({
+/** Filters folded into the dropdown; search and exchange show their own state. */
+const foldedFilterCount = (filter: TransferGapFilter) =>
+    filter.issue.length + (filter.chainId === undefined ? 0 : 1);
+
+/** Out-of-band toolbar updates for a list response (the form is static). */
+export const TransferGapToolbarPartials = ({
+    filter,
+    result,
+}: {
+    filter: TransferGapFilter;
+    result: TransferGapResult;
+}) => (
+    <>
+        <hx-partial hx-target={`#${FILTER_COUNT_ID}`} hx-swap="outerHTML">
+            <FilterCount
+                id={FILTER_COUNT_ID}
+                count={foldedFilterCount(filter)}
+            />
+        </hx-partial>
+        {result.data
+            ? TransferGapIssueOptions.map((issue) => (
+                  <hx-partial
+                      hx-target={`#${countId(issue)}`}
+                      hx-swap="outerHTML"
+                  >
+                      <IssueCount
+                          issue={issue}
+                          count={result.data!.counts[issue]}
+                      />
+                  </hx-partial>
+              ))
+            : null}
+    </>
+);
+
+export const TransferGapFilterBar = async ({
     filter,
     counts,
 }: {
@@ -184,47 +207,54 @@ const TransferGapFilterBar = async ({
             hx-trigger="submit, input delay:300ms"
             hx-sync="this:replace"
             hx-indicator={INDICATOR}
-            class="relative flex flex-col gap-3"
+            class="flex min-w-0 flex-1 basis-full items-center gap-2 @min-[54rem]:basis-0"
         >
-            <span
-                id="transfer-gap-indicator"
-                class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-            ></span>
+            <ToolbarSearch
+                label="Search coins, exchanges and chains"
+                value={filter.search}
+                indicatorId="transfer-gap-indicator"
+                class="max-w-md"
+            />
 
-            <div class="flex flex-wrap items-center gap-2">
-                <label class="input min-w-0 w-full sm:w-72">
-                    <span class="sr-only">
-                        Search coins, exchanges and chains
-                    </span>
-                    <SearchIcon />
-                    <input
-                        type="search"
-                        name="search"
-                        value={filter.search}
-                        placeholder="Search"
-                        autocomplete="off"
-                    />
-                </label>
-
-                <label class="select w-[calc(50%-0.25rem)] sm:w-40">
-                    <span class="sr-only">Exchange</span>
-                    <select name="exchangeId">
-                        <option value="" selected={!filter.exchangeId}>
-                            All exchanges
+            <label class="select select-sm w-30 shrink-0 sm:w-36">
+                <span class="sr-only">Exchange</span>
+                <select name="exchangeId">
+                    <option value="" selected={!filter.exchangeId}>
+                        All exchanges
+                    </option>
+                    {(exchanges.data?.data ?? []).map((exchange) => (
+                        <option
+                            value={exchange.id.toString()}
+                            selected={filter.exchangeId === exchange.id}
+                            safe
+                        >
+                            {exchange.name}
                         </option>
-                        {(exchanges.data?.data ?? []).map((exchange) => (
-                            <option
-                                value={exchange.id.toString()}
-                                selected={filter.exchangeId === exchange.id}
-                                safe
-                            >
-                                {exchange.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                    ))}
+                </select>
+            </label>
 
-                <label class="select w-[calc(50%-0.25rem)] sm:w-40">
+            <FilterDropdown
+                countId={FILTER_COUNT_ID}
+                count={foldedFilterCount(filter)}
+            >
+                <fieldset class="flex flex-col gap-2">
+                    <legend class="sr-only">
+                        Issues to show (none checked shows every issue)
+                    </legend>
+                    {TransferGapIssueOptions.map((issue) => (
+                        <FilterOption
+                            name="issue"
+                            value={issue}
+                            label={TRANSFER_GAP_ISSUE_LABELS[issue]}
+                            checked={filter.issue.includes(issue)}
+                        >
+                            <IssueCount issue={issue} count={counts?.[issue]} />
+                        </FilterOption>
+                    ))}
+                </fieldset>
+
+                <label class="select select-sm w-full">
                     <span class="sr-only">Chain</span>
                     <select name="chainId">
                         <option value="" selected={!filter.chainId}>
@@ -241,26 +271,7 @@ const TransferGapFilterBar = async ({
                         ))}
                     </select>
                 </label>
-            </div>
-
-            <fieldset class="flex flex-wrap items-center gap-2">
-                <legend class="sr-only">
-                    Issues to show (none checked shows every issue)
-                </legend>
-                {TransferGapIssueOptions.map((issue) => (
-                    <label class="btn btn-sm btn-ghost gap-2 border-base-300 font-normal has-checked:btn-active has-checked:border-base-content/30">
-                        <input
-                            type="checkbox"
-                            class="sr-only"
-                            name="issue"
-                            value={issue}
-                            checked={filter.issue.includes(issue)}
-                        />
-                        <span safe>{TRANSFER_GAP_ISSUE_LABELS[issue]}</span>
-                        <IssueCount issue={issue} count={counts?.[issue]} />
-                    </label>
-                ))}
-            </fieldset>
+            </FilterDropdown>
         </form>
     );
 };
@@ -446,19 +457,11 @@ export const TransferGapResults = ({
                                 {data.meta.items}
                             </span>
                         </span>
-                        <label class="select select-sm w-24">
-                            <span class="sr-only">Rows per page</span>
-                            <select name="limit" form={FORM}>
-                                {LIMIT_OPTIONS.map((option) => (
-                                    <option
-                                        value={option.toString()}
-                                        selected={filter.limit === option}
-                                    >
-                                        {option} rows
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                        <RowsSelect
+                            form={FORM}
+                            options={LIMIT_OPTIONS}
+                            limit={filter.limit}
+                        />
                     </div>
                     {data.meta.pages > 1 ? (
                         <div class="join">
@@ -500,20 +503,18 @@ export const TransferGapResults = ({
     );
 };
 
-export const AnalyticsTransferGapsPanel = async (filter: TransferGapFilter) => {
-    const result = await loadTransferGaps(filter);
-
-    return (
-        <section id="transfer-gap-list" class="w-full">
-            <div class="card w-full bg-base-100 shadow-sm">
-                <div class="card-body gap-4 p-3 sm:p-6">
-                    <TransferGapFilterBar
-                        filter={filter}
-                        counts={result.data?.counts}
-                    />
-                    <TransferGapResults filter={filter} result={result} />
-                </div>
+export const AnalyticsTransferGapsPanel = ({
+    filter,
+    result,
+}: {
+    filter: TransferGapFilter;
+    result: TransferGapResult;
+}) => (
+    <section id="transfer-gap-list" class="w-full">
+        <div class="card w-full bg-base-100 shadow-sm">
+            <div class="card-body p-3">
+                <TransferGapResults filter={filter} result={result} />
             </div>
-        </section>
-    );
-};
+        </div>
+    </section>
+);

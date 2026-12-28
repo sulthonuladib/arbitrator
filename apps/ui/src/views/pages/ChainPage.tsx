@@ -6,86 +6,29 @@ type Resolved<T> = { [K in keyof T]-?: NonNullable<T[K]> };
 
 import { lister } from "@arbitrator/sdk";
 
-import { apiErrorMessage, fieldLabel } from "../../utils";
+import { apiErrorMessage } from "../../utils";
 import { AddChainModal } from "../components/AddChainModal";
+import { CatalogToolbar } from "../components/CatalogToolbar";
 import { ChainEditModal } from "../components/ChainEditModal";
 import { ChainTableRow } from "../components/ChainTableRow";
-import { PlusIcon, SearchIcon } from "../components/icons";
+import { PlusIcon } from "../components/icons";
 import { PageButton } from "../components/PageButton";
 import { SortableHeader } from "../components/SortableHeader";
 
-const LIMIT_OPTIONS = [10, 20, 50, 100];
-
-const ChainFilter = (props: Resolved<ListChainInput>) => {
-    const active = ChainSearchByOptions.find(
-        (option) => option === props.searchBy,
-    );
-
-    return (
-        <form
-            id="chain-filter"
-            hx-get="/chain/list"
-            hx-target="#chain-list-results"
-            hx-swap="outerMorph"
-            hx-trigger="submit, input delay:300ms, chain-deleted from:body"
-            hx-sync="this:replace"
-            hx-indicator="#chain-list-indicator"
-            class="relative flex flex-wrap items-center gap-3"
-        >
-            <span
-                id="chain-list-indicator"
-                class="htmx-indicator loading loading-spinner loading-xs absolute -right-2 -top-2"
-            ></span>
-
-            <div class="join min-w-0 w-full sm:w-96">
-                <label class="input join-item min-w-0 flex-1">
-                    <span class="sr-only">Search chains</span>
-                    <SearchIcon />
-                    <input
-                        type="search"
-                        name="search"
-                        value={props.search}
-                        placeholder="Search"
-                        autocomplete="off"
-                    />
-                </label>
-                <label class="select join-item w-24 shrink-0 sm:w-36">
-                    <span class="sr-only">Search by</span>
-                    <select name="searchBy">
-                        {ChainSearchByOptions.map((option) => (
-                            <option value={option} selected={active === option}>
-                                {fieldLabel(option)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </div>
-
-            <label class="select w-24 shrink-0">
-                <span class="sr-only">Rows per page</span>
-                <select name="limit">
-                    {LIMIT_OPTIONS.map((option) => (
-                        <option
-                            value={option.toString()}
-                            selected={props.limit === option}
-                        >
-                            {option} rows
-                        </option>
-                    ))}
-                </select>
-            </label>
-
-            {/* type=button so it never submits the filter form */}
-            <button
-                type="button"
-                class="btn btn-primary ml-auto"
-                onclick="add_chain_modal.showModal()"
-            >
-                <PlusIcon /> Add chain
-            </button>
-        </form>
-    );
-};
+export const ChainToolbar = (props: Resolved<ListChainInput>) => (
+    <CatalogToolbar
+        name="chain"
+        url="/chain/list"
+        deletedEvent="chain-deleted"
+        searchLabel="Search chains"
+        search={props.search}
+        searchBy={props.searchBy}
+        searchByOptions={ChainSearchByOptions}
+        limit={props.limit}
+        addLabel="Add chain"
+        addDialog="add_chain_modal"
+    />
+);
 
 export const ChainResults = async (props: Resolved<ListChainInput>) => {
     const { data, error } = await lister.chain.get({ query: props });
@@ -292,8 +235,7 @@ export const ChainResults = async (props: Resolved<ListChainInput>) => {
 export const ChainList = (props: Resolved<ListChainInput>) => (
     <section id="chain-list" class="w-full">
         <div class="card w-full bg-base-100 shadow-sm">
-            <div class="card-body gap-5 p-3 sm:p-6">
-                <ChainFilter {...props} />
+            <div class="card-body p-3">
                 <ChainResults {...props} />
             </div>
         </div>

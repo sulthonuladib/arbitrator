@@ -2,6 +2,7 @@ import { type PropsWithChildren } from "@kitajs/html";
 
 import { SidebarToggleIcon } from "./icons";
 import { PageHeading } from "./PageHeading";
+import { PageToolbar } from "./PageToolbar";
 
 export enum ActiveNav {
     Home = "Home",
@@ -87,8 +88,8 @@ const ThemeItem = ({ name }: { name: string }) => {
 };
 
 const ThemeDropdown = () => (
-    <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
-        <summary class="btn btn-ghost" aria-label="Change theme">
+    <details class="dropdown dropdown-end ml-auto [&:not([open])>.dropdown-content]:hidden">
+        <summary class="btn btn-square btn-ghost" aria-label="Change theme">
             <svg
                 width="20"
                 height="20"
@@ -105,7 +106,6 @@ const ThemeDropdown = () => (
                     d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"
                 ></path>
             </svg>
-            <span class="hidden font-normal md:inline">Theme</span>
         </summary>
         <ul class="dropdown-content menu bg-base-200 rounded-box z-50 mt-2 max-h-[calc(100vh-6rem)] w-56 flex-nowrap overflow-y-auto border border-base-300 p-2 shadow-2xl">
             {themes.map((theme) => (
@@ -122,7 +122,7 @@ export function Navbar({
     children,
 }: PropsWithChildren<{ heading?: string }> = {}) {
     return (
-        <header class="navbar sticky top-0 z-20 min-h-14 gap-2 border-b border-base-300 bg-base-100/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+        <header class="navbar @container sticky top-0 z-20 min-h-14 flex-wrap gap-2 border-b border-base-300 bg-base-100/95 px-3 backdrop-blur">
             <button
                 type="button"
                 id="sidebar-toggle"
@@ -133,10 +133,8 @@ export function Navbar({
             >
                 <SidebarToggleIcon />
             </button>
-            <div class="flex flex-1 items-center gap-2">
-                {heading ? <PageHeading heading={heading} /> : null}
-                {children}
-            </div>
+            {heading ? <PageHeading heading={heading} /> : null}
+            <PageToolbar>{children}</PageToolbar>
             <ThemeDropdown />
         </header>
     );

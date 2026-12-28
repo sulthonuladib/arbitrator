@@ -4,6 +4,7 @@ import { BaseLayout } from "../helpers/BaseLayout";
 import { clientsPlugin } from "../plugins/clients";
 import { htmx } from "../plugins/htmx";
 import { PageHeading } from "../views/components/PageHeading";
+import { PageToolbar } from "../views/components/PageToolbar";
 import {
     FailureResults,
     failuresURL,
@@ -11,23 +12,23 @@ import {
     parseFailureFilter,
 } from "../views/pages/AnalyticsFailuresPage";
 import {
-    IssueCountPartials,
+    TransferGapToolbarPartials,
     loadTransferGaps,
     parseTransferGapFilter,
     TransferGapResults,
     transferGapURL,
 } from "../views/pages/AnalyticsPage";
 import {
-    AnalyticsShell,
     exchangeOptions,
     parseAnalyticsView,
+    renderAnalytics,
     startedExchangeIds,
 } from "../views/pages/AnalyticsShell";
 import { parseAnalyticsTab } from "../views/pages/AnalyticsTabs";
 import {
     loadUnpricedCoins,
     parseUnpricedFilter,
-    UnpricedCountPartials,
+    UnpricedToolbarPartials,
     UnpricedResults,
     unpricedURL,
 } from "../views/pages/AnalyticsUnpricedPage";
@@ -73,15 +74,21 @@ export const AnalyticsController = new Elysia({
     .use(clientsPlugin)
     .use(htmx())
 
-    .get("/analytics", { query: analyticsQuery }, ({ query, hx }) => {
+    .get("/analytics", { query: analyticsQuery }, async ({ query, hx }) => {
         const tab = activeTab(query.tab);
         const view = parseAnalyticsView(tab, query);
         hx.pushURL(activeTabURL(query));
 
+        const { toolbar, content } = await renderAnalytics(view);
+
         if (!hx.isHTMX) {
             return (
-                <BaseLayout title="Arbitrator - Analytics" heading="Analytics">
-                    <AnalyticsShell view={view} />
+                <BaseLayout
+                    title="Arbitrator - Analytics"
+                    heading="Analytics"
+                    toolbar={toolbar}
+                >
+                    {content}
                 </BaseLayout>
             );
         }
@@ -90,7 +97,8 @@ export const AnalyticsController = new Elysia({
             <>
                 <PageHeading heading="Analytics" oob />
                 <title>Analytics</title>
-                <AnalyticsShell view={view} />
+                <PageToolbar oob>{toolbar}</PageToolbar>
+                {content}
             </>
         );
     })
@@ -110,7 +118,10 @@ export const AnalyticsController = new Elysia({
             return (
                 <>
                     <TransferGapResults filter={filter} result={result} />
-                    <IssueCountPartials result={result} />
+                    <TransferGapToolbarPartials
+                        filter={filter}
+                        result={result}
+                    />
                 </>
             );
         },
@@ -149,7 +160,7 @@ export const AnalyticsController = new Elysia({
             return (
                 <>
                     <UnpricedResults filter={filter} result={result} />
-                    <UnpricedCountPartials result={result} />
+                    <UnpricedToolbarPartials filter={filter} result={result} />
                 </>
             );
         },

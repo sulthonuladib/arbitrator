@@ -22,7 +22,7 @@ export const ChainLinkRow = ({
         class="flex flex-col gap-2 rounded-field bg-base-200/60 px-3 py-2.5 sm:flex-row sm:items-center"
     >
         <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span class="break-words text-sm font-medium">
                     {link.chain.name}
                 </span>
@@ -53,7 +53,7 @@ export const ChainLinkRow = ({
             />
             <button
                 type="button"
-                class="btn btn-ghost btn-xs min-h-9 min-w-9"
+                class="btn btn-ghost btn-xs ml-auto min-h-9 min-w-9"
                 aria-label={`Remove ${link.chain.name} assignment`}
                 title={`Remove ${link.chain.name}`}
                 hx-delete={`/coins/${coinId}/assignments/${marketId}/chains/${link.id}`}
@@ -104,7 +104,7 @@ export const ExchangeAssignmentCard = ({
         data-assignment-name={`${market.exchange.name} ${market.exchangeSymbol}`.toLowerCase()}
     >
         <div class="card-body gap-4 p-4">
-            <header class="flex flex-wrap items-start gap-3">
+            <header class="flex items-center gap-3 pr-3">
                 <img
                     src={market.exchange.logo}
                     alt=""
@@ -136,7 +136,7 @@ export const ExchangeAssignmentCard = ({
                 />
                 <button
                     type="button"
-                    class="btn btn-ghost btn-sm min-h-9 min-w-9"
+                    class="btn btn-ghost btn-xs min-h-9 min-w-9"
                     aria-label={`Remove ${market.exchange.name} assignment`}
                     title={`Remove ${market.exchange.name}`}
                     hx-delete={`/coins/${coinId}/assignments/${market.id}`}
@@ -155,7 +155,7 @@ export const ExchangeAssignmentCard = ({
 
             <form
                 id={`exchange-symbol-form-${market.id}`}
-                class="flex flex-wrap items-end gap-3"
+                class="flex flex-wrap items-end gap-2"
                 hx-patch={`/coins/${coinId}/assignments/${market.id}`}
                 hx-target="#coin-assignment-view"
                 hx-swap="outerHTML"
@@ -185,7 +185,7 @@ export const ExchangeAssignmentCard = ({
                         aria-describedby={`symbol-error-${market.id}`}
                     />
                 </label>
-                <button type="submit" class="btn btn-sm min-h-10">
+                <button type="submit" class="btn btn-sm min-h-10 w-28">
                     Save symbol
                 </button>
                 <div
@@ -235,7 +235,7 @@ export const ExchangeAssignmentCard = ({
                 >
                     <label
                         for={`market-chain-combobox-${market.id}`}
-                        class="flex min-w-0 flex-1 basis-48 flex-col gap-1"
+                        class="flex min-w-0 flex-1 basis-40 flex-col gap-1"
                     >
                         <span class="text-xs font-medium text-base-content/70">
                             Link a chain
@@ -250,7 +250,7 @@ export const ExchangeAssignmentCard = ({
                     </label>
                     <button
                         type="submit"
-                        class="btn btn-outline btn-sm min-h-10"
+                        class="btn btn-outline btn-sm min-h-10 w-28"
                         data-combobox-submit="true"
                         disabled
                     >
