@@ -153,8 +153,8 @@ Modes (default: --scrape):
   --import           Import the stored snapshot into the lister database.
   --all              Scrape, then import.
   --live             Scan each exchange's own public API (Binance, KuCoin,
-                     Bybit, MEXC, LBank, Gate, OKX, Bitget, HTX, Reku,
-                     Tokocrypto) and compare against lister. New listings
+                     Bybit, MEXC, LBank, Gate, OKX, Bitget, HTX, Aster,
+                     Reku, Tokocrypto) and compare against lister. New listings
                      already on CMC are created with their UNMPD link; missing
                      markets are delisted from lister (even when mapped to real
                      chains, because the exchange itself confirmed the pair is

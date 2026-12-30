@@ -45,13 +45,13 @@ CMC rows untouched (never delist on a failed check).
   (`src/live-track.ts`). `data/live-scan.json` holds the raw scan.
 - leveraged tokens and tokenized stocks are not reported as new coins.
 
-Live adapters exist for the 11 CMC venues: rekeningku-com (Reku), tokocrypto,
-binance, kucoin, bybit, mexc, lbank, gate, okx, bitget, htx. Indodax is
+Live adapters exist for the 12 CMC venues: rekeningku-com (Reku), tokocrypto,
+binance, kucoin, bybit, mexc, lbank, gate, okx, bitget, htx, aster-pro. Indodax is
 intentionally excluded (its own pair list carries CMC ids with the MATIC/POL
 alias, and `--indodax` already reconciles it live). A venue without an adapter
 throws `no live exchange adapter for <slug>`.
 
-`--unlisted` (read-only) checks those same 11 CMC venue APIs live and prints
+`--unlisted` (read-only) checks those same 12 CMC venue APIs live and prints
 every market lister has no assignment for yet (matched by exchange + CMC id or
 exchange + ticker; tokenized stocks excluded). Supports `--only <a,b>` and
 `--json`.
@@ -81,7 +81,7 @@ src/metadata.ts, market-pairs.ts, types.ts
 
 `EXCHANGE_TARGETS` in `config.ts` (edit there, not inline): Indodax, Reku
 (`rekeningku-com`), Tokocrypto, Binance, KuCoin, Bybit, MEXC, LBank, Gate
-(`gate-io`), OKX, Bitget, HTX. Pintu/Mobee/Pluang are separate `--<venue>`
+(`gate-io`), OKX, Bitget, HTX, Aster (`aster-pro`, USDT spot only). Pintu/Mobee/Pluang are separate `--<venue>`
 commands because they have no CMC ids. All scraping is keyless.
 
 ## Non-obvious rules
@@ -108,6 +108,9 @@ commands because they have no CMC ids. All scraping is keyless.
   `source: "db"` rows in reports.
 - Pluang imports non-pro coins too but sender only streams `enableProMode: true`
   (only those have books).
+- Aster lists small BSC tokens whose ticker can belong to another CMC coin. When
+  one appears, compare `baseAssetAddress` in its exchangeInfo with the CMC coin's
+  contracts; add a wrong match to `ASTER_MISMATCHED_TICKERS`.
 - Tokenized stocks are **not coins**: `src/tokenized-stock.ts` matches names/slugs
   carrying `tokenized`/`tokenised`, `xStock`, `bStock`, `(Ondo)`/`(Reality)`/
   `(Robinhood)`/`(Derivatives)` or `Pre-IPO`. CMC scrape, live verify/live scan,

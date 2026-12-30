@@ -223,6 +223,13 @@ export const EXCHANGE_TARGETS: ExchangeTarget[] = [
         quoteCurrencyId: QuoteCurrency.USDT,
         baseCurrency: "usdt",
     },
+    // Aster, an orderbook DEX; `aster-pro` is its CMC slug.
+    {
+        source: "cmc",
+        slug: "aster-pro",
+        quoteCurrencyId: QuoteCurrency.USDT,
+        baseCurrency: "usdt",
+    },
 ];
 
 export const MARKET_PAIRS_PAGE_SIZE = 100;

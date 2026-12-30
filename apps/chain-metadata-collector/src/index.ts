@@ -136,7 +136,8 @@ Modes (default: --scrape):
 Scrape options:
   --only <a,b>         Only crawl these exchanges.
                        (binance, gate, indodax, kucoin, mexc, okx, bybit,
-                       bitget; gate-io is an alias)
+                       bitget, aster-pro; gate-io and aster are
+                       aliases)
   --no-canonicalize    Keep each exchange's raw chain label (skip alias rules).
 
 Import options:
