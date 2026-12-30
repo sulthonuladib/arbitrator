@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from "@kitajs/html";
 
 import {
+    formatAge,
     formatAmount,
     formatCompact,
     formatPrice,
@@ -33,6 +34,11 @@ const priceText = (value: number, label: string): MetricText => {
     };
 };
 
+const openForText = (openFor: number | null): MetricText => ({
+    html: openFor === null ? "" : formatAge(openFor),
+    title: "How long this gap has been open",
+});
+
 /** The numbers of a card, for drawing it and for updating them in place. */
 export function metricTexts(
     signal: SignalMetrics,
@@ -50,7 +56,11 @@ export function metricTexts(
                     "",
                 ),
             },
-            profitVolume: { html: formatAmount(signal.profitVolume) },
+            profitVolume: {
+                html: formatAmount(signal.profitVolume),
+                title: "Profit in rupiah",
+            },
+            openFor: openForText(signal.openFor),
         };
     }
 
@@ -63,6 +73,7 @@ export function metricTexts(
             html: formatProfitPercentage(signal.profitPercentage),
         },
         profitVolume: { html: formatCompact(signal.profitVolume) },
+        openFor: openForText(signal.openFor),
     };
 }
 
@@ -230,6 +241,14 @@ const ComfortableBody = ({ signal, texts }: BodyProps) => {
                 <dd class="text-right">
                     <Metric name="sellVolume" texts={texts} />
                 </dd>
+                {signal.openFor === null ? null : (
+                    <>
+                        <dt class="opacity-90">Open for</dt>
+                        <dd class="text-right">
+                            <Metric name="openFor" texts={texts} />
+                        </dd>
+                    </>
+                )}
             </dl>
         </div>
     );
@@ -267,7 +286,17 @@ const CompactBody = ({ signal, texts }: BodyProps) => {
                 >
                     ID {signal.cmcId}
                 </CopyText>
-                <EditButton signal={signal} class="btn-square -mr-1 size-5" />
+                <span class="flex items-center gap-0.5">
+                    <Metric
+                        name="openFor"
+                        texts={texts}
+                        class="text-xs font-normal opacity-70"
+                    />
+                    <EditButton
+                        signal={signal}
+                        class="btn-square -mr-1 size-5"
+                    />
+                </span>
             </header>
 
             <Caption>Profit</Caption>
@@ -277,11 +306,7 @@ const CompactBody = ({ signal, texts }: BodyProps) => {
                     texts={texts}
                     class="signal-color"
                 />
-                <Metric
-                    name="profitVolume"
-                    texts={texts}
-                    title="Profit in rupiah"
-                />
+                <Metric name="profitVolume" texts={texts} />
             </p>
 
             <Caption>Price</Caption>

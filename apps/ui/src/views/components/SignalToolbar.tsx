@@ -3,10 +3,15 @@ import type { PropsWithChildren } from "@kitajs/html";
 
 import {
     MAX_PANES,
+    MINIMUM_PROFITS,
+    minimumProfitLabel,
     SIGNAL_ROUTES,
+    SIGNAL_VOLUMES,
     type SignalOrderBy,
     type SignalPane,
     type SignalRoute,
+    type SignalVolume,
+    volumeLabel,
 } from "../pages/signal-panes";
 import {
     ChevronDownIcon,
@@ -48,6 +53,51 @@ const OrderBySelect = ({
             ))}
         </select>
     </label>
+);
+
+const VolumeSelect = ({
+    volume,
+    class: className,
+}: {
+    volume: SignalVolume;
+    class: string;
+}) => (
+    <label class={`select select-sm ${className}`}>
+        <span class="sr-only">Search</span>
+        <select name="volume">
+            {SIGNAL_VOLUMES.map(({ key, label }) => (
+                <option value={key} selected={volume === key}>
+                    {label}
+                </option>
+            ))}
+        </select>
+    </label>
+);
+
+const MinimumProfitSelect = ({
+    minimumProfit,
+    class: className,
+}: {
+    minimumProfit: number;
+    class: string;
+}) => (
+    <label class={`select select-sm ${className}`}>
+        <span class="sr-only">Minimum profit in rupiah</span>
+        <select name="minimumProfit">
+            {MINIMUM_PROFITS.map(({ value, label }) => (
+                <option
+                    value={String(value)}
+                    selected={minimumProfit === value}
+                >
+                    {label}
+                </option>
+            ))}
+        </select>
+    </label>
+);
+
+const VolumeLabel = ({ volume }: { volume: SignalVolume }) => (
+    <span data-signal-volume-label="true">{volumeLabel(volume)}</span>
 );
 
 /** Whether a list shows this route; no selection means all four. */
@@ -153,8 +203,27 @@ const ListFilters = ({ pane, index, exchanges }: FilterProps) => (
     <FilterForm index={index}>
         <OrderBySelect
             orderBy={pane.orderBy}
-            class="w-27 max-sm:ps-2 sm:w-36"
+            class="w-27 max-sm:ps-2 @[70rem]:w-36"
         />
+        <details class="dropdown [&:not([open])>.dropdown-content]:hidden">
+            <summary
+                class="btn btn-outline btn-sm gap-1 max-sm:px-2"
+                title="Search and minimum profit"
+            >
+                <VolumeLabel volume={pane.volume} />
+                <span aria-hidden="true">·</span>
+                <span data-signal-minimum-label="true">
+                    {minimumProfitLabel(pane.minimumProfit)}
+                </span>
+            </summary>
+            <div class="dropdown-content z-50 flex w-56 flex-col gap-1 rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
+                <VolumeSelect volume={pane.volume} class="w-full" />
+                <MinimumProfitSelect
+                    minimumProfit={pane.minimumProfit}
+                    class="w-full"
+                />
+            </div>
+        </details>
         <details class="dropdown [&:not([open])>.dropdown-content]:hidden">
             <summary class="btn btn-outline btn-sm max-sm:px-2">
                 Exchanges
@@ -221,10 +290,18 @@ const ListMenu = ({ pane, index, exchanges }: FilterProps) => (
                         {route.letter}
                     </span>
                 ))}
+                <span class="text-xs font-normal">
+                    <VolumeLabel volume={pane.volume} />
+                </span>
                 <AlarmState />
                 <ChevronDownIcon class="size-3.5 opacity-60" />
             </summary>
             <div class="dropdown-content z-50 mt-1 max-h-[calc(100dvh-6rem)] w-64 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
+                <VolumeSelect volume={pane.volume} class="mb-1 w-full" />
+                <MinimumProfitSelect
+                    minimumProfit={pane.minimumProfit}
+                    class="mb-1 w-full"
+                />
                 <OrderBySelect orderBy={pane.orderBy} class="mb-1 w-full" />
                 <ul class="menu w-full flex-nowrap p-0">
                     <li>
@@ -351,13 +428,13 @@ const AlarmControls = () => (
                 max="100"
                 step="5"
                 value="50"
-                class="range range-xs w-12 sm:w-24"
+                class="range range-xs w-12 @[70rem]:w-24"
             />
         </label>
         <output
             id="signal-audio-volume-value"
             for="signal-audio-volume"
-            class="hidden w-9 text-xs font-bold tabular-nums opacity-70 sm:block"
+            class="hidden w-9 text-xs font-bold tabular-nums opacity-70 @[70rem]:block"
         >
             50%
         </output>

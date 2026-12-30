@@ -141,13 +141,15 @@ services:
         image: arbitrator-sender:latest
         restart: unless-stopped
         environment:
-            <<: *amqp-env
+            <<: [*amqp-env, *redis-env]
             LISTER_URL: http://lister:3001
             NODE_ENV: production
         depends_on:
             lister:
                 condition: service_healthy
             rabbitmq:
+                condition: service_healthy
+            redis:
                 condition: service_healthy
         expose:
             - "3002"
@@ -186,6 +188,26 @@ services:
             lister:
                 condition: service_healthy
             rabbitmq:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
+    engine:
+        build:
+            context: .
+            dockerfile: apps/engine/Dockerfile
+        image: arbitrator-engine:latest
+        restart: unless-stopped
+        init: true
+        environment:
+            <<: *redis-env
+            LISTER_URL: http://lister:3001
+            SENDER_URL: http://sender:3002
+            NODE_ENV: production
+        depends_on:
+            lister:
+                condition: service_healthy
+            sender:
                 condition: service_healthy
             redis:
                 condition: service_healthy

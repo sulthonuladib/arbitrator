@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
     addPane,
+    channelOf,
     closePane,
     isSignalRoute,
     paneParams,
@@ -18,6 +19,8 @@ const panesOf = (query: string) => parsePanes(new URLSearchParams(query));
 
 const pane = (values: Partial<SignalPane> = {}): SignalPane => ({
     orderBy: "profitPercentage",
+    volume: "best",
+    minimumProfit: 50_000,
     hide: [],
     routes: [],
     size: 50,
@@ -87,6 +90,25 @@ describe("routeFilter", () => {
     });
 });
 
+describe("searches", () => {
+    test("a link to a fixed volume opens the best one", () => {
+        expect(panesOf("volume=5000000&min=20000")).toEqual([
+            pane({ minimumProfit: 20_000 }),
+        ]);
+        expect(panesOf("volume=old")).toEqual([pane({ volume: "old" })]);
+    });
+
+    test("lists of another search or minimum profit do not share signals", () => {
+        const channels = [
+            pane(),
+            pane({ volume: "old" }),
+            pane({ minimumProfit: 0 }),
+        ].map(channelOf);
+
+        expect(new Set(channels).size).toBe(3);
+    });
+});
+
 describe("panes in the URL", () => {
     test("a link from before the split is one pane", () => {
         expect(
@@ -105,6 +127,8 @@ describe("panes in the URL", () => {
             pane({ routes: ["idr-usdt", "usdt-idr", "idr-idr"], size: 62 }),
             pane({
                 orderBy: "profitVolume",
+                volume: "old",
+                minimumProfit: 0,
                 hide: ["htx", "pintu"],
                 routes: ["usdt-usdt"],
                 size: 38,
@@ -141,7 +165,9 @@ describe("panes in the URL", () => {
         expect(panesOf("panes=0")).toHaveLength(1);
         expect(panesOf("panes=two")).toHaveLength(1);
         expect(
-            panesOf("panes=2&size=-5&size2=9e9&orderBy2=nope&route2=nope"),
+            panesOf(
+                "panes=2&size=-5&size2=9e9&orderBy2=nope&route2=nope&volume=3&min2=7",
+            ),
         ).toEqual([pane(), pane()]);
     });
 
@@ -169,12 +195,13 @@ describe("addPane", () => {
         ).toEqual([]);
     });
 
-    test("copies the sort and hidden exchanges but not the mute", () => {
+    test("copies the other filters but not the mute", () => {
         expect(
             addPane([
                 pane({ size: 70 }),
                 pane({
                     orderBy: "profitVolume",
+                    volume: "old",
                     hide: ["pintu"],
                     size: 30,
                     muted: true,
@@ -182,8 +209,17 @@ describe("addPane", () => {
             ]),
         ).toEqual([
             pane(),
-            pane({ orderBy: "profitVolume", hide: ["pintu"], muted: true }),
-            pane({ orderBy: "profitVolume", hide: ["pintu"] }),
+            pane({
+                orderBy: "profitVolume",
+                volume: "old",
+                hide: ["pintu"],
+                muted: true,
+            }),
+            pane({
+                orderBy: "profitVolume",
+                volume: "old",
+                hide: ["pintu"],
+            }),
         ]);
     });
 

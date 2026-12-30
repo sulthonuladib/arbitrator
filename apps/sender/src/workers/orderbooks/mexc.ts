@@ -9,11 +9,14 @@ import { Value } from "typebox/value";
 import WebSocket, { type RawData } from "ws";
 
 import { PushDataV3ApiWrapper } from "../../vendor/mexc-websocket-proto/gen/PushDataV3ApiWrapper";
+import { IdleWatch } from "../idle-watch";
+import { LatestSender } from "../latest-sender";
 import {
     bootstrap,
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -28,10 +31,10 @@ const WS_URL = "wss://wbs-api.mexc.com/ws";
 const DEPTH_CHANNEL = "spot@public.limit.depth.v3.api.pb";
 const DEPTH_LEVELS = "20";
 const RECONNECT_DELAY_MS = 2000;
-const PING_INTERVAL_MS = 5000;
 
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const SEND_INTERVAL_MS = 1000;
+/** MEXC answers every ping, so silence this long is a dead connection. */
+const IDLE_TIMEOUT_MS = 20_000;
+const PING_INTERVAL_MS = 5000;
 
 /** Matches a limit-depth parameter and captures the pair, e.g. `...@BTCUSDT@20`. */
 const DEPTH_PARAMETER_RE = new RegExp(
@@ -41,8 +44,7 @@ const DEPTH_PARAMETER_RE = new RegExp(
 /** pair (e.g. `BTCUSDT`) -> cmcId. */
 const PairStore = new Map<string, number>();
 
-/** pair -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+const sender = new LatestSender(publisher);
 
 /** Depth parameters subscribed on the current connection; reset on (re)connect. */
 const SentParameters = new Set<string>();
@@ -93,7 +95,6 @@ function subscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const pair = pairForSymbol(item.symbol);
         PairStore.set(pair, item.cmcId);
-        LastSentAt.set(pair, Date.now());
         subscribeParameter(parameterForPair(pair));
     }
 }
@@ -103,7 +104,7 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
         const pair = pairForSymbol(item.symbol);
 
         if (!PairStore.delete(pair)) continue;
-        LastSentAt.delete(pair);
+        sender.forget(pair);
         unsubscribeParameter(parameterForPair(pair));
     }
 
@@ -145,8 +146,11 @@ function handleControlFrame(raw: Buffer): void {
     if (pair === undefined) return;
 
     if (frame.code !== undefined && frame.code !== 0) {
+        const rejected = PairStore.get(pair);
         logger.error(`subscribe rejected pair=${pair} msg=${frame.msg}`);
         postError(`mexc subscribe rejected for ${pair}: ${frame.msg}`);
+
+        if (rejected !== undefined) postStalled([rejected]);
 
         return;
     }
@@ -175,28 +179,23 @@ function handleDataFrame(raw: Buffer): void {
 
         if (!depth) return;
 
-        // Throttle the broker per coin: MEXC pushes far faster than once a
-        // second, but the receiver only needs the latest snapshot each second.
-        const now = Date.now();
-        const lastSentAt = LastSentAt.get(pair);
-
-        if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
-            return;
-        }
-
-        LastSentAt.set(pair, now);
-
-        publisher.publish({
+        sender.offer(pair, () => ({
             cmcId,
             asks: depth.asks.map(toLevel),
             bids: depth.bids.map(toLevel),
-        });
+        }));
     } catch (error) {
         logger.error(
             `failed to decode frame: ${error instanceof Error ? error.message : String(error)}`,
         );
     }
 }
+
+const idleWatch = new IdleWatch(IDLE_TIMEOUT_MS, () => {
+    logger.warn(`no frame for ${IDLE_TIMEOUT_MS}ms, reconnecting`);
+    // Unlike `close()`, this does not wait for an answer from the server.
+    socket?.terminate();
+});
 
 function scheduleReconnect(): void {
     if (shuttingDown || reconnectTimer) return;
@@ -213,6 +212,7 @@ function connect(): void {
 
     const ws = new WebSocket(WS_URL);
     socket = ws;
+    idleWatch.start();
 
     ws.on("open", () => {
         if (socket !== ws) return;
@@ -233,11 +233,13 @@ function connect(): void {
 
     ws.on("message", (raw) => {
         if (socket !== ws) return;
+        idleWatch.touch();
         handleControlFrame(toBuffer(raw));
     });
 
     ws.on("close", (code, reason) => {
         if (socket !== ws) return;
+        idleWatch.stop();
         clearInterval(pingTimer);
         pingTimer = undefined;
         logger.info(`socket closed code=${code} reason=${reason.toString()}`);
@@ -262,6 +264,7 @@ onCommand((command) => {
 
     if (command.type === "shutdown") {
         shuttingDown = true;
+        idleWatch.stop();
         clearInterval(pingTimer);
         clearTimeout(reconnectTimer);
         socket?.close();

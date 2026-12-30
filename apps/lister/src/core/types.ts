@@ -16,6 +16,7 @@ export type {
     OpportunitySignal,
     OpportunitySignalCoin,
     OpportunitySignalExchange,
+    OpportunityVolumeSignal,
 } from "./opportunity/opportunity.schema";
 
 export type {

@@ -2,6 +2,7 @@ import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import { WebsocketClient } from "kucoin-api";
 
+import { LatestSender } from "../latest-sender";
 import {
     bootstrap,
     createOrderbookPublisher,
@@ -34,14 +35,10 @@ const TOPIC_PREFIX = "/spotMarket/level2Depth50:";
 
 const SUBSCRIBE_INTERVAL_MS = 200;
 
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const SEND_INTERVAL_MS = 1000;
-
 /** topic (e.g. `/spotMarket/level2Depth50:BTC-USDT`) -> cmcId. */
 const TopicStore = new Map<string, number>();
 
-/** topic -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+const sender = new LatestSender(publisher);
 
 type DepthLevelRaw = [string | number, string | number];
 
@@ -88,7 +85,6 @@ function subscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const topic = topicForSymbol(item.symbol);
         TopicStore.set(topic, item.cmcId);
-        LastSentAt.set(topic, Date.now());
         sendSequentially("subscribe", topic);
     }
 
@@ -100,7 +96,7 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
         const topic = topicForSymbol(item.symbol);
 
         if (!TopicStore.delete(topic)) continue;
-        LastSentAt.delete(topic);
+        sender.forget(topic);
         sendSequentially("unsubscribe", topic);
     }
 
@@ -130,22 +126,11 @@ socketClient.on("update", (event) => {
         return;
     }
 
-    // Throttle the broker per coin; the receiver only needs the latest
-    // snapshot each second regardless of how fast KuCoin pushes.
-    const now = Date.now();
-    const lastSentAt = LastSentAt.get(message.topic);
-
-    if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
-        return;
-    }
-
-    LastSentAt.set(message.topic, now);
-
-    publisher.publish({
+    sender.offer(message.topic, () => ({
         cmcId,
         asks: message.data.asks.map(toLevel),
         bids: message.data.bids.map(toLevel),
-    });
+    }));
 });
 
 socketClient.on("reconnect", () => {

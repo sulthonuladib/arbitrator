@@ -1,9 +1,10 @@
 # apps/receiver
 
-RabbitMQ orderbook consumer. Converts prices to IDR, computes the price at the
-configured volume target, and writes per-venue quotes to the Redis hash
-`opportunity-quotes` (field `<exchangeId>:<cmcId>`). Never touches Postgres;
-lister joins these quotes onto its transfer legs.
+RabbitMQ orderbook consumer. Saves every venue's newest full book to Redis
+(`orderbooks`, plus its best prices in `orderbook-best-prices`), and the price in
+IDR at the configured volume target to `opportunity-quotes`. All three use the
+field `<exchangeId>:<cmcId>`. Never touches Postgres; lister joins the quotes
+onto its transfer legs.
 
 ## Run
 
@@ -21,7 +22,9 @@ No `typecheck` script; `bun --check` works from the directory.
 ```
 src/main.ts        supervisor: spawns N workers (`--shard=<i>/<n>`) from source
 src/index.ts       worker: lister exchange/multiplier/settings lookup, consume,
-                   conflate newest book per (venue,coin), HSET quotes, manual ack
+                   conflate newest book per (venue,coin), HSET books + quotes,
+                   manual ack
+src/stored-book.ts one form for every venue's book: own currency, coins (tested)
 src/multiplier.ts  batched-ticker size from exchangeSymbol (`1000SATS` → 1000)
 src/bin.ts         compiled executable entry: supervisor or `--worker`
 build.ts           compiles src/bin.ts
@@ -44,9 +47,15 @@ supervisor re-runs `process.execPath` with `--worker`.
   queues, so one process sees every book of a venue in order. Never competing
   writers. Queue per exchange: `Queues.orderbookFor(slug)` (durable, declared
   here). Prefetch 4000.
-- **Quotes in Redis, no locks:** newest book per (venue, coin) wins; older
-  pending book is acked when superseded. Batched `HSET` to
-  `OpportunityQuotesKey`; failed batch retried unacked after 1s. Manual ack
+- **Stored books are not converted to IDR**: readers apply one USDT rate to all
+  of them. Build the stored book before the quote, which converts the levels in
+  place. `at` is when the sender published it (`delivery.sentAt`), not when it
+  was read, so a backlog does not look fresh.
+- Books of a stopped exchange stay until the receiver restarts: readers compare
+  `at` with the sender's `GET /books`, as engine does.
+- **Books and quotes in Redis, no locks:** newest book per (venue, coin) wins; older
+  pending book is acked when superseded. Batched `HSET`, books before best
+  prices before quotes; failed batch retried unacked after 1s. Manual ack
   after write. Unacked in low hundreds is batch in flight, not backlog.
 - Settings come from Redis key `SettingsKey` and pub/sub `SettingsChannel`
   (`minimumSearchVolume`, `disabledRoutingPairs` is lister/sender concern).

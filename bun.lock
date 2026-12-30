@@ -27,6 +27,16 @@
         "@arbitrator/sdk": "workspace:*",
       },
     },
+    "apps/engine": {
+      "name": "@arbitrator/engine",
+      "dependencies": {
+        "@arbitrator/contracts": "workspace:*",
+        "@arbitrator/env-loader": "workspace:*",
+        "@arbitrator/logger": "workspace:*",
+        "@arbitrator/sdk": "workspace:*",
+        "typebox": "catalog:elysia",
+      },
+    },
     "apps/gate-proxy": {
       "name": "@arbitrator/gate-proxy",
     },
@@ -246,6 +256,8 @@
     "@arbitrator/contracts": ["@arbitrator/contracts@workspace:packages/contracts"],
 
     "@arbitrator/elysia-kit": ["@arbitrator/elysia-kit@workspace:packages/elysia-kit"],
+
+    "@arbitrator/engine": ["@arbitrator/engine@workspace:apps/engine"],
 
     "@arbitrator/env-loader": ["@arbitrator/env-loader@workspace:packages/env-loader"],
 

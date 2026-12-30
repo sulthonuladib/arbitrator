@@ -14,7 +14,7 @@ export const FilterDropdown = ({
     children,
 }: PropsWithChildren<{ countId: string; count: number }>) => (
     <details class="dropdown dropdown-end [&:not([open])>.dropdown-content]:hidden">
-        <summary class="btn btn-outline btn-sm">
+        <summary class="btn btn-outline btn-sm border-base-content/20">
             Filters
             <FilterCount id={countId} count={count} />
         </summary>

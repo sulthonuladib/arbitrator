@@ -1,4 +1,5 @@
 import type { ExchangeSlug } from "../config";
+import { asterAdapter } from "./aster";
 import { binanceAdapter } from "./binance";
 import { bitgetAdapter } from "./bitget";
 import { bybitAdapter } from "./bybit";
@@ -18,6 +19,7 @@ const ADAPTERS: Record<ExchangeSlug, ExchangeAdapter> = {
     okx: okxAdapter,
     bybit: bybitAdapter,
     bitget: bitgetAdapter,
+    "aster-pro": asterAdapter,
 };
 
 export function getAdapter(slug: ExchangeSlug): ExchangeAdapter {

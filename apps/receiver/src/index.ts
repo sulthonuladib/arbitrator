@@ -1,17 +1,23 @@
 import {
+    bestPrices,
+    BestPricesKey,
     decodeSettings,
     DEFAULT_SETTINGS,
+    encodeBestPrices,
+    encodeBook,
     encodeQuote,
     lastPriceKey,
     type NormalizedOrderbookEvent,
     normalizedOrderbookSchema,
     type OpportunityQuote,
     OpportunityQuotesKey,
+    OrderbooksKey,
     quoteField,
     Queues,
     SettingsChannel,
     SettingsKey,
     type Settings,
+    type StoredBook,
 } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import { type Delivery, subscribe } from "@arbitrator/messaging";
@@ -20,6 +26,7 @@ import { redis } from "bun";
 import { Value } from "typebox/value";
 
 import { multiplierFor } from "./multiplier";
+import { toStoredBook } from "./stored-book";
 
 const logger = createLogger("arbitrator/receiver");
 
@@ -386,6 +393,8 @@ type PendingBook = {
     exchangeId: number;
     /** `performance.now()` at delivery: the start of the receiver-side lag. */
     receivedAt: number;
+    /** The book as it is stored; set before quoting converts it in place. */
+    stored?: StoredBook;
     /** Set once quoted, so a retried book is not converted twice. */
     quote?: OpportunityQuote;
 };
@@ -419,14 +428,26 @@ function resetStats(): void {
     stats.maxLagMs = 0;
 }
 
-async function quoteOrderbook(
-    orderbook: NormalizedOrderbookEvent,
-    exchangeId: number,
-): Promise<OpportunityQuote> {
-    const multiplier =
-        multiplierByMarket.get(marketKey(exchangeId, orderbook.cmcId)) ?? 1;
+function multiplierOf(book: PendingBook): number {
+    const key = marketKey(book.exchangeId, book.orderbook.cmcId);
 
-    const searched = searchOrderbook(await convertPrice(orderbook, multiplier));
+    return multiplierByMarket.get(key) ?? 1;
+}
+
+function storeBook(book: PendingBook): StoredBook {
+    return toStoredBook(book.orderbook, {
+        idrQuoted: idrExchangeSlugs.has(book.orderbook.exchange),
+        multiplier: multiplierOf(book),
+        at: book.delivery.sentAt ?? Date.now(),
+    });
+}
+
+async function quoteOrderbook(book: PendingBook): Promise<OpportunityQuote> {
+    const { exchangeId, orderbook } = book;
+
+    const searched = searchOrderbook(
+        await convertPrice(orderbook, multiplierOf(book)),
+    );
 
     return {
         exchangeId,
@@ -477,24 +498,30 @@ async function runWriter(): Promise<void> {
 
 async function writeBatch(batch: PendingBook[]): Promise<void> {
     const startedAt = performance.now();
-    const fields: Record<string, string> = {};
+    const books: Record<string, string> = {};
+    const prices: Record<string, string> = {};
+    const quotes: Record<string, string> = {};
 
     try {
         for (const book of batch) {
-            book.quote ??= await quoteOrderbook(
-                book.orderbook,
-                book.exchangeId,
-            );
+            // Before the quote: that one converts the levels in place.
+            book.stored ??= storeBook(book);
+            book.quote ??= await quoteOrderbook(book);
             const field = quoteField(book.quote.exchangeId, book.quote.cmcId);
-            fields[field] = encodeQuote(book.quote);
+            books[field] = encodeBook(book.stored);
+            prices[field] = encodeBestPrices(bestPrices(book.stored));
+            quotes[field] = encodeQuote(book.quote);
         }
 
-        await redis.hset(OpportunityQuotesKey, fields);
+        // Books first: whoever reads a best price finds a book as new as it.
+        await Promise.all([
+            redis.hset(OrderbooksKey, books),
+            redis.hset(BestPricesKey, prices),
+            redis.hset(OpportunityQuotesKey, quotes),
+        ]);
     } catch (cause) {
         stats.failedFlushes += 1;
-        logger.error(
-            `quote write of ${batch.length} books failed: ${String(cause)}`,
-        );
+        logger.error(`write of ${batch.length} books failed: ${String(cause)}`);
         await Bun.sleep(WRITE_RETRY_DELAY_MS);
 
         // Retry each book unless a newer one of its (venue, coin) arrived.

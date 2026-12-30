@@ -52,7 +52,7 @@ export const SortableHeader = ({
         <th scope="col" aria-sort={ariaSort} class={className}>
             <button
                 type="button"
-                class="group inline-flex items-center gap-1 rounded-box text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                class="group inline-flex min-h-7 items-center gap-1 rounded-box text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 aria-label={`Sort by ${name}, ${nextOrder === "asc" ? "ascending" : "descending"}`}
                 hx-get={url}
                 hx-target={target}

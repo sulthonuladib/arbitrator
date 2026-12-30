@@ -6,16 +6,25 @@ type Props = PropsWithChildren<{
     page: number;
     disabled: boolean;
     edge?: boolean;
+    /** Replaces the joined-group style. */
+    class?: string;
 }>;
 
-export const PageButton = ({ form, page, disabled, edge, children }: Props) => (
+export const PageButton = ({
+    form,
+    page,
+    disabled,
+    edge,
+    class: className = "join-item btn btn-sm sm:btn-md",
+    children,
+}: Props) => (
     <button
         type="submit"
         form={form}
         name="page"
         value={page.toString()}
         disabled={disabled}
-        class={`join-item btn btn-sm sm:btn-md ${edge ? "hidden sm:inline-flex" : ""}`}
+        class={`${className} ${edge ? "hidden sm:inline-flex" : ""}`}
     >
         {children}
     </button>

@@ -1,7 +1,11 @@
 import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import { createLogger } from "@arbitrator/logger";
 import { DefaultLogger, WebsocketClient } from "gateio-api";
 
+import { fetchGateBook, GATE_DEPTH, gateBook } from "../gate";
+import { LatestSender } from "../latest-sender";
 import {
+    type BookSides,
     bootstrap,
     createOrderbookPublisher,
     onCommand,
@@ -10,9 +14,11 @@ import {
     postSubscribed,
     postUnsubscribed,
 } from "../protocol";
+import { SilentBooks } from "../silent-books";
 
 const { exchange, threadId, symbols: initialSymbols } = bootstrap();
 
+const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
 const socketClient = new WebsocketClient(
@@ -28,35 +34,47 @@ const socketClient = new WebsocketClient(
 /** gate pair (e.g. `BTC_USDT`) -> cmcId. */
 const PairStore = new Map<string, number>();
 
-/** pair -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+/**
+ * Gate allows 200 order book requests per 10 s per IP, and every Gate worker
+ * runs its own queue: one a second each leaves room for 20 workers.
+ */
+const REST_INTERVAL_MS = 1000;
 
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const SEND_INTERVAL_MS = 1000;
+const sender = new LatestSender(publisher);
 
-const toLevel = (row: [string, string]): [number, number] => [
-    Number(row[0]),
-    Number(row[1]),
-];
+/** Gate pushes a book only when it changes, so quiet coins start over REST. */
+const silentBooks = new SilentBooks({
+    fetchBook: fetchGateBook,
+    onBook: offerBook,
+    requestIntervalMs: REST_INTERVAL_MS,
+    log: (message) => logger.warn(message),
+});
 
 const pairForSymbol = (symbol: string) => `${symbol.toUpperCase()}_USDT`;
 
 const requestForPair = (pair: string) => ({
     topic: "spot.order_book",
-    payload: [pair, "50", "1000ms"],
+    payload: [pair, String(GATE_DEPTH), "1000ms"],
 });
+
+function offerBook(pair: string, book: BookSides): void {
+    const cmcId = PairStore.get(pair);
+
+    if (cmcId === undefined) return;
+    sender.offer(pair, () => ({ cmcId, ...book }));
+}
 
 function subscribe(symbols: SymbolSubscription[]): void {
     const requests = symbols.map((item) => {
         const pair = pairForSymbol(item.symbol);
         PairStore.set(pair, item.cmcId);
-        LastSentAt.set(pair, Date.now());
 
         return requestForPair(pair);
     });
 
     if (requests.length > 0) {
         socketClient.subscribe(requests, "spotV4");
+        silentBooks.watch(symbols.map((item) => pairForSymbol(item.symbol)));
     }
 
     if (symbols.length > 0) {
@@ -68,7 +86,8 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
     const requests = symbols.map((item) => {
         const pair = pairForSymbol(item.symbol);
         PairStore.delete(pair);
-        LastSentAt.delete(pair);
+        silentBooks.forget(pair);
+        sender.forget(pair);
 
         return requestForPair(pair);
     });
@@ -90,26 +109,8 @@ socketClient.on("update", (message) => {
 
     if (!result.s) return;
 
-    const cmcId = PairStore.get(result.s);
-
-    if (cmcId === undefined) return;
-
-    // Throttle the broker per coin; the receiver only needs the latest
-    // snapshot each second regardless of how fast gate pushes.
-    const now = Date.now();
-    const lastSentAt = LastSentAt.get(result.s);
-
-    if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
-        return;
-    }
-
-    LastSentAt.set(result.s, now);
-
-    publisher.publish({
-        cmcId,
-        asks: result.asks.map(toLevel),
-        bids: result.bids.map(toLevel),
-    });
+    silentBooks.forget(result.s);
+    offerBook(result.s, gateBook(result));
 });
 
 socketClient.on("reconnect", () => {
@@ -118,6 +119,8 @@ socketClient.on("reconnect", () => {
 
 socketClient.on("reconnected", () => {
     postState(threadId, exchange, WorkerState.Connected);
+    // Changes made while offline are not pushed again: recheck every coin.
+    silentBooks.watch(PairStore.keys());
 });
 
 socketClient.on("close", () => {

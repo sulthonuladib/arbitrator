@@ -3,6 +3,8 @@ import {
     DEFAULT_SIZE,
     isSignalOrderBy,
     paneParams,
+    parseMinimumProfit,
+    parseVolume,
     routeFilter,
     type SignalPane,
 } from "../../src/views/pages/signal-panes";
@@ -49,16 +51,26 @@ function checkedValues(controls: HTMLElement | null, name: string): string[] {
     ).map((input) => input.value);
 }
 
+function selectedValue(
+    controls: HTMLElement | null,
+    name: string,
+): string | undefined {
+    return controls?.querySelector<HTMLSelectElement>(`select[name="${name}"]`)
+        ?.value;
+}
+
 /** The controls are the only state, so a pane is always read back from them. */
 export function readPane(pane: HTMLElement): SignalPane {
     const controls = paneControls(pane);
 
-    const orderBy = controls?.querySelector<HTMLSelectElement>(
-        'select[name="orderBy"]',
-    )?.value;
+    const orderBy = selectedValue(controls, "orderBy");
 
     return {
         orderBy: isSignalOrderBy(orderBy) ? orderBy : DEFAULT_ORDER_BY,
+        volume: parseVolume(selectedValue(controls, "volume")),
+        minimumProfit: parseMinimumProfit(
+            selectedValue(controls, "minimumProfit"),
+        ),
         hide: checkedValues(controls, "hide"),
         routes: routeFilter(checkedValues(controls, "route")),
         size: Number(pane.style.flexGrow) || DEFAULT_SIZE,

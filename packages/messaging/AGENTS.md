@@ -7,12 +7,14 @@ Shared RabbitMQ (`amqplib`) wrapper for lister, sender, and receiver.
 - `publish(routingKey, payload, { persistent })` — async, best-effort, never
   throws (returns `false` on failure). For request paths (lister events).
 - `publishNow(...)` / `sendToQueueNow(queue, payload, persistent)` — sync
-  fire-and-forget for hot paths (orderbook workers); return `false` when channel
-  not ready and kick reconnect. Dropped snapshots are fine (next supersedes).
+  fire-and-forget for hot paths (orderbook workers); drop the message when the
+  channel is not ready, and kick reconnect. `sendToQueueNow` returns `false`
+  only for a drop, so the caller can send its newest one again.
 - `subscribe({ queue, patterns?, prefetch?, durable?, autoDelete?, maxLength? })`
   → async-iterable `Consumer` with **manual ack** (`delivery.ack()` after success;
   throwing leaves it unacked for redelivery). `patterns` binds to the topic
-  exchange; omit for direct-to-queue sends. `Delivery` has `.json()`.
+  exchange; omit for direct-to-queue sends. `Delivery` has `.json()` and
+  `.sentAt` (when it was published, Unix ms).
 - `ensurePublisher()`, `ensureQueue(queue, durable?)`, `closeMessaging()`,
   `AMQP_EXCHANGE`.
 

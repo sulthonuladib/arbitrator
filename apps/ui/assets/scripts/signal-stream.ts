@@ -161,11 +161,11 @@ function updateList(
 
 /** Show a list's current signals; `live` when they just came in. */
 function draw(pane: HTMLElement, live: boolean) {
-    const { orderBy, routes } = readPane(pane);
-    const signals = channels.get(channelOf({ orderBy, routes }));
+    const query = readPane(pane);
+    const signals = channels.get(channelOf(query));
     const board = pane.querySelector("[data-signal-board]");
 
-    // A list that just changed routes keeps its cards until the new ones come.
+    // A list that just changed filters keeps its cards until the new ones come.
     if (!signals || !board) return;
 
     const view = cardView();
@@ -178,7 +178,7 @@ function draw(pane: HTMLElement, live: boolean) {
         board.innerHTML = String(
             SignalBoard({
                 signals: toCards(signals.values()),
-                filtered: routes.length > 0,
+                usesEngine: query.volume !== "old",
                 view,
             }),
         );
@@ -259,6 +259,9 @@ function handleFrame(raw: string) {
     }
 }
 
+/** Changing one of these needs other signals; the rest only hides cards. */
+const SERVER_FILTERS = new Set(["orderBy", "route", "volume", "minimumProfit"]);
+
 const MIN_RECONNECT_DELAY = 500;
 const MAX_RECONNECT_DELAY = 10_000;
 
@@ -278,7 +281,12 @@ function subscribe() {
     if (socket?.readyState !== WebSocket.OPEN) return;
 
     const message: Subscribe = {
-        lists: panes.map(({ orderBy, routes }) => ({ orderBy, routes })),
+        lists: panes.map(({ orderBy, routes, volume, minimumProfit }) => ({
+            orderBy,
+            routes,
+            volume,
+            minimumProfit,
+        })),
     };
 
     socket.send(JSON.stringify(message));
@@ -370,7 +378,7 @@ document.addEventListener("change", (event) => {
     if (target.name === "card-view") {
         saveCardView(target.value === "compact" ? "compact" : "comfortable");
         fadeToSize();
-    } else if (target.name === "orderBy" || target.name === "route") {
+    } else if (SERVER_FILTERS.has(target.name)) {
         subscribe();
         drawAll();
     } else if (

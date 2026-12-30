@@ -1,4 +1,4 @@
-import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import type { SymbolSubscription } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import { WebsocketClient } from "binance";
 import { type Static, Type } from "typebox";
@@ -9,14 +9,15 @@ import {
     createOrderbookPublisher,
     onCommand,
     postError,
-    postState,
+    postSocketsState,
+    postStalled,
     postSubscribed,
     postUnsubscribed,
 } from "../protocol";
 import {
-    DEPTH_LEVELS,
     diffStream,
     isStreamTicker,
+    LOCAL_LEVELS,
     parseDepthSnapshot,
     parseStreamData,
     type Snapshot,
@@ -94,7 +95,7 @@ async function fetchSnapshot(
 ): Promise<Snapshot> {
     const url = new URL(TOKOCRYSTO_DEPTH_URL);
     url.searchParams.set("symbol", `${ticker}_${TOKOCRYSTO_QUOTE}`);
-    url.searchParams.set("limit", String(DEPTH_LEVELS));
+    url.searchParams.set("limit", String(LOCAL_LEVELS));
 
     const timeout = AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS);
 
@@ -119,7 +120,20 @@ async function fetchSnapshot(
 const feed = new TokocryptoFeed({
     fetchSnapshot,
     log: (message) => logger.warn(message),
+    onStalled: (cmcId) => postStalled([cmcId]),
 });
+
+const HostUp: Record<TokocryptoHost, boolean> = {
+    snapshot: false,
+    diff: false,
+};
+
+/** The SDK repeats some of its events, so this may change nothing. */
+function setHostUp(host: TokocryptoHost, up: boolean): void {
+    HostUp[host] = up;
+    feed.setHostConnected(host, up);
+    postSocketsState(threadId, exchange, Object.values(HostUp));
+}
 
 function subscribe(symbols: SymbolSubscription[]): void {
     const tickers: string[] = [];
@@ -196,8 +210,7 @@ function handleMessage(event: SdkStreamEvent, host: TokocryptoHost): void {
 
 for (const { name, host, client } of Hosts) {
     client.on("open", () => {
-        feed.setHostConnected(host, true);
-        postState(threadId, exchange, WorkerState.Connected);
+        setHostUp(host, true);
         logger.info(`${name} socket open`);
     });
 
@@ -210,20 +223,17 @@ for (const { name, host, client } of Hosts) {
     });
 
     client.on("reconnecting", () => {
-        feed.setHostConnected(host, false);
-        postState(threadId, exchange, WorkerState.Reconnecting);
+        setHostUp(host, false);
         logger.info(`${name} socket closed, reconnecting`);
     });
 
     client.on("reconnected", () => {
-        feed.setHostConnected(host, true);
-        postState(threadId, exchange, WorkerState.Connected);
+        setHostUp(host, true);
         logger.info(`${name} socket reconnected, resubscribing`);
     });
 
     client.on("close", () => {
-        feed.setHostConnected(host, false);
-        postState(threadId, exchange, WorkerState.Closed);
+        setHostUp(host, false);
         logger.info(`${name} socket closed`);
     });
 

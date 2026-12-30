@@ -1,4 +1,5 @@
 import type {
+    LiveBooks,
     OrchestratorStatus,
     SubscriptionDiagnostics,
     WorkerEvent,
@@ -13,8 +14,12 @@ import {
     reconcile,
 } from "./reconcile";
 import { getWorkerAdapter, workerAdapters } from "./registry";
+import type { StartedStore } from "./started-store";
 
 const logger = createLogger("arbitrator/sender/orchestrator");
+
+/** Pause before trying again to resume after a restart. */
+const RESUME_RETRY_MS = 3000;
 
 /** Shape returned by `market.listTransferableCoins`. */
 export type StartResult = { ok: true } | { ok: false; reason: string };
@@ -56,6 +61,11 @@ export type { OrchestratorStatus };
 
 export class Orchestrator {
     private readonly started = new Set<string>();
+    /**
+     * What the operator started (`true`) or stopped (`false`) while the saved
+     * list is still being loaded; `undefined` when it is not.
+     */
+    private early: Map<string, boolean> | undefined;
     private readonly listeners = new Set<
         (status: OrchestratorStatus) => void
     >();
@@ -74,7 +84,75 @@ export class Orchestrator {
         private readonly pool: WorkerPool,
         private readonly lister: ListerGateway,
         private readonly debounceMs = 300,
+        private readonly store?: StartedStore,
+        private readonly resumeRetryMs = RESUME_RETRY_MS,
     ) {}
+
+    /**
+     * After a restart: start what was running before. Retries until it works,
+     * because lister often restarts at the same moment and is not up yet.
+     */
+    async resume(): Promise<void> {
+        let loaded = this.store === undefined;
+
+        if (!loaded) this.early = new Map();
+
+        while (true) {
+            try {
+                if (!loaded) {
+                    this.restore((await this.store?.load()) ?? []);
+                    loaded = true;
+                }
+
+                await this.runReconcile();
+
+                return;
+            } catch (cause) {
+                logger.error(
+                    `resume failed, trying again: ${
+                        cause instanceof Error ? cause.message : String(cause)
+                    }`,
+                );
+                await Bun.sleep(this.resumeRetryMs);
+            }
+        }
+    }
+
+    /** Start the saved exchanges, but keep what the operator did meanwhile. */
+    private restore(slugs: string[]): void {
+        const early = this.early;
+        this.early = undefined;
+
+        const resumed = slugs.filter(
+            (slug) => getWorkerAdapter(slug) && early?.get(slug) !== false,
+        );
+
+        for (const slug of resumed) this.started.add(slug);
+
+        // Not saved until now: the list would have lost the other exchanges.
+        if (early && early.size > 0) this.save();
+
+        if (resumed.length === 0) return;
+        logger.info(`resuming ${resumed.join(", ")}`);
+        this.notify();
+    }
+
+    private save(): void {
+        this.store?.save([...this.started]).catch((cause: unknown) => {
+            logger.error(`saving started exchanges failed: ${String(cause)}`);
+        });
+    }
+
+    /** The operator started or stopped something: remember it and act on it. */
+    private commit(): void {
+        // While the saved list is loading, `restore` saves and `resume` acts.
+        if (!this.early) {
+            this.save();
+            this.schedule();
+        }
+
+        this.notify();
+    }
 
     start(slug: string): StartResult {
         const result = this.startBatch([slug]);
@@ -107,15 +185,14 @@ export class Orchestrator {
                 continue;
             }
 
+            this.early?.set(slug, true);
+
             if (this.started.has(slug)) continue;
             this.started.add(slug);
             started.push(slug);
         }
 
-        if (started.length > 0) {
-            this.schedule();
-            this.notify();
-        }
+        if (started.length > 0) this.commit();
 
         return { started, skipped };
     }
@@ -134,14 +211,12 @@ export class Orchestrator {
         for (const slug of slugs) {
             if (seen.has(slug)) continue;
             seen.add(slug);
+            this.early?.set(slug, false);
 
             if (this.started.delete(slug)) stopped.push(slug);
         }
 
-        if (stopped.length > 0) {
-            this.schedule();
-            this.notify();
-        }
+        if (stopped.length > 0) this.commit();
 
         return { stopped };
     }
@@ -160,6 +235,11 @@ export class Orchestrator {
             ),
             supported: Object.keys(workerAdapters),
         };
+    }
+
+    /** The books that follow their exchange right now, for the engine. */
+    liveBooks(): LiveBooks {
+        return { exchanges: this.pool.liveBooks() };
     }
 
     /** Ephemeral per-run diagnostics: failed subscriptions and worker errors. */
@@ -268,6 +348,10 @@ export class Orchestrator {
 
     /** Single-flight: a trigger arriving mid-run re-runs once afterwards. */
     async runReconcile(): Promise<void> {
+        // Without the saved list this would clear every opportunity; `resume`
+        // reconciles as soon as it is there.
+        if (this.early) return;
+
         if (this.running) {
             this.pending = true;
 

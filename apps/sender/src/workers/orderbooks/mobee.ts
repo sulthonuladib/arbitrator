@@ -4,6 +4,7 @@ import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import WebSocket, { type RawData } from "ws";
 
+import { IdleWatch } from "../idle-watch";
 import {
     type Book,
     decodeBook,
@@ -17,6 +18,7 @@ import {
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -28,6 +30,9 @@ const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
 const RECONNECT_DELAY_MS = 2000;
+
+/** Mobee pushes every book about every 2 s. */
+const IDLE_TIMEOUT_MS = 30_000;
 
 const SEND_INTERVAL_MS = 1000;
 
@@ -145,6 +150,8 @@ function handleAck(
             `mobee ${pending.method} rejected for ${topics.join(", ")}: ${rejection.reason}`,
             cmcIds.length > 0 ? cmcIds : undefined,
         );
+
+        if (pending.method === "subscribe") postStalled(cmcIds);
     }
 
     if (pending.method === "unsubscribe") {
@@ -209,6 +216,14 @@ function resetConnectionState(): void {
     PendingRequests.clear();
 }
 
+const idleWatch = new IdleWatch(IDLE_TIMEOUT_MS, () => {
+    // Without subscriptions there is nothing to hear.
+    if (Topics.size === 0) return;
+    logger.warn(`no frame for ${IDLE_TIMEOUT_MS}ms, reconnecting`);
+    // Unlike `close()`, this does not wait for an answer from the server.
+    socket?.terminate();
+});
+
 function scheduleReconnect(): void {
     if (shuttingDown || reconnectTimer) return;
     logger.info(`socket closed, reconnecting in ${RECONNECT_DELAY_MS}ms`);
@@ -224,6 +239,7 @@ function connect(): void {
 
     const ws = new WebSocket(MOBEE_WS_URL);
     socket = ws;
+    idleWatch.start();
 
     ws.on("open", () => {
         if (socket !== ws) return;
@@ -236,6 +252,7 @@ function connect(): void {
 
     ws.on("message", (raw: RawData) => {
         if (socket !== ws) return;
+        idleWatch.touch();
 
         try {
             handleMessage(raw);
@@ -246,6 +263,7 @@ function connect(): void {
 
     ws.on("close", (code, reason) => {
         if (socket !== ws) return;
+        idleWatch.stop();
         resetConnectionState();
         logger.info(`socket closed code=${code} reason=${reason.toString()}`);
         postState(threadId, exchange, WorkerState.Closed);
@@ -269,6 +287,7 @@ onCommand((command) => {
 
     if (command.type === "shutdown") {
         shuttingDown = true;
+        idleWatch.stop();
         clearInterval(flushTimer);
         clearTimeout(reconnectTimer);
         socket?.close();

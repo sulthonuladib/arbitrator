@@ -1,30 +1,15 @@
 import type { CardSignal } from "../pages/signal-frames";
 import { type CardView, SignalCard } from "./SignalCard";
 
-const EmptyBoard = ({ filtered }: { filtered: boolean }) => (
+const EmptyBoard = ({ usesEngine }: { usesEngine: boolean }) => (
     <div class="py-16 text-center">
-        <p class="font-medium">
-            {filtered
-                ? "No profitable signals for this route"
-                : "No profitable signals"}
-        </p>
+        <p class="font-medium">No signals for these filters</p>
         <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
-            {filtered ? (
-                <>
-                    Widen the route filter or{" "}
-                    <a href="/workers" class="link">
-                        start more exchanges
-                    </a>
-                    .
-                </>
-            ) : (
-                <>
-                    <a href="/workers" class="link">
-                        Start at least two exchanges
-                    </a>{" "}
-                    to stream transferable coins.
-                </>
-            )}
+            Lower the minimum profit or show more routes. Signals need at least{" "}
+            <a href="/workers" class="link">
+                two started exchanges
+            </a>
+            {usesEngine ? " and the volume engine running." : "."}
         </p>
     </div>
 );
@@ -32,15 +17,15 @@ const EmptyBoard = ({ filtered }: { filtered: boolean }) => (
 /** A list's cards. Drawn in the browser, like the cards themselves. */
 export const SignalBoard = ({
     signals,
-    filtered,
+    usesEngine,
     view,
 }: {
     signals: CardSignal[];
-    /** Whether the board only holds some of the four routes. */
-    filtered: boolean;
+    /** Whether the signals come from the volume engine, not the old search. */
+    usesEngine: boolean;
     view: CardView;
 }) => {
-    if (signals.length === 0) return <EmptyBoard filtered={filtered} />;
+    if (signals.length === 0) return <EmptyBoard usesEngine={usesEngine} />;
 
     return (
         <>

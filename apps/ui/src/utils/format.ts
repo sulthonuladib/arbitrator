@@ -84,6 +84,28 @@ export function roundRatio(ratio: number): number {
     return Number(ratio.toFixed(4));
 }
 
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Seconds in the steps that `formatAge` shows, so it only changes with them. */
+export function roundAge(seconds: number): number {
+    const step = seconds < HOUR ? MINUTE : seconds < DAY ? HOUR : DAY;
+
+    return Math.max(0, Math.floor(seconds / step) * step);
+}
+
+/** How long something has lasted, e.g. `5 min`, `3 h` or `2 d`. */
+export function formatAge(seconds: number): string {
+    if (seconds < MINUTE) return "< 1 min";
+
+    if (seconds < HOUR) return `${Math.floor(seconds / MINUTE)} min`;
+
+    return seconds < DAY
+        ? `${Math.floor(seconds / HOUR)} h`
+        : `${Math.floor(seconds / DAY)} d`;
+}
+
 export type ShortPrice = {
     text: string;
     /** Zeros between `0,0` and `rest`, for prices like `0,000000222`. */

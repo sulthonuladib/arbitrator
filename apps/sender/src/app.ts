@@ -1,4 +1,5 @@
 import {
+    liveBooksSchema,
     orchestratorStatusSchema,
     senderBatchRequestSchema,
     senderBatchStartResponseSchema,
@@ -169,6 +170,17 @@ export function createApp(orchestrator: Orchestrator) {
                 ({ orchestrator }) => ({
                     workers: orchestrator.status().workers,
                 }),
+            )
+            .get(
+                "/books",
+                {
+                    response: { 200: liveBooksSchema },
+                    detail: {
+                        summary: "Coins whose book follows the exchange now",
+                        tags: ["workers"],
+                    },
+                },
+                ({ orchestrator }) => orchestrator.liveBooks(),
             )
             .get(
                 "/diagnostics",

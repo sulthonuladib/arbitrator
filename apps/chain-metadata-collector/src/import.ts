@@ -1,5 +1,6 @@
 import { lister } from "@arbitrator/sdk";
 
+import { resolveChain } from "./chains";
 import { UNMAPPED_CHAIN } from "./config";
 import { must } from "./lister";
 import type { Snapshot } from "./types";
@@ -25,7 +26,27 @@ export type ImportSummary = {
     warnings: string[];
 };
 
-/** Confirm the lister service is reachable before doing any work. */
+/**
+ * Lister chains by upper-case code. A chain added by hand may use another
+ * spelling (`BEP20`, `ERC20`), so it is also found by its canonical code
+ * (`BSC`, `ETH`); otherwise the import would add the same network twice and
+ * its links would never match those of the other exchanges.
+ */
+export function indexChainsByCode(
+    chains: ReadonlyArray<{ id: number; code: string }>,
+): Map<string, number> {
+    const byCode = new Map(
+        chains.map((chain) => [chain.code.toUpperCase(), chain.id]),
+    );
+
+    for (const chain of chains) {
+        const canonical = resolveChain(chain.code).code.toUpperCase();
+
+        if (!byCode.has(canonical)) byCode.set(canonical, chain.id);
+    }
+
+    return byCode;
+}
 
 export async function importSnapshot(
     snapshot: Snapshot,
@@ -100,9 +121,7 @@ export async function importSnapshot(
         await lister.chain.get({ query: { limit: -1 } }),
     ).data;
 
-    const chainIdByCode = new Map<string, number>(
-        chains.map((chain) => [chain.code.toUpperCase(), chain.id]),
-    );
+    const chainIdByCode = indexChainsByCode(chains);
 
     const unmappedChainId = chainIdByCode.get(
         UNMAPPED_CHAIN.code.toUpperCase(),

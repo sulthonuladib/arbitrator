@@ -7,7 +7,8 @@ export type ExchangeSlug =
     | "bybit"
     | "bitget"
     | "mexc"
-    | "indodax";
+    | "indodax"
+    | "aster-pro";
 
 /** Adapters crawled by default, in a stable order. */
 export const DEFAULT_EXCHANGES: ExchangeSlug[] = [
@@ -19,6 +20,7 @@ export const DEFAULT_EXCHANGES: ExchangeSlug[] = [
     "bitget",
     "mexc",
     "indodax",
+    "aster-pro",
 ];
 
 export const ALL_EXCHANGE_SLUGS: ExchangeSlug[] = [
@@ -30,11 +32,13 @@ export const ALL_EXCHANGE_SLUGS: ExchangeSlug[] = [
     "bitget",
     "mexc",
     "indodax",
+    "aster-pro",
 ];
 
 const EXCHANGE_SLUG_ALIASES = new Map<string, ExchangeSlug>([
     ["gate-io", "gate"],
     ["gate.io", "gate"],
+    ["aster", "aster-pro"],
 ]);
 
 export function isExchangeSlug(value: string): value is ExchangeSlug {
@@ -72,6 +76,10 @@ export const KUCOIN_CURRENCIES_URL = "https://api.kucoin.com/api/v3/currencies";
 /** MEXC wallet config — signed request; requires an API key pair. */
 export const MEXC_WALLET_CONFIG_URL =
     "https://api.mexc.com/api/v3/capital/config/getall";
+
+/** Aster's keyless deposit/withdraw asset lists (`/<direction>/assets`). */
+export const ASTER_ASSETS_URL =
+    "https://www.asterdex.com/bapi/futures/v1/public/future/aster";
 
 /** Indodax public pairs. Lists coins only, never their chains. */
 export const INDODAX_PAIRS_URL = "https://indodax.com/api/pairs";

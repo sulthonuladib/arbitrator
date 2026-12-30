@@ -2,29 +2,22 @@ import { randomUUID } from "node:crypto";
 
 import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
-import {
-    WebSocketAPI,
-    type WebSocketAPIMessage,
-} from "@lbankcom/lbank-connector";
 
 import {
-    type LbankClientMessage,
     type LbankLevel,
-    LBANK_WS_URL,
     MAX_PAIRS_PER_FRAME,
     chunkPairs,
     pairForSymbol,
-    parseFrame,
-    pingFrame,
-    pongFrame,
     subscribeFrame,
     unsubscribeFrame,
 } from "../lbank";
+import { type LbankDataFrame, LbankSocket } from "../lbank-socket";
 import {
     bootstrap,
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -35,22 +28,11 @@ const { exchange, threadId, symbols: initialSymbols } = bootstrap();
 const logger = createLogger(`arbitrator/sender/worker/${exchange}-${threadId}`);
 const publisher = await createOrderbookPublisher(exchange);
 
-const socketClient = new WebSocketAPI<LbankClientMessage>(LBANK_WS_URL, {
-    autoConnect: false,
-    reconnectDelay: 2000,
-    logger: {
-        debug() {},
-        info() {},
-        warn() {},
-        error(...args: unknown[]) {
-            const error = args.find((arg) => arg instanceof Error);
-
-            if (error) logger.error(`socket error: ${error.message}`);
-        },
-    },
-    open: () => onOpen(),
-    message: (message) => onMessage(message),
-    close: () => onClose(),
+const socket = new LbankSocket({
+    onOpen: () => onOpen(),
+    onFrame: (frame) => onFrame(frame),
+    onClose: () => onClose(),
+    log: logger,
 });
 
 /** One subscribe/unsubscribe frame per interval (10 pairs each). */
@@ -59,14 +41,14 @@ const SUBSCRIBE_INTERVAL_MS = 100;
 /** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
 const SEND_INTERVAL_MS = 1000;
 
-/** The server pings every 30 s; we ping it every 20 s. */
-const PING_INTERVAL_MS = 20_000;
 const WATCHDOG_INTERVAL_MS = 5000;
 
-const PAIR_STALE_MS = 20_000;
-
-/** Nothing at all (not even a pong) for this long: the socket is dead. */
-const SOCKET_STALE_MS = 60_000;
+/**
+ * LBank sends some coins one book and then nothing, though their price moves.
+ * A coin silent for this long is asked for again, which is answered with a
+ * fresh book (and does not make later pushes arrive twice).
+ */
+const PAIR_STALE_MS = 10_000;
 
 /** pair (`BTC_USDT`) -> cmcId. */
 const PairStore = new Map<string, number>();
@@ -80,9 +62,7 @@ const Latest = new Map<string, { asks: LbankLevel[]; bids: LbankLevel[] }>();
 /** Pairs LBank rejected (40002 unknown symbol): never resubscribed. */
 const Rejected = new Set<string>();
 
-let lastFrameAt = Date.now();
-
-/** Bumped on every (re)connect, so frames queued for a dead socket are dropped. */
+/** Bumped on every (re)connect, so frames queued for an old one are dropped. */
 let connection = 0;
 
 const sleep = (ms: number): Promise<void> =>
@@ -97,12 +77,10 @@ function sendSequentially(op: "sub" | "unsub", pairs: string[]): void {
     for (const chunk of chunkPairs(pairs, MAX_PAIRS_PER_FRAME)) {
         outbound = outbound
             .then(async () => {
-                if (queuedOn !== connection || !socketClient.isConnected()) {
-                    return;
-                }
+                if (queuedOn !== connection || !socket.isConnected()) return;
 
                 const tid = randomUUID();
-                socketClient.sendMessage(
+                socket.send(
                     op === "sub"
                         ? subscribeFrame(chunk, tid)
                         : unsubscribeFrame(chunk, tid),
@@ -149,7 +127,6 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
 
 function onOpen(): void {
     connection += 1;
-    lastFrameAt = Date.now();
     postState(threadId, exchange, WorkerState.Connected);
     logger.info(`socket open, subscribing ${PairStore.size} pairs`);
 
@@ -162,21 +139,10 @@ function onOpen(): void {
     if (pairs.length > 0) sendSequentially("sub", pairs);
 }
 
-function onMessage(message: WebSocketAPIMessage): void {
-    lastFrameAt = Date.now();
-    const frame = parseFrame(message);
-
-    if (!frame) return;
-
-    if (frame.type === "ping") {
-        socketClient.sendMessage(pongFrame(frame.ts));
-
-        return;
-    }
-
+function onFrame(frame: LbankDataFrame): void {
     if (frame.type === "depth") {
         if (!PairStore.has(frame.pair)) return;
-        LastDepthAt.set(frame.pair, lastFrameAt);
+        LastDepthAt.set(frame.pair, Date.now());
         // Every push is a complete book: keep the newest, publish on the tick.
         Latest.set(frame.pair, { asks: frame.asks, bids: frame.bids });
 
@@ -185,7 +151,11 @@ function onMessage(message: WebSocketAPIMessage): void {
 
     if (frame.type === "ack" && frame.action === "sub" && frame.code !== 200) {
         Rejected.add(frame.pair);
+        // Its last book must not go out as a new one on the next tick.
+        Latest.delete(frame.pair);
         const cmcId = PairStore.get(frame.pair);
+
+        if (cmcId !== undefined) postStalled([cmcId]);
         const reason = `${frame.code} ${frame.message}`.trim();
         logger.error(`lbank rejected ${frame.pair}: ${reason}`);
         postError(
@@ -223,19 +193,9 @@ function flush(): void {
 }
 
 function watchdog(): void {
-    if (!socketClient.isConnected()) return;
+    // On a late connection every coin looks silent, and asking gets it closed.
+    if (!socket.isResponsive()) return;
     const now = Date.now();
-
-    if (now - lastFrameAt > SOCKET_STALE_MS) {
-        logger.error(
-            `no frame for ${Math.round((now - lastFrameAt) / 1000)}s, reconnecting`,
-        );
-        // The connector reconnects (and `onOpen` resubscribes) after a close.
-        socketClient.ws?.terminate();
-
-        return;
-    }
-
     const silent: string[] = [];
 
     for (const pair of PairStore.keys()) {
@@ -248,19 +208,12 @@ function watchdog(): void {
 
     if (silent.length === 0) return;
 
-    logger.info(`resubscribing ${silent.length} silent pairs`);
-    sendSequentially("unsub", silent);
+    // Asking again is enough: no `unsub` is needed first.
     sendSequentially("sub", silent);
 }
 
 const flushTimer = setInterval(flush, SEND_INTERVAL_MS);
 const watchdogTimer = setInterval(watchdog, WATCHDOG_INTERVAL_MS);
-
-const pingTimer = setInterval(() => {
-    if (socketClient.isConnected()) {
-        socketClient.sendMessage(pingFrame(Date.now()));
-    }
-}, PING_INTERVAL_MS);
 
 onCommand((command) => {
     if (command.type === "subscribe") subscribe(command.symbols);
@@ -270,12 +223,11 @@ onCommand((command) => {
     if (command.type === "shutdown") {
         clearInterval(flushTimer);
         clearInterval(watchdogTimer);
-        clearInterval(pingTimer);
-        socketClient.disconnect();
+        socket.close();
         void publisher.close().finally(() => process.exit(0));
     }
 });
 
 subscribe(initialSymbols);
 
-socketClient.connect();
+socket.connect();

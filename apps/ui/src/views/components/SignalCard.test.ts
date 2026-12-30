@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { roundPrice, roundRatio, shortPrice } from "../../utils/format";
+import {
+    formatAge,
+    roundAge,
+    roundPrice,
+    roundRatio,
+    shortPrice,
+} from "../../utils/format";
 import type { CardSignal } from "../pages/signal-frames";
 import { type CardView, metricTexts, SignalCard } from "./SignalCard";
 
@@ -31,6 +37,7 @@ const signal: CardSignal = {
     sellVolume: 11_000_000,
     profitPercentage: 0.0915,
     profitVolume: 267_000,
+    openFor: 300,
 };
 
 const render = (view: CardView, values: Partial<CardSignal> = {}) =>
@@ -79,6 +86,23 @@ test("rounded numbers read the same on a card", () => {
     expect(roundRatio(0.061881785283474086)).toBe(0.0619);
 });
 
+test("ages change only when they read differently", () => {
+    expect([5, 59, 60, 3599, 3600, 90_000].map(roundAge)).toEqual([
+        0, 0, 60, 3540, 3600, 86_400,
+    ]);
+
+    for (const seconds of [5, 61, 3599, 7300, 86_399, 200_000]) {
+        expect(formatAge(roundAge(seconds))).toBe(formatAge(seconds));
+    }
+
+    expect([30, 300, 7200, 172_800].map(formatAge)).toEqual([
+        "< 1 min",
+        "5 min",
+        "2 h",
+        "2 d",
+    ]);
+});
+
 describe("SignalCard", () => {
     test("both sizes hold every number, so either can be updated", () => {
         for (const view of ["comfortable", "compact"] as const) {
@@ -98,6 +122,13 @@ describe("SignalCard", () => {
         expect(plain(render("compact"))).not.toContain("Rp ");
         expect(render("compact")).toContain(">9.15%<");
         expect(render("compact")).toContain('title="Buy price 1.532"');
+    });
+
+    test("a card of the old search does not say how long it is open", () => {
+        const old = { openFor: null };
+
+        expect(render("comfortable", old)).not.toContain("Open for");
+        expect(render("comfortable")).toContain("Open for");
     });
 
     test("shows both names when the exchanges disagree", () => {

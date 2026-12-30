@@ -23,13 +23,21 @@ it from `@arbitrator/contracts`.** Add new events/messages/keys here.
 - `quote.ts` — Redis opportunities: `OpportunityLegsKey` +
   `opportunityLegsSchema` (lister sync), `OpportunityQuotesKey` + `quoteField` /
   `encodeQuote` / `decodeQuote` (receiver quotes), `OpportunityQuote`.
+- `book.ts` — full books in Redis: `OrderbooksKey` + `encodeBook` / `decodeBook`
+  and the small `BestPricesKey` + `encodeBestPrices` / `decodeBestPrices`, both
+  under `quoteField`. `StoredBook` has one form for every exchange: price of one
+  coin in the exchange's own currency, amounts in coins, best price first.
+- `volume-signal.ts` — the engine's results: `VolumeSignalsKey`,
+  `volumeSignalsSchema`, `decodeVolumeSignals`, `SIGNAL_SIZES`.
 - `settings.ts` — `SettingsKey`, `SettingsChannel`, `DEFAULT_SETTINGS`,
   `settingsSchema`/`settingsUpdateSchema`, routing pair key helpers
   (`routingPairKey`, `parseRoutingPairKey`, `normalizeRoutingPairKeys`),
   `decodeSettings`.
 - `last-price.ts` — `LastPricePrefix`, `lastPriceKey(symbol)`.
 - `sender.ts` — sender API schemas (`orchestratorStatusSchema`,
-  `workerStatusSchema`, batch/start/stop responses, status WS events).
+  `workerStatusSchema`, `liveBooksSchema`, batch/start/stop responses, status WS
+  events), and
+  `StartedExchangesKey` + `decodeStartedExchanges`.
 - `json.ts` — `JsonValue`, `JsonObject`.
 
 ## Conventions
@@ -42,4 +50,5 @@ it from `@arbitrator/contracts`.** Add new events/messages/keys here.
 - Keep this package dependency-light: only `typebox` (`catalog:elysia`). The
   `@arbitrator/contracts` self-dependency in `package.json` is accidental; leave
   unless cleaning deps.
-- Has `bun test` coverage (`quote.test.ts`, `settings.test.ts`).
+- Has `bun test` coverage (`quote`, `book`, `volume-signal`, `settings`,
+  `sender`).

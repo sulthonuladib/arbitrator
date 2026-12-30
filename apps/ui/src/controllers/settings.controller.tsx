@@ -125,20 +125,16 @@ export const SettingsController = new Elysia({
             const amount = parseRupiahAmount(body.minimumSearchVolume);
 
             if (amount === undefined) {
-                const messages = [
-                    {
-                        field: "minimumSearchVolume",
-                        message: "Enter a whole Rupiah amount of at least 1.",
-                    },
-                ];
-
                 hx.triggerEvent({
                     "settings-validation-error": {
-                        fields: messages.map(({ field }) => field),
+                        fields: ["minimumSearchVolume"],
                     },
                 });
 
-                return status(422, <ValidationErrorList messages={messages} />);
+                return status(
+                    422,
+                    "Enter a whole Rupiah amount of at least 1.",
+                );
             }
 
             const { error } = await lister.settings.patch({
@@ -157,7 +153,9 @@ export const SettingsController = new Elysia({
                 return status(502, "");
             }
 
+            // The empty response clears the field's error; the event, its state.
             hx.triggerEvent({
+                "settings-validation-error": { fields: [] },
                 "make-toast": { level: "success", message: "Saved" },
             });
 
@@ -242,6 +240,8 @@ export const SettingsController = new Elysia({
                 },
             });
 
-            return <RoutingSettings settings={data} exchanges={exchanges} />;
+            return (
+                <RoutingSettings settings={data} exchanges={exchanges} focus />
+            );
         },
     );

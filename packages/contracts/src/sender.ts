@@ -1,4 +1,5 @@
 import { type Static, Type as t } from "typebox";
+import { Value } from "typebox/value";
 
 import { symbolSubscriptionSchema, workerStateSchema } from "./domain";
 
@@ -11,6 +12,30 @@ export const workerStatusSchema = t.Object({
 });
 
 export type WorkerStatus = Static<typeof workerStatusSchema>;
+
+/**
+ * The books that follow their exchange right now. A coin whose connection is
+ * down, or whose subscription failed, is left out. Redis may still hold an
+ * older book of a coin: trust it only if it is the one published at `at`.
+ */
+export const liveBooksSchema = t.Object({
+    exchanges: t.Array(
+        t.Object({
+            exchangeSlug: t.String(),
+            books: t.Array(
+                t.Object({
+                    cmcId: t.Number(),
+                    /** When the coin's newest book was published, in Unix ms. */
+                    at: t.Number(),
+                }),
+            ),
+        }),
+    ),
+});
+
+export type LiveBooks = Static<typeof liveBooksSchema>;
+
+export type ExchangeLiveBooks = LiveBooks["exchanges"][number];
 
 export const orchestratorStatusSchema = t.Object({
     started: t.Array(t.String()),
@@ -78,3 +103,21 @@ export const senderStatusEventSchema = t.Union([
 ]);
 
 export type SenderStatusEvent = Static<typeof senderStatusEventSchema>;
+
+/** Redis key holding the exchanges the operator has started. */
+export const StartedExchangesKey = "started-exchanges" as const;
+
+const startedExchangesSchema = t.Array(t.String({ minLength: 1 }));
+
+/** Slugs from Redis; empty when nothing was saved or it cannot be read. */
+export function decodeStartedExchanges(raw: string | null): string[] {
+    if (raw === null) return [];
+
+    try {
+        const parsed: unknown = JSON.parse(raw);
+
+        return Value.Check(startedExchangesSchema, parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}

@@ -28,6 +28,9 @@ export const BITGET_SYMBOLS_URL =
 
 export const HTX_SYMBOLS_URL = "https://api.huobi.pro/v1/common/symbols";
 
+export const ASTER_EXCHANGE_INFO_URL =
+    "https://sapi.asterdex.com/api/v1/exchangeInfo";
+
 export const REKU_MARKET_URL = "https://api.reku.id/v3/market?mode=otc";
 
 export const TOKOCRYSTO_TRADING_PAIRS_URL =
@@ -177,6 +180,31 @@ export function parseBinancePairs(
     }
 
     return pairs;
+}
+
+/** Aster lists its own trial tickers (`TEST`, `TEST1`) as trading markets. */
+const ASTER_TEST_TICKER = /^TEST\d*$/;
+
+/**
+ * Tickers whose only CMC match is another coin: the token contract Aster lists
+ * is not one of that coin's contracts. Importing them would compare prices of
+ * two different coins.
+ */
+const ASTER_MISMATCHED_TICKERS: ReadonlySet<string> = new Set([
+    "PUMPBTC",
+    "MAME",
+]);
+
+/** Aster answers in Binance's format. */
+export function parseAsterPairs(
+    body: BinanceExchangeInfo,
+    quoteCurrencyId: number,
+): LiveExchangePair[] {
+    return parseBinancePairs(body, quoteCurrencyId).filter(
+        (pair) =>
+            !ASTER_TEST_TICKER.test(pair.exchangeSymbol) &&
+            !ASTER_MISMATCHED_TICKERS.has(pair.exchangeSymbol),
+    );
 }
 
 export type KucoinSymbol = {
@@ -892,6 +920,20 @@ async function fetchHtxPairs(
     );
 }
 
+async function fetchAsterPairs(
+    quoteCurrencyId: number,
+): Promise<LiveExchangePair[]> {
+    if (quoteCurrencyId !== QuoteCurrency.USDT) return [];
+
+    return parseAsterPairs(
+        await fetchJson<BinanceExchangeInfo>(
+            ASTER_EXCHANGE_INFO_URL,
+            "aster exchangeInfo",
+        ),
+        quoteCurrencyId,
+    );
+}
+
 async function fetchRekuPairs(
     quoteCurrencyId: number,
 ): Promise<LiveExchangePair[]> {
@@ -960,6 +1002,7 @@ const LIVE_FETCHERS: ReadonlyMap<string, LivePairsFetcher> = new Map([
     ["okx", fetchOkxPairs],
     ["bitget", fetchBitgetPairs],
     ["htx", fetchHtxPairs],
+    ["aster-pro", fetchAsterPairs],
     ["rekeningku-com", fetchRekuPairs],
     ["tokocrypto", fetchTokocryptoPairs],
 ]);

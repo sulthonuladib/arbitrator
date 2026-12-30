@@ -1,6 +1,8 @@
 import {
+    minimumProfitLabel,
     SIGNAL_ROUTES,
     type SignalOrderBy,
+    volumeLabel,
 } from "../../src/views/pages/signal-panes";
 import {
     BOARD_APPLIED_EVENT,
@@ -33,7 +35,7 @@ function setText(root: HTMLElement | null, selector: string, text: string) {
 /** Hide and sort one list's cards; returns the first one left, if any. */
 function applyPane(pane: HTMLElement): BoardTop | null {
     const controls = paneControls(pane);
-    const { orderBy, hide, routes } = readPane(pane);
+    const { orderBy, hide, routes, volume, minimumProfit } = readPane(pane);
     const hidden = new Set(hide);
     const shown = new Set<string>(routes);
 
@@ -47,6 +49,13 @@ function applyPane(pane: HTMLElement): BoardTop | null {
         controls,
         "[data-signal-route-count]",
         shown.size > 0 ? ` (${shown.size}/${SIGNAL_ROUTES.length})` : "",
+    );
+
+    setText(controls, "[data-signal-volume-label]", volumeLabel(volume));
+    setText(
+        controls,
+        "[data-signal-minimum-label]",
+        minimumProfitLabel(minimumProfit),
     );
 
     const nodes = Array.from(

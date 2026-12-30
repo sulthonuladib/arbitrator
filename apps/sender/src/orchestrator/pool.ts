@@ -1,4 +1,5 @@
 import {
+    type ExchangeLiveBooks,
     type JsonValue,
     type SymbolSubscription,
     type WorkerCommand,
@@ -11,6 +12,7 @@ import { Value } from "typebox/value";
 
 import type { ReconcileCommand, WorkerSnapshot } from "./reconcile";
 import { getWorkerAdapter, type WorkerAdapter } from "./registry";
+import { type LiveBook, WorkerBooks } from "./worker-books";
 
 /** The subset of a Worker the pool uses; faked in tests. */
 export type WorkerLike = {
@@ -62,14 +64,11 @@ export type PoolEvents = {
 /** Re-exported from contracts so callers keep importing from the pool. */
 export type { WorkerStatus };
 
-/** The connection state a worker reports with its `state` event. */
-function readWorkerState(message: JsonValue): WorkerState | undefined {
-    return Value.Check(workerEventSchema, message) && message.type === "state"
-        ? message.state
-        : undefined;
-}
-
-type Entry = { snapshot: WorkerSnapshot; handle: WorkerLike };
+type Entry = {
+    snapshot: WorkerSnapshot;
+    handle: WorkerLike;
+    books: WorkerBooks;
+};
 
 export class WorkerPool {
     private readonly workers = new Map<string, Entry>();
@@ -103,6 +102,22 @@ export class WorkerPool {
             exchangeSlug: entry.snapshot.exchangeSlug,
             symbols: [...entry.snapshot.symbols],
             state: this.states.get(entry.snapshot.id) ?? "disconnected",
+        }));
+    }
+
+    /** The books that follow their exchange right now, per exchange. */
+    liveBooks(): ExchangeLiveBooks[] {
+        const byExchange = new Map<string, LiveBook[]>();
+
+        for (const { snapshot, books } of this.workers.values()) {
+            const known = byExchange.get(snapshot.exchangeSlug) ?? [];
+            known.push(...books.list());
+            byExchange.set(snapshot.exchangeSlug, known);
+        }
+
+        return [...byExchange].map(([exchangeSlug, books]) => ({
+            exchangeSlug,
+            books,
         }));
     }
 
@@ -182,22 +197,16 @@ export class WorkerPool {
 
         const handle = this.spawn({ exchangeSlug, symbols, adapter });
         handle.on("message", (message) => {
-            const state = readWorkerState(message);
+            if (!Value.Check(workerEventSchema, message)) return;
+            const entry = this.workers.get(workerId);
 
-            if (state) {
-                const previous = this.states.get(workerId);
-                this.states.set(workerId, state);
+            entry?.books.handle(message, entry.snapshot.symbols, Date.now());
 
-                if (state === "connected" || state === "reconnected") {
-                    this.consecutiveFailures.delete(exchangeSlug);
-                }
-
-                if (previous !== state) this.events.onChanged?.();
+            if (message.type === "state") {
+                this.setState(workerId, exchangeSlug, message.state);
             }
 
-            if (Value.Check(workerEventSchema, message)) {
-                this.events.onWorkerEvent?.(workerId, message, exchangeSlug);
-            }
+            this.events.onWorkerEvent?.(workerId, message, exchangeSlug);
         });
         handle.on("error", (error) => {
             this.events.onWorkerEvent?.(
@@ -218,8 +227,24 @@ export class WorkerPool {
         this.workers.set(workerId, {
             snapshot: { id: workerId, exchangeSlug, symbols: [...symbols] },
             handle,
+            books: new WorkerBooks(),
         });
         this.events.onChanged?.();
+    }
+
+    private setState(
+        workerId: string,
+        exchangeSlug: string,
+        state: WorkerState,
+    ): void {
+        const previous = this.states.get(workerId);
+        this.states.set(workerId, state);
+
+        if (state === "connected" || state === "reconnected") {
+            this.consecutiveFailures.delete(exchangeSlug);
+        }
+
+        if (previous !== state) this.events.onChanged?.();
     }
 
     private terminateWorker(workerId: string): void {
@@ -334,6 +359,7 @@ export class WorkerPool {
         entry.snapshot.symbols = entry.snapshot.symbols.filter(
             (symbol) => !removing.has(symbol.cmcId),
         );
+        entry.books.forget([...removing]);
         this.events.onChanged?.();
     }
 }

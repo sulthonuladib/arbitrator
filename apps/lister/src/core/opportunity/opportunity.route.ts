@@ -6,6 +6,8 @@ import {
     opportunityListOutputSchema,
     opportunitySyncInputSchema,
     opportunitySyncOutputSchema,
+    opportunityVolumeInputSchema,
+    opportunityVolumeOutputSchema,
 } from "./opportunity.schema";
 
 export const opportunityRoutes = new Elysia({
@@ -23,6 +25,17 @@ export const opportunityRoutes = new Elysia({
             },
         },
         async ({ query }) => await Opportunity.list(query),
+    )
+    .get(
+        "/volume",
+        {
+            query: opportunityVolumeInputSchema,
+            response: { 200: opportunityVolumeOutputSchema },
+            detail: {
+                summary: "List the engine's opportunities at one volume",
+            },
+        },
+        async ({ query }) => await Opportunity.listByVolume(query),
     )
     .post(
         "/sync",

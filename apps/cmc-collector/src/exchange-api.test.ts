@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { QuoteCurrency } from "./config";
 import {
     applyGateCategories,
+    parseAsterPairs,
     parseBinancePairs,
     parseBitgetPairs,
     parseBybitInstruments,
@@ -386,6 +387,31 @@ describe("htx live parser", () => {
             ["NVDA", "stock"],
             ["BTC3S", "leveraged"],
         ]);
+    });
+});
+
+describe("aster live parser", () => {
+    test("keeps USDT markets and drops trial and mismatched tickers", () => {
+        const row = (baseAsset: string, quoteAsset: string) => ({
+            baseAsset,
+            quoteAsset,
+            status: "TRADING",
+        });
+
+        const pairs = parseAsterPairs(
+            {
+                symbols: [
+                    row("ASTER", "USDT"),
+                    row("WLFI", "USD1"),
+                    row("TEST", "USDT"),
+                    row("TEST2", "USDT"),
+                    row("PUMPBTC", "USDT"),
+                ],
+            },
+            QuoteCurrency.USDT,
+        );
+
+        expect(pairs.map((pair) => pair.exchangeSymbol)).toEqual(["ASTER"]);
     });
 });
 

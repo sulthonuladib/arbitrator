@@ -47,6 +47,8 @@ export type TokocryptoFeedOptions = {
     maxBufferedDiffs?: number;
     now?: () => number;
     log?: (message: string) => void;
+    /** A coin's published book no longer follows the exchange. */
+    onStalled?: (cmcId: number) => void;
 };
 
 export class TokocryptoFeed {
@@ -56,6 +58,7 @@ export class TokocryptoFeed {
     private readonly maxBufferedDiffs: number;
     private readonly now: () => number;
     private readonly log: (message: string) => void;
+    private readonly onStalled: (cmcId: number) => void;
 
     private readonly states = new Map<string, TickerState>();
     private readonly connected: Record<TokocryptoHost, boolean> = {
@@ -74,6 +77,7 @@ export class TokocryptoFeed {
         this.maxBufferedDiffs = options.maxBufferedDiffs ?? 500;
         this.now = options.now ?? Date.now;
         this.log = options.log ?? (() => {});
+        this.onStalled = options.onStalled ?? (() => {});
     }
 
     /** Register symbols; REST seeding starts as soon as a host is connected. */
@@ -118,7 +122,11 @@ export class TokocryptoFeed {
 
         if (!connected) {
             for (const [ticker, state] of this.states) {
-                if (this.isEligible(state)) continue;
+                if (this.isEligible(state)) {
+                    if (!this.isFollowed(state)) this.onStalled(state.cmcId);
+                    continue;
+                }
+
                 this.cancelRest(ticker);
                 this.dropBook(state);
             }
@@ -127,6 +135,13 @@ export class TokocryptoFeed {
         }
 
         this.reseedMissing();
+
+        // Its changes may have been on the host that was away: fetch it again.
+        for (const [ticker, state] of this.states) {
+            if (state.host !== undefined || !state.latest) continue;
+
+            if (this.isFollowed(state)) this.requestRest(ticker, true);
+        }
     }
 
     /** Legacy host frame: a complete partial-depth snapshot. */
@@ -214,12 +229,26 @@ export class TokocryptoFeed {
 
             if (!state.latest) continue;
             publish(state.cmcId, state.latest);
+
+            if (!this.isFollowed(state)) this.onStalled(state.cmcId);
         }
     }
 
     private isEligible(state: TickerState): boolean {
         if (state.host === undefined) {
             return this.connected.snapshot || this.connected.diff;
+        }
+
+        return this.connected[state.host];
+    }
+
+    /**
+     * Whether changes of this book would arrive. Until its first frame a coin
+     * may be on either host, so that takes both of them.
+     */
+    private isFollowed(state: TickerState): boolean {
+        if (state.host === undefined) {
+            return this.connected.snapshot && this.connected.diff;
         }
 
         return this.connected[state.host];
@@ -240,15 +269,15 @@ export class TokocryptoFeed {
     }
 
     private dropLatest(state: TickerState): void {
+        if (state.latest) this.onStalled(state.cmcId);
         state.latest = undefined;
         state.dirty = false;
     }
 
     private dropBook(state: TickerState): void {
+        this.dropLatest(state);
         state.epoch += 1;
-        state.latest = undefined;
         state.diff = undefined;
-        state.dirty = false;
         state.refreshedAt = 0;
     }
 
