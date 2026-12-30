@@ -9,6 +9,8 @@
         "src/workers/book-stream.ts",
         "src/workers/local-orderbook.ts",
         "src/workers/adapters/*.ts",
+        "src/workers/aster.ts",
+        "src/workers/orderbooks/aster.ts",
         "src/workers/orderbooks/binance.ts",
         "src/workers/orderbooks/bitget.ts",
         "src/workers/orderbooks/bybit.ts",

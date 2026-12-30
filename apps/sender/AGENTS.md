@@ -60,7 +60,7 @@ Unknown slug start returns 501; batch start reports skipped slugs.
 
 Registered slugs (`orchestrator/registry.ts`): `binance`, `gate`, `bybit`,
 `bitget`, `okx`, `kucoin`, `mexc`, `lbank`, `htx`, `indodax`, `pintu`,
-`mobee`, `pluang`, `tokocrypto`, `rekeningku-com` (Reku). `htx` lives in
+`mobee`, `pluang`, `tokocrypto`, `rekeningku-com` (Reku), `aster-pro` (Aster). `htx` lives in
 `workers/orderbooks/htx.ts` with wire helpers in `workers/htx.ts`.
 
 ## Non-obvious rules

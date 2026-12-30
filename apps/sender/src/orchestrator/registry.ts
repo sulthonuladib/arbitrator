@@ -278,6 +278,25 @@ export const workerAdapters = {
         maxSubscriptionsPerConnection: 100,
         supportsDynamicSubscribe: true,
     },
+    // Aster, an orderbook DEX. Its lister slug is the CMC exchange slug.
+    "aster-pro": {
+        slug: "aster-pro",
+        modulePath: "src/workers/orderbooks/aster.ts",
+        createWorker: (options) =>
+            compiled
+                ? new Worker("./workers/orderbooks/aster.ts", options)
+                : new Worker(
+                      new URL(
+                          "../workers/orderbooks/aster.ts",
+                          import.meta.url,
+                      ),
+                      options,
+                  ),
+        baseCurrency: "usdt",
+        // All ~70 USDT markets streamed on one connection in a live test.
+        maxSubscriptionsPerConnection: 100,
+        supportsDynamicSubscribe: true,
+    },
 } satisfies Record<string, WorkerAdapter>;
 
 /** Lookup by an arbitrary slug (a lister slug may have no worker). */

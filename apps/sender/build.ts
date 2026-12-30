@@ -11,6 +11,7 @@ muteAotCoercionNotice();
 const result = await Bun.build({
     entrypoints: [
         "./src/index.ts",
+        "./src/workers/orderbooks/aster.ts",
         "./src/workers/orderbooks/binance.ts",
         "./src/workers/orderbooks/bitget.ts",
         "./src/workers/orderbooks/bybit.ts",
