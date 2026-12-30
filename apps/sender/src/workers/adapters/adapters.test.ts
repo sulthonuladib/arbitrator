@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
+import { workerAdapters } from "../../orchestrator/registry";
 import {
     type BookState,
     type BookStreamContext,
@@ -28,7 +29,6 @@ function harness(keys: string[]) {
                 cmcId: 1,
                 book: new LocalOrderbook(),
                 synced: false,
-                lastSentAt: 0,
                 attempts: 1,
                 rejected: false,
                 announced: false,
@@ -148,6 +148,22 @@ describe("okx", () => {
 });
 
 describe("bitget", () => {
+    test("one request holds a whole connection within 4096 bytes", () => {
+        const coins = workerAdapters.bitget.maxSubscriptionsPerConnection;
+
+        const keys = Array.from({ length: coins }, (_, index) =>
+            bitgetAdapter.keyForSymbol(`LONGSYMBOL${index}`),
+        );
+
+        expect(bitgetAdapter.batchSize).toBeGreaterThanOrEqual(coins);
+        expect(
+            JSON.stringify(bitgetAdapter.subscribeFrame(keys)).length,
+        ).toBeLessThan(4096);
+        expect(
+            JSON.stringify(bitgetAdapter.unsubscribeFrame(keys)).length,
+        ).toBeLessThan(4096);
+    });
+
     const arg = { instType: "SPOT", channel: "books", instId: "BTCUSDT" };
 
     const book = (action: string, pseq: number, seq: number) => ({

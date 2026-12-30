@@ -39,7 +39,8 @@ export const bitgetAdapter: BookStreamAdapter = {
     keyForSymbol: (symbol) => `${symbol.toUpperCase()}USDT`,
     subscribeFrame: (keys) => ({ op: "subscribe", args: argsFor(keys) }),
     unsubscribeFrame: (keys) => ({ op: "unsubscribe", args: argsFor(keys) }),
-    batchSize: 25,
+    // A request may be 4096 bytes: a whole connection (45 coins) fits in one.
+    batchSize: 45,
     maxDepth: BITGET_SNAPSHOT_DEPTH,
     // Bitget allows 10 messages per second per connection.
     sendIntervalMs: 150,

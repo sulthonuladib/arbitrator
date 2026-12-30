@@ -2,7 +2,7 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
 /** Legacy (partial-depth) host; the `binance` SDK appends `/stream`. */
-export const TOKOCRYSTO_LEGACY_WS_URL = "wss://stream-cloud.binanceru.net";
+export const TOKOCRYSTO_LEGACY_WS_URL = "wss://stream-cloud.tokocrypto.site";
 
 /** Newer (diff) host; the `binance` SDK appends `/stream`. */
 export const TOKOCRYSTO_NEW_WS_URL = "wss://stream-toko.2meta.app";
@@ -13,8 +13,18 @@ export const TOKOCRYSTO_DEPTH_URL =
 
 export const TOKOCRYSTO_QUOTE = "IDR";
 
-/** Partial book depth per side on the legacy host, and the depth kept locally. */
-export const DEPTH_LEVELS = 20;
+/** Partial book depth per side on the legacy host. */
+const SNAPSHOT_LEVELS = 20;
+
+/**
+ * Levels per side fetched over REST and kept for a diff book. Diffs only name
+ * levels that change, so when the best ones are taken the next ones must
+ * already be known: keep far more than is published.
+ */
+export const LOCAL_LEVELS = 1000;
+
+/** Levels per side published from a REST or diff book. */
+export const PUBLISH_LEVELS = 50;
 
 export type Level = [price: number, idrNotional: number];
 
@@ -58,7 +68,7 @@ export type TokocryptoFrame =
     | { type: "diff"; stream: string; diff: DepthDiff };
 
 export function snapshotStream(ticker: string): string {
-    return `${pairOf(ticker)}@depth${DEPTH_LEVELS}`;
+    return `${pairOf(ticker)}@depth${SNAPSHOT_LEVELS}`;
 }
 
 /** Subscribe name on the diff host (uncapped incremental book). */
@@ -236,7 +246,7 @@ export class TokocryptoBook {
     private readonly asks = new Map<number, number>();
     private sequence: number | undefined;
 
-    constructor(private readonly depth: number = DEPTH_LEVELS) {}
+    constructor(private readonly depth: number = LOCAL_LEVELS) {}
 
     get seeded(): boolean {
         return this.sequence !== undefined;
@@ -288,15 +298,15 @@ export class TokocryptoBook {
     /** Best-first top of book as `[price, idr_notional]`. */
     levels(): Book {
         return {
-            asks: toPublished(this.asks, false, this.depth),
-            bids: toPublished(this.bids, true, this.depth),
+            asks: toPublished(this.asks, false, PUBLISH_LEVELS),
+            bids: toPublished(this.bids, true, PUBLISH_LEVELS),
         };
     }
 }
 
 /** Turn a REST/depth snapshot into a publishable `[price, idr_notional]` book. */
-export function snapshotBook(snapshot: Snapshot, depth = DEPTH_LEVELS): Book {
-    const book = new TokocryptoBook(depth);
+export function snapshotBook(snapshot: Snapshot): Book {
+    const book = new TokocryptoBook();
     book.seed(snapshot);
 
     return book.levels();

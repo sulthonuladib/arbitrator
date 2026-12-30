@@ -168,7 +168,9 @@ export const workerAdapters = {
                       options,
                   ),
         baseCurrency: "usdt",
-        maxSubscriptionsPerConnection: 100,
+        // The SDK resubscribes with one message per coin, all at once, and KuCoin
+        // allows 100 messages per 10 s: stay under that after a reconnect.
+        maxSubscriptionsPerConnection: 80,
         supportsDynamicSubscribe: true,
     },
     // Pluang is not on CMC; `pluang` is the slug cmc-collector's `--pluang`
@@ -203,7 +205,8 @@ export const workerAdapters = {
                       options,
                   ),
         baseCurrency: "usdt",
-        maxSubscriptionsPerConnection: 20,
+        // MEXC's documented cap for one connection.
+        maxSubscriptionsPerConnection: 30,
         supportsDynamicSubscribe: true,
     },
     // okx, bitget and bybit stream snapshot + incremental updates; each worker
@@ -237,7 +240,7 @@ export const workerAdapters = {
                   ),
         baseCurrency: "usdt",
         // Bitget recommends fewer than 50 channels per connection.
-        maxSubscriptionsPerConnection: 50,
+        maxSubscriptionsPerConnection: 45,
         supportsDynamicSubscribe: true,
     },
     bybit: {

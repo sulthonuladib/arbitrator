@@ -194,6 +194,46 @@ describe("WorkerPool", () => {
         ]);
     });
 
+    test("lists the live books of every worker of an exchange", () => {
+        const { pool, created } = setup();
+        const id = spawnBinance(pool, [BTC]);
+        spawnBinance(pool, [ETH]);
+
+        for (const [index, worker] of created.entries()) {
+            worker.emitMessage({
+                type: "state",
+                threadId: "binance-orderbook",
+                exchange: "binance",
+                state: "connected",
+            });
+            worker.emitMessage({
+                type: "published",
+                books: [{ cmcId: index + 1, at: 100 }],
+            });
+        }
+
+        expect(pool.liveBooks()).toEqual([
+            {
+                exchangeSlug: "binance",
+                books: [
+                    { cmcId: 1, at: 100 },
+                    { cmcId: 2, at: 100 },
+                ],
+            },
+        ]);
+
+        // Assigned again later, the coin must not come back with its old book.
+        const btc = { workerId: id, exchangeSlug: "binance", symbols: [BTC] };
+        pool.apply([
+            { type: "unsubscribe", ...btc },
+            { type: "subscribe", ...btc },
+        ]);
+        created[1]?.emitExit(1);
+        expect(pool.liveBooks()).toEqual([
+            { exchangeSlug: "binance", books: [] },
+        ]);
+    });
+
     test("counts unexpected exits as recent failures", () => {
         const { pool, created } = setup();
         spawnBinance(pool, [BTC]);

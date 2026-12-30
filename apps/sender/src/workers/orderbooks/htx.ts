@@ -19,11 +19,13 @@ import {
     topicForSymbol,
     unsubscribeFrame,
 } from "../htx";
+import { LatestSender } from "../latest-sender";
 import {
     bootstrap,
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -47,9 +49,6 @@ const RATE_LIMIT_MAX_BACKOFF_MS = 30_000;
 
 /** Attempts before a topic that keeps getting rate limited is left unsynced. */
 const RATE_LIMIT_MAX_ATTEMPTS = 6;
-
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const PUBLISH_INTERVAL_MS = 1000;
 
 /**
  * Subscribe first, then request the snapshot a moment later so buffered
@@ -93,8 +92,7 @@ const Rejected = new Set<string>();
 /** topic -> rate-limit retries used by its current subscribe request. */
 const SubscribeRateLimitAttempts = new Map<string, number>();
 
-/** topic -> last publish time, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+const sender = new LatestSender(publisher);
 
 type OutboundFrame = { text: string; snapshot: boolean };
 
@@ -267,7 +265,7 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
         if (!feed.unsubscribe(topic)) continue;
 
         clearSnapshotTimer(topic);
-        LastSentAt.delete(topic);
+        sender.forget(topic);
 
         const inFlight = SnapshotRequests.get(topic);
 
@@ -289,29 +287,36 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
 
 // --- frame handling ---------------------------------------------------------
 
-function maybePublish(topic: string): void {
+/** The topic's published book is outdated until the next one is published. */
+function markStalled(topic: string): void {
     const cmcId = feed.cmcId(topic);
 
-    if (cmcId === undefined) return;
-    const now = Date.now();
-    const lastSentAt = LastSentAt.get(topic);
+    if (cmcId !== undefined) postStalled([cmcId]);
+}
 
-    if (lastSentAt !== undefined && now - lastSentAt < PUBLISH_INTERVAL_MS) {
-        return;
-    }
+function publishLatest(topic: string): void {
+    sender.offer(topic, () => {
+        const cmcId = feed.cmcId(topic);
+        const top = feed.top(topic, HTX_PUBLISH_DEPTH);
 
-    const top = feed.top(topic, HTX_PUBLISH_DEPTH);
+        if (cmcId === undefined) return undefined;
 
-    if (!top) return;
-    LastSentAt.set(topic, now);
-    publisher.publish({ cmcId, asks: top.asks, bids: top.bids });
+        // Resyncing, or both sides are empty.
+        if (!top) {
+            markStalled(topic);
+
+            return undefined;
+        }
+
+        return { cmcId, asks: top.asks, bids: top.bids };
+    });
 }
 
 function handleSnapshotResponse(topic: string, snapshot: HtxSnapshot): void {
     const outcome = feed.handleSnapshot(topic, snapshot);
 
     if (outcome.type === "applied") {
-        maybePublish(topic);
+        publishLatest(topic);
 
         return;
     }
@@ -436,6 +441,7 @@ function handleError(
 
     if (pending?.action === "sub") {
         Rejected.add(pending.topic);
+        markStalled(pending.topic);
         clearSnapshotTimer(pending.topic);
 
         return;
@@ -451,13 +457,14 @@ function handleDelta(topic: string, delta: HtxDelta): void {
     const outcome = feed.handleDelta(topic, delta);
 
     if (outcome.type === "applied") {
-        maybePublish(topic);
+        publishLatest(topic);
 
         return;
     }
 
     if (outcome.type === "resync") {
         logger.warn(`resync ${topic}: ${outcome.reason}`);
+        markStalled(topic);
         scheduleSnapshot(topic);
     }
 }
@@ -533,11 +540,19 @@ function resetConnectionState(): void {
     clearSnapshotTimers();
     SnapshotRequests.clear();
     PendingRequests.clear();
-    LastSentAt.clear();
+    sender.stop();
     resetOutbound();
     lastSnapshotSentAt = 0;
     SubscribeRateLimitAttempts.clear();
     clearRateLimit();
+    // Every coin gets a new snapshot on the next connection.
+    postStalled(
+        feed
+            .listTopics()
+            .filter((topic) => feed.isSynced(topic))
+            .map((topic) => feed.cmcId(topic))
+            .filter((cmcId) => cmcId !== undefined),
+    );
     feed.clearBooks();
 }
 

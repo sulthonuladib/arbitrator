@@ -7,11 +7,15 @@ import {
     WorkerState,
 } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
-import { type Static, Type } from "typebox";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 import WebSocket, { type RawData } from "ws";
 
+import { IdleWatch } from "../idle-watch";
+import { channelForPair, fetchIndodaxBook, parseBookPush } from "../indodax";
+import { LatestSender } from "../latest-sender";
 import {
+    type BookSides,
     bootstrap,
     createOrderbookPublisher,
     onCommand,
@@ -20,6 +24,7 @@ import {
     postSubscribed,
     postUnsubscribed,
 } from "../protocol";
+import { SilentBooks } from "../silent-books";
 import { INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID } from "./indodax-symbols";
 
 const { exchange, threadId, symbols: initialSymbols } = bootstrap();
@@ -34,43 +39,32 @@ const TOKEN =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE5NDY2MTg0MTV9.UR1lBM6Eqh0yWz-PVirw1uPCxe60FdchR8eNVdsskeo";
 
 const RECONNECT_DELAY_MS = 2000;
-const PING_INTERVAL_MS = 60_000;
 
-const NumberLike = Type.Union([Type.String(), Type.Number()]);
+/** Two missed ping replies in a row mean a dead connection. */
+const IDLE_TIMEOUT_MS = 45_000;
+const PING_INTERVAL_MS = 20_000;
 
-const IndodaxLevelSchema = Type.Object({
-    price: NumberLike,
-    idr_volume: NumberLike,
-});
+/**
+ * Indodax allows 180 REST requests a minute per IP, and every Indodax worker
+ * runs its own queue: 15 a minute each leaves room for 12 workers.
+ */
+const REST_INTERVAL_MS = 4000;
 
 /** The auth ack, a subscribe ack and a ping reply all carry the request `id`. */
 const IdFrameSchema = Type.Object({ id: Type.Number() });
 
-/** A book push; level rows are checked one by one (a bad row is skipped). */
-const BookPushSchema = Type.Object({
-    result: Type.Object({
-        channel: Type.String(),
-        data: Type.Object({
-            data: Type.Object({
-                ask: Type.Array(Type.Unknown()),
-                bid: Type.Array(Type.Unknown()),
-            }),
-        }),
-    }),
-});
-
-type IndodaxLevelRaw = Static<typeof IndodaxLevelSchema>;
-
-type BookRows = Static<typeof BookPushSchema>["result"]["data"]["data"]["ask"];
-
 /** indodax channel (e.g. `market:order-book-btcidr`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
 
-/** channel -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+const sender = new LatestSender(publisher);
 
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const SEND_INTERVAL_MS = 1000;
+/** A quiet coin may not push for minutes, so it starts over REST. */
+const silentBooks = new SilentBooks({
+    fetchBook: fetchIndodaxBook,
+    onBook: offerBook,
+    requestIntervalMs: REST_INTERVAL_MS,
+    log: (message) => logger.warn(message),
+});
 
 /** Channels subscribed on the current connection; reset on every (re)connect. */
 const SentChannels = new Set<string>();
@@ -96,7 +90,7 @@ const channelForSymbol = (cmcId: number, symbol: string): string => {
     const pairId =
         INDODAX_SUBSCRIBE_PAIR_ID_BY_CMC_ID.get(cmcId) ?? defaultPairId(symbol);
 
-    return `market:order-book-${pairId}`;
+    return channelForPair(pairId);
 };
 
 const defaultPairId = (symbol: string): string => {
@@ -105,17 +99,12 @@ const defaultPairId = (symbol: string): string => {
     return base.endsWith("idr") ? base : `${base}idr`;
 };
 
-const toLevel = (row: IndodaxLevelRaw): [number, number] => [
-    Number(row.price),
-    Number(row.idr_volume),
-];
+function offerBook(channel: string, book: BookSides): void {
+    const cmcId = ChannelStore.get(channel);
 
-const toLevels = (rows: BookRows): Array<[number, number]> =>
-    rows
-        .values()
-        .filter((row) => Value.Check(IndodaxLevelSchema, row))
-        .map(toLevel)
-        .toArray();
+    if (cmcId === undefined) return;
+    sender.offer(channel, () => ({ cmcId, ...book }));
+}
 
 function parseFrames(raw: RawData): JsonValue[] {
     try {
@@ -152,6 +141,7 @@ function subscribeChannel(channel: string): void {
     const id = nextRequestId();
     PendingSubscribes.set(id, channel);
     send({ method: 1, params: { channel }, id });
+    silentBooks.watch([channel]);
 }
 
 function unsubscribeChannel(channel: string): void {
@@ -163,7 +153,6 @@ function subscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const channel = channelForSymbol(item.cmcId, item.symbol);
         ChannelStore.set(channel, item.cmcId);
-        LastSentAt.set(channel, Date.now());
         subscribeChannel(channel);
     }
 }
@@ -173,12 +162,19 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
         const channel = channelForSymbol(item.cmcId, item.symbol);
 
         if (!ChannelStore.delete(channel)) continue;
-        LastSentAt.delete(channel);
+        silentBooks.forget(channel);
+        sender.forget(channel);
         unsubscribeChannel(channel);
     }
 
     postUnsubscribed(symbols.map((item) => item.cmcId));
 }
+
+const idleWatch = new IdleWatch(IDLE_TIMEOUT_MS, () => {
+    logger.warn(`no frame for ${IDLE_TIMEOUT_MS}ms, reconnecting`);
+    // Unlike `close()`, this does not wait for an answer from the server.
+    socket?.terminate();
+});
 
 function scheduleReconnect(): void {
     if (shuttingDown || reconnectTimer) return;
@@ -195,6 +191,7 @@ function connect(): void {
 
     const ws = new WebSocket(WS_URL);
     socket = ws;
+    idleWatch.start();
 
     ws.on("open", () => {
         if (socket !== ws) return;
@@ -215,6 +212,7 @@ function connect(): void {
 
     ws.on("message", (raw) => {
         if (socket !== ws) return;
+        idleWatch.touch();
 
         try {
             for (const parsed of parseFrames(raw)) {
@@ -240,31 +238,11 @@ function connect(): void {
                     }
                 }
 
-                if (!Value.Check(BookPushSchema, parsed)) continue;
-                const { channel } = parsed.result;
-                const cmcId = ChannelStore.get(channel);
+                const push = parseBookPush(parsed);
 
-                if (cmcId === undefined) continue;
-
-                const data = parsed.result.data.data;
-
-                const now = Date.now();
-                const lastSentAt = LastSentAt.get(channel);
-
-                if (
-                    lastSentAt !== undefined &&
-                    now - lastSentAt < SEND_INTERVAL_MS
-                ) {
-                    continue;
-                }
-
-                LastSentAt.set(channel, now);
-
-                publisher.publish({
-                    cmcId,
-                    asks: toLevels(data.ask),
-                    bids: toLevels(data.bid),
-                });
+                if (!push) continue;
+                silentBooks.forget(push.channel);
+                offerBook(push.channel, push.book);
             }
         } catch {
             // Ignore anything malformed; a bad frame must not crash the worker.
@@ -273,6 +251,7 @@ function connect(): void {
 
     ws.on("close", (code, reason) => {
         if (socket !== ws) return;
+        idleWatch.stop();
         clearInterval(pingTimer);
         pingTimer = undefined;
         logger.info(`socket closed code=${code} reason=${reason.toString()}`);
@@ -297,6 +276,7 @@ onCommand((command) => {
 
     if (command.type === "shutdown") {
         shuttingDown = true;
+        idleWatch.stop();
         clearInterval(pingTimer);
         clearTimeout(reconnectTimer);
         socket?.close();

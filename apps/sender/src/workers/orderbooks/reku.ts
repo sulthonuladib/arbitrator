@@ -9,6 +9,7 @@ import {
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -207,6 +208,7 @@ async function fetchBook(topic: string): Promise<void> {
             postError(`reku has no orderbook for ${entry.ticker}`, [
                 entry.cmcId,
             ]);
+            postStalled([entry.cmcId]);
 
             return;
         }
@@ -305,6 +307,8 @@ function handleReply(frame: PhoenixFrame): void {
             `reku join rejected for ${topic}: ${detail}`,
             entry ? [entry.cmcId] : undefined,
         );
+
+        if (entry) postStalled([entry.cmcId]);
 
         return;
     }

@@ -247,3 +247,78 @@ describe("tokocrypto feed seeding", () => {
         expect(published[3]!.book.bids[0]![0]).toBe(15);
     });
 });
+
+describe("tokocrypto feed stalled coins", () => {
+    function setup() {
+        const { calls, fetchSnapshot } = deferredFetcher();
+        const stalled: number[] = [];
+
+        const feed = new TokocryptoFeed({
+            fetchSnapshot,
+            now: () => 1_000_000,
+            onStalled: (cmcId) => stalled.push(cmcId),
+        });
+
+        const { published, publish } = publishedBooks();
+
+        return { feed, calls, stalled, published, publish };
+    }
+
+    const book: Book = { bids: [[500, 500]], asks: [[501, 501]] };
+
+    test("only the coins of the host that dropped are stalled", () => {
+        const { feed, stalled } = setup();
+        feed.setHostConnected("snapshot", true);
+        feed.setHostConnected("diff", true);
+        feed.subscribe([
+            { ticker: "OLD", cmcId: 1 },
+            { ticker: "NEW", cmcId: 2 },
+        ]);
+        feed.handleSnapshot("OLD", book, "snapshot");
+        feed.handleSnapshot("NEW", book, "diff");
+
+        feed.setHostConnected("snapshot", false);
+        // The SDK reports every retry; that is not news.
+        feed.setHostConnected("snapshot", false);
+        expect(stalled).toEqual([1]);
+    });
+
+    test("a coin that may be on the dead host is not trusted", async () => {
+        const { feed, calls, stalled, published, publish } = setup();
+        feed.setHostConnected("diff", true);
+        feed.subscribe([{ ticker: "QUIET", cmcId: 3 }]);
+        calls[0]!.resolve(snapshot(1, 5, 6));
+        await settle();
+        feed.flush(publish);
+        expect(published).toHaveLength(1);
+        expect(stalled).toEqual([3]);
+
+        // With both hosts up its book is fetched again, and then it counts.
+        feed.setHostConnected("snapshot", true);
+        expect(calls).toHaveLength(2);
+        calls[1]!.resolve(snapshot(2, 7, 8));
+        await settle();
+        feed.flush(publish);
+        expect(published).toHaveLength(2);
+        expect(stalled).toEqual([3]);
+
+        feed.setHostConnected("snapshot", false);
+        expect(stalled).toEqual([3, 3]);
+    });
+
+    test("a broken diff chain stalls the coin until it is reseeded", async () => {
+        const { feed, calls, stalled } = setup();
+        feed.setHostConnected("snapshot", true);
+        feed.setHostConnected("diff", true);
+        feed.subscribe([{ ticker: "VELO", cmcId: 6 }]);
+        calls[0]!.resolve(snapshot(100, 10, 11));
+        await settle();
+        feed.handleDiff("VELO", diff(100, 101, 12));
+        calls[1]!.resolve(snapshot(100, 10, 11));
+        await settle();
+        expect(stalled).toEqual([]);
+
+        feed.handleDiff("VELO", diff(999, 1000, 13));
+        expect(stalled).toEqual([6]);
+    });
+});

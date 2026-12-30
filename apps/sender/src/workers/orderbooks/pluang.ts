@@ -1,4 +1,4 @@
-import { type SymbolSubscription, WorkerState } from "@arbitrator/contracts";
+import type { SymbolSubscription } from "@arbitrator/contracts";
 import { createLogger } from "@arbitrator/logger";
 import { io, type Socket } from "socket.io-client";
 import type { Static, TSchema } from "typebox";
@@ -26,7 +26,8 @@ import {
     createOrderbookPublisher,
     onCommand,
     postError,
-    postState,
+    postSocketsState,
+    postStalled,
     postSubscribed,
     postUnsubscribed,
 } from "../protocol";
@@ -57,8 +58,6 @@ const ChannelStore = new Map<string, number>();
 /** channel -> the connection carrying it. */
 const ChannelConnection = new Map<string, Connection>();
 const Connections = new Set<Connection>();
-
-let lastState: WorkerState | undefined;
 
 const errorMessage = (cause: unknown): string =>
     cause instanceof Error ? cause.message : String(cause);
@@ -163,14 +162,23 @@ async function activate(tickers: string[]): Promise<void> {
     updateState();
 }
 
-function updateState(): void {
-    const state = [...Connections].every((conn) => conn.socket.connected)
-        ? WorkerState.Connected
-        : WorkerState.Reconnecting;
+/** The last reported sockets, to report only changes. */
+let lastSockets: string | undefined;
 
-    if (state === lastState) return;
-    lastState = state;
-    postState(threadId, exchange, state);
+function updateState(): void {
+    const up = [...Connections].map((conn) => conn.socket.connected);
+    const sockets = `${up.every(Boolean)} ${up.some(Boolean)}`;
+
+    if (sockets === lastSockets) return;
+    lastSockets = sockets;
+    postSocketsState(threadId, exchange, up);
+}
+
+/** These channels' published books are outdated until their next push. */
+function markStalled(channels: Iterable<string>): void {
+    postStalled(
+        [...channels].flatMap((channel) => ChannelStore.get(channel) ?? []),
+    );
 }
 
 function openConnection(): Connection {
@@ -202,6 +210,7 @@ function openConnection(): Connection {
         // Our own `disconnect()` (no books left, shutdown) is not reconnected.
         if (reason === "io client disconnect") return;
         logger.info(`socket disconnected (${reason}), reconnecting`);
+        markStalled(conn.channels);
         updateState();
     });
 
@@ -277,7 +286,9 @@ function handleRateLimit(conn: Connection, channel: string): void {
         cmcId === undefined ? undefined : [cmcId],
     );
 
-    if (ChannelConnection.get(channel) === conn) detach(channel);
+    if (ChannelConnection.get(channel) !== conn) return;
+    markStalled([channel]);
+    detach(channel);
 }
 
 function subscribe(symbols: SymbolSubscription[]): void {

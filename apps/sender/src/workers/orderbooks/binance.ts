@@ -5,6 +5,7 @@ import {
     WebsocketClient,
 } from "binance";
 
+import { LatestSender } from "../latest-sender";
 import {
     bootstrap,
     createOrderbookPublisher,
@@ -29,14 +30,13 @@ const socketClient = new WebsocketClient(
     },
 );
 
+/** Every stream goes to the SDK's main spot connection. */
+const WS_KEY = "main";
+
 /** binance stream topic (also `data.streamName`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
 
-/** topic -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
-
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const SEND_INTERVAL_MS = 1000;
+const sender = new LatestSender(publisher);
 
 const toLevel = (row: [string | number, string | number]): [number, number] => [
     Number(row[0]),
@@ -47,15 +47,17 @@ const pairForSymbol = (symbol: string) => `${symbol.toUpperCase()}USDT`;
 const topicForPair = (pair: string) => `${pair.toLowerCase()}@depth20@1000ms`;
 
 function subscribe(symbols: SymbolSubscription[]): void {
+    const topics: string[] = [];
+
     for (const item of symbols) {
-        const pair = pairForSymbol(item.symbol);
-        const topic = topicForPair(pair);
+        const topic = topicForPair(pairForSymbol(item.symbol));
         ChannelStore.set(topic, item.cmcId);
-        LastSentAt.set(topic, Date.now());
-        void socketClient.subscribePartialBookDepths(pair, 20, 1000, "spot");
+        topics.push(topic);
     }
 
-    if (symbols.length > 0) {
+    if (topics.length > 0) {
+        // One request for the whole batch: Binance allows 5 messages a second.
+        void socketClient.subscribe(topics, WS_KEY);
         postSubscribed(symbols.map((item) => item.cmcId));
     }
 }
@@ -67,13 +69,13 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
         const topic = topicForPair(pairForSymbol(item.symbol));
 
         if (ChannelStore.delete(topic)) {
-            LastSentAt.delete(topic);
+            sender.forget(topic);
             topics.push(topic);
         }
     }
 
     if (topics.length > 0) {
-        void socketClient.unsubscribe(topics, "main");
+        void socketClient.unsubscribe(topics, WS_KEY);
     }
 
     postUnsubscribed(symbols.map((item) => item.cmcId));
@@ -92,22 +94,11 @@ socketClient.on("message", (event) => {
 
     if (cmcId === undefined) return;
 
-    // Throttle the broker per coin; the receiver only needs the latest
-    // snapshot each second regardless of how fast binance pushes.
-    const now = Date.now();
-    const lastSentAt = LastSentAt.get(topic);
-
-    if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
-        return;
-    }
-
-    LastSentAt.set(topic, now);
-
-    publisher.publish({
+    sender.offer(topic, () => ({
         cmcId,
         asks: data.asks.map(toLevel),
         bids: data.bids.map(toLevel),
-    });
+    }));
 });
 
 socketClient.on("reconnecting", () => {

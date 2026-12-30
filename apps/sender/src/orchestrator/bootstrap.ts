@@ -3,6 +3,7 @@ import { createLogger } from "@arbitrator/logger";
 import { createListerGateway, type ListerClient } from "./lister";
 import { WorkerPool, spawnThreadWorker } from "./pool";
 import { Orchestrator } from "./service";
+import { redisStartedStore } from "./started-store";
 
 const logger = createLogger("arbitrator/sender/orchestrator");
 
@@ -34,7 +35,13 @@ export function createOrchestrator(lister: ListerClient): Orchestrator {
         },
     });
 
-    const orchestrator = new Orchestrator(pool, createListerGateway(lister));
+    const orchestrator = new Orchestrator(
+        pool,
+        createListerGateway(lister),
+        undefined,
+        redisStartedStore,
+    );
+
     current = orchestrator;
 
     return orchestrator;

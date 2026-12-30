@@ -6,22 +6,23 @@ import {
 import { createLogger } from "@arbitrator/logger";
 import WebSocket, { type RawData } from "ws";
 
+import { LatestSender } from "./latest-sender";
 import { isCrossed, LocalOrderbook, type RawLevel } from "./local-orderbook";
 import {
     bootstrap,
     createOrderbookPublisher,
     onCommand,
+    type OrderbookUpdate,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
 } from "./protocol";
+import { ResyncQueue } from "./resync-queue";
 
 /** Levels published per side. */
 const PUBLISH_DEPTH = 50;
-
-/** At most one snapshot per coin is forwarded to RabbitMQ per interval. */
-const PUBLISH_INTERVAL_MS = 1000;
 
 /** Re-request a symbol whose snapshot has not arrived after this long. */
 const SNAPSHOT_TIMEOUT_MS = 15_000;
@@ -29,8 +30,6 @@ const SNAPSHOT_TIMEOUT_MS = 15_000;
 /** Stop re-requesting after this many attempts (until the next reconnect). */
 const MAX_SNAPSHOT_ATTEMPTS = 3;
 
-/** Resyncs are collected and sent as one batch after this delay. */
-const RESYNC_FLUSH_MS = 1000;
 const WATCHDOG_INTERVAL_MS = 5000;
 const RECONNECT_BASE_DELAY_MS = 2000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
@@ -46,7 +45,6 @@ export type BookState = {
     sequence?: number;
 
     snapshotCrossed: boolean;
-    lastSentAt: number;
     /** When the current subscribe went out; drives the snapshot watchdog. */
     requestedAt?: number;
     /** Subscribe requests without a snapshot since the last one arrived. */
@@ -144,18 +142,22 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
     );
 
     const publisher = await createOrderbookPublisher(exchange);
+    const sender = new LatestSender(publisher);
 
     /** exchange key -> per-symbol state. */
     const Books = new Map<string, BookState>();
-    /** Keys waiting for the next batched unsubscribe + subscribe. */
-    const ResyncKeys = new Set<string>();
+
+    /** Coins waiting for their next unsubscribe + subscribe. */
+    const resyncs = new ResyncQueue({
+        onBatch: resubscribe,
+        log: (message) => logger.warn(message),
+    });
 
     let socket: WebSocket | undefined;
     let shuttingDown = false;
     let reconnectAttempt = 0;
     let lastMessageAt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    let resyncTimer: ReturnType<typeof setTimeout> | undefined;
     let pingTimer: ReturnType<typeof setInterval> | undefined;
     let watchdogTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -200,6 +202,18 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         state.book.clear();
     }
 
+    /** Forget these books; each coin counts as live again when it publishes. */
+    function dropBooks(states: BookState[]): void {
+        const stalled: number[] = [];
+
+        for (const state of states) {
+            if (state.synced) stalled.push(state.cmcId);
+            resetBook(state);
+        }
+
+        postStalled(stalled);
+    }
+
     function requestSubscribe(states: BookState[]): void {
         if (states.length === 0 || !isOpen()) return;
         const now = Date.now();
@@ -225,48 +239,41 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         }
     }
 
-    function flushResyncs(): void {
-        resyncTimer = undefined;
-
-        const states = ResyncKeys.values()
-            .map((key) => Books.get(key))
-            .filter((state): state is BookState => state !== undefined)
-            .toArray();
-
-        ResyncKeys.clear();
-
-        if (!isOpen()) return;
+    function resubscribe(keys: string[]): void {
+        const states = keys.flatMap((key) => Books.get(key) ?? []);
 
         requestUnsubscribe(states.map((state) => state.key));
         requestSubscribe(states);
     }
 
-    function scheduleResync(state: BookState): void {
-        ResyncKeys.add(state.key);
-        resyncTimer ??= setTimeout(flushResyncs, RESYNC_FLUSH_MS);
-    }
-
-    function maybePublish(state: BookState): void {
-        const now = Date.now();
-
-        if (now - state.lastSentAt < PUBLISH_INTERVAL_MS) return;
+    /** The book to publish; nothing while it is unsynced, empty or crossed. */
+    function readUpdate(state: BookState): OrderbookUpdate | undefined {
+        if (!state.synced) return undefined;
 
         const top = state.book.top(PUBLISH_DEPTH);
 
-        if (top.bids.length === 0 && top.asks.length === 0) return;
+        if (top.bids.length === 0 && top.asks.length === 0) {
+            // Nothing to publish, but the last published prices are gone.
+            postStalled([state.cmcId]);
+
+            return undefined;
+        }
 
         if (isCrossed(top)) {
             if (!state.snapshotCrossed) ctx.resync(state, "crossed book");
 
-            return;
+            return undefined;
         }
 
-        state.lastSentAt = now;
-        publisher.publish({
+        return {
             cmcId: state.cmcId,
             bids: top.bids.map(toPair),
             asks: top.asks.map(toPair),
-        });
+        };
+    }
+
+    function publishLatest(state: BookState): void {
+        sender.offer(state.key, () => readUpdate(state));
     }
 
     const ctx: BookStreamContext = {
@@ -280,14 +287,14 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
             state.requestedAt = undefined;
             state.sequence = meta?.sequence;
             state.snapshotCrossed = isCrossed(state.book.top(1));
-            ResyncKeys.delete(state.key);
+            resyncs.cancel(state.key);
 
             if (!state.announced) {
                 state.announced = true;
                 postSubscribed([state.cmcId]);
             }
 
-            maybePublish(state);
+            publishLatest(state);
         },
 
         delta(state, bids, asks, meta) {
@@ -295,14 +302,14 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
             state.book.apply(bids, asks);
 
             if (meta?.sequence !== undefined) state.sequence = meta.sequence;
-            maybePublish(state);
+            publishLatest(state);
         },
 
         resync(state, reason) {
             if (Books.get(state.key) !== state) return;
             logger.warn(`resync ${state.key}: ${reason}`);
-            resetBook(state);
-            scheduleResync(state);
+            dropBooks([state]);
+            resyncs.add(state.key);
         },
 
         reject(key, message) {
@@ -317,7 +324,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
             state.rejected = true;
             state.requestedAt = undefined;
-            ResyncKeys.delete(key);
+            resyncs.cancel(key);
             logger.error(`subscription rejected ${key}: ${message}`);
             postError(`${exchange} rejected ${key}: ${message}`, [state.cmcId]);
         },
@@ -326,7 +333,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
             const state = Books.get(key);
 
             if (!state || state.synced || state.rejected) return;
-            scheduleResync(state);
+            resyncs.add(key);
         },
 
         error(message) {
@@ -354,7 +361,6 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
                 cmcId: item.cmcId,
                 book: new LocalOrderbook(adapter.maxDepth),
                 synced: false,
-                lastSentAt: 0,
                 attempts: 0,
                 rejected: false,
                 announced: false,
@@ -381,7 +387,8 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
             // dropped because `get()` no longer finds it.
             state.book.clear();
             Books.delete(key);
-            ResyncKeys.delete(key);
+            sender.forget(key);
+            resyncs.forget(key);
 
             if (!state.rejected) keys.push(key);
         }
@@ -395,11 +402,9 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
     function stopTimers(): void {
         clearInterval(pingTimer);
         clearInterval(watchdogTimer);
-        clearTimeout(resyncTimer);
         pingTimer = undefined;
         watchdogTimer = undefined;
-        resyncTimer = undefined;
-        ResyncKeys.clear();
+        resyncs.reset();
         resetOutbound();
     }
 
@@ -420,7 +425,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
             if (state.requestedAt === undefined) continue;
 
-            if (ResyncKeys.has(state.key)) continue;
+            if (resyncs.has(state.key)) continue;
 
             if (now - state.requestedAt < SNAPSHOT_TIMEOUT_MS) continue;
 
@@ -435,7 +440,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
 
             // Unsubscribe first: resubscribing a live topic does not always
             // re-send the snapshot.
-            scheduleResync(state);
+            resyncs.add(state.key);
         }
     }
 
@@ -502,7 +507,8 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
             if (socket !== ws) return;
             stopTimers();
 
-            for (const state of Books.values()) resetBook(state);
+            // Every coin gets a new snapshot on the next connection.
+            dropBooks([...Books.values()]);
             logger.info(
                 `socket closed code=${code} reason=${reason.toString()}`,
             );
@@ -526,6 +532,7 @@ export async function runBookStream(adapter: BookStreamAdapter): Promise<void> {
         if (command.type === "shutdown") {
             shuttingDown = true;
             stopTimers();
+            sender.stop();
             clearTimeout(reconnectTimer);
             socket?.close();
             Books.clear();

@@ -9,6 +9,7 @@ import {
     parseDepthSnapshot,
     parseFrame,
     parseStreamData,
+    PUBLISH_LEVELS,
     TokocryptoDepthBodySchema,
     TokocryptoStreamEventSchema,
     snapshotBook,
@@ -300,5 +301,32 @@ describe("tokocrypto", () => {
         const levels = book.levels();
         expect(levels.bids.map(([price]) => price)).toEqual([10, 9]);
         expect(levels.asks.map(([price]) => price)).toEqual([11, 12]);
+    });
+
+    test("taking the best levels uncovers the next known ones", () => {
+        const book = new TokocryptoBook();
+
+        // 100 asks from 101 up; the exchange never repeats unchanged levels.
+        book.seed({
+            lastUpdateId: 10,
+            bids: [["99", "1"]],
+            asks: Array.from({ length: 100 }, (_, index) => [
+                String(101 + index),
+                "1",
+            ]),
+        });
+        expect(book.levels().asks).toHaveLength(PUBLISH_LEVELS);
+
+        const taken = Array.from(
+            { length: 30 },
+            (_, index): [number, number] => [101 + index, 0],
+        );
+
+        expect(book.apply(diffFor(10, 11, [], taken))).toBe("applied");
+
+        // Without a gap: 131, 132, 133, ...
+        expect(book.levels().asks.map(([price]) => price)).toEqual(
+            Array.from({ length: PUBLISH_LEVELS }, (_, index) => 131 + index),
+        );
     });
 });

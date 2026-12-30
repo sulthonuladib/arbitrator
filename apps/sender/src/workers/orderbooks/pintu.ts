@@ -10,11 +10,14 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import WebSocket, { type RawData } from "ws";
 
+import { IdleWatch } from "../idle-watch";
+import { LatestSender } from "../latest-sender";
 import {
     bootstrap,
     createOrderbookPublisher,
     onCommand,
     postError,
+    postStalled,
     postState,
     postSubscribed,
     postUnsubscribed,
@@ -28,7 +31,8 @@ const publisher = await createOrderbookPublisher(exchange);
 const WS_URL = "wss://stream.pintu.pro/";
 const RECONNECT_DELAY_MS = 2000;
 
-const SEND_INTERVAL_MS = 1000;
+/** Pintu asks for a heartbeat about every 30 s; two missed ones are silence. */
+const IDLE_TIMEOUT_MS = 75_000;
 
 /** Pintu publishes top-50 aggregated books under this channel prefix. */
 const CHANNEL_PREFIX = "aggrbook.snapshot.50.";
@@ -67,8 +71,7 @@ type PendingRequest = {
 /** channel (e.g. `aggrbook.snapshot.50.BTC-IDR`) -> cmcId. */
 const ChannelStore = new Map<string, number>();
 
-/** channel -> last time a snapshot was published, for per-coin throttling. */
-const LastSentAt = new Map<string, number>();
+const sender = new LatestSender(publisher);
 
 /** Channels subscribed on the current connection; reset on every (re)connect. */
 const SentChannels = new Set<string>();
@@ -129,7 +132,6 @@ function subscribe(symbols: SymbolSubscription[]): void {
     for (const item of symbols) {
         const channel = channelForSymbol(item.symbol);
         ChannelStore.set(channel, item.cmcId);
-        LastSentAt.set(channel, Date.now());
 
         if (SentChannels.has(channel) || PendingChannels.has(channel)) continue;
         entries.push({ channel, cmcId: item.cmcId });
@@ -147,7 +149,7 @@ function unsubscribe(symbols: SymbolSubscription[]): void {
 
         if (!ChannelStore.delete(channel)) continue;
 
-        LastSentAt.delete(channel);
+        sender.forget(channel);
 
         if (SentChannels.has(channel)) {
             entries.push({ channel, cmcId });
@@ -184,6 +186,10 @@ function handleAck(message: PintuMessageRaw): void {
             `pintu ${pending.method} rejected for ${channel}: ${detail}`,
             cmcId === undefined ? undefined : [cmcId],
         );
+
+        if (pending.method === "subscribe" && cmcId !== undefined) {
+            postStalled([cmcId]);
+        }
 
         return;
     }
@@ -232,22 +238,18 @@ function handleData(message: PintuMessageRaw): void {
 
     if (!Array.isArray(asks) || !Array.isArray(bids)) return;
 
-    // Throttle the broker per coin; Pintu may push more than once a second.
-    const now = Date.now();
-    const lastSentAt = LastSentAt.get(channel);
-
-    if (lastSentAt !== undefined && now - lastSentAt < SEND_INTERVAL_MS) {
-        return;
-    }
-
-    LastSentAt.set(channel, now);
-
-    publisher.publish({
+    sender.offer(channel, () => ({
         cmcId,
         asks: asks.map(toLevel),
         bids: bids.map(toLevel),
-    });
+    }));
 }
+
+const idleWatch = new IdleWatch(IDLE_TIMEOUT_MS, () => {
+    logger.warn(`no frame for ${IDLE_TIMEOUT_MS}ms, reconnecting`);
+    // Unlike `close()`, this does not wait for an answer from the server.
+    socket?.terminate();
+});
 
 function scheduleReconnect(): void {
     if (shuttingDown || reconnectTimer) return;
@@ -264,6 +266,7 @@ function connect(): void {
 
     const ws = new WebSocket(WS_URL);
     socket = ws;
+    idleWatch.start();
 
     ws.on("open", () => {
         if (socket !== ws) return;
@@ -282,6 +285,7 @@ function connect(): void {
 
     ws.on("message", (raw: RawData) => {
         if (socket !== ws) return;
+        idleWatch.touch();
 
         let message;
 
@@ -308,6 +312,7 @@ function connect(): void {
 
     ws.on("close", (code, reason) => {
         if (socket !== ws) return;
+        idleWatch.stop();
         SentChannels.clear();
         PendingChannels.clear();
         PendingRequests.clear();
@@ -333,6 +338,7 @@ onCommand((command) => {
 
     if (command.type === "shutdown") {
         shuttingDown = true;
+        idleWatch.stop();
         clearTimeout(reconnectTimer);
         socket?.close();
         void publisher.close().finally(() => process.exit(0));
