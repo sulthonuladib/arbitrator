@@ -1,5 +1,6 @@
 import {
     decodeQuote,
+    decodeVolumeSignals,
     type JsonValue,
     type OpportunityLeg,
     OpportunityLegsKey,
@@ -8,6 +9,8 @@ import {
     OpportunityQuotesKey,
     quoteField,
     routingPairKey,
+    type VolumeSignals,
+    VolumeSignalsKey,
 } from "@arbitrator/contracts";
 import { redis } from "bun";
 import { inArray } from "drizzle-orm";
@@ -23,10 +26,19 @@ import { market } from "../market/market.sql";
 import { SettingsStore } from "../settings/settings";
 import type { OpportunityRouteKey } from "./opportunity.constants";
 import type {
+    OpportunityVolumeInput,
+    OpportunityVolumeOutput,
     OpportunitySignal,
     OpportunitySignalCoin,
     OpportunitySignalExchange,
 } from "./opportunity.schema";
+import {
+    legKey,
+    listAtVolume,
+    MIN_PROFIT_PERCENTAGE,
+    routeSet,
+    type SignalLeg,
+} from "./opportunity.volume";
 
 export type OpportunitySortKey = "profitPercentage" | "profitVolume";
 
@@ -36,23 +48,11 @@ type ChainLinkSide = {
     depositEnabled: boolean;
 };
 
-type SignalLeg = Omit<
-    OpportunitySignal,
-    | "buyPrice"
-    | "sellPrice"
-    | "buyVolume"
-    | "sellVolume"
-    | "profitPercentage"
-    | "profitVolume"
->;
-
 const LEG_CACHE_MS = 30_000;
 const QUOTE_CACHE_MS = 100;
-const MIN_PROFIT_PERCENTAGE = 0.001;
 
-function legKey(leg: OpportunityLeg): string {
-    return `${leg.cmcId}:${leg.buyExchangeId}:${leg.sellExchangeId}`;
-}
+/** The engine writes once a second; every list open shares one read. */
+const VOLUME_CACHE_MS = 250;
 
 export namespace Opportunity {
     export async function computeRoutes(
@@ -191,6 +191,7 @@ export namespace Opportunity {
 
         await redis.set(OpportunityLegsKey, JSON.stringify(desired));
         legCache.invalidate();
+        legByKeyCache.invalidate();
 
         return { count: desired.length };
     }
@@ -199,6 +200,7 @@ export namespace Opportunity {
         orderBy: OpportunitySortKey;
         order: "asc" | "desc";
         route?: OpportunityRouteKey | OpportunityRouteKey[];
+        minimumProfit?: number;
         limit?: number;
     }): Promise<OpportunitySignal[]> {
         const [legs, quotes] = await Promise.all([
@@ -206,13 +208,8 @@ export namespace Opportunity {
             quoteCache.get(),
         ]);
 
-        const routes = new Set(
-            input.route === undefined
-                ? []
-                : Array.isArray(input.route)
-                  ? input.route
-                  : [input.route],
-        );
+        const routes = routeSet(input.route);
+        const minimumProfit = input.minimumProfit ?? 0;
 
         const signals: OpportunitySignal[] = [];
 
@@ -241,6 +238,11 @@ export namespace Opportunity {
 
             if (!(profitPercentage >= MIN_PROFIT_PERCENTAGE)) continue;
 
+            const profitVolume =
+                Math.min(buyVolume, sellVolume) * profitPercentage;
+
+            if (profitVolume < minimumProfit) continue;
+
             signals.push({
                 ...leg,
                 buyPrice,
@@ -248,8 +250,7 @@ export namespace Opportunity {
                 buyVolume,
                 sellVolume,
                 profitPercentage,
-                profitVolume:
-                    Math.min(buyVolume, sellVolume) * profitPercentage,
+                profitVolume,
             });
         }
 
@@ -261,7 +262,30 @@ export namespace Opportunity {
         return signals.slice(0, input.limit ?? 60);
     }
 
+    /** The engine's routes, each at its best size or at one fixed size. */
+    export async function listByVolume(
+        input: OpportunityVolumeInput,
+    ): Promise<OpportunityVolumeOutput> {
+        const [results, legs] = await Promise.all([
+            volumeCache.get(),
+            legByKeyCache.get(),
+        ]);
+
+        return listAtVolume(input, results, legs);
+    }
+
     const legCache = new FreshCache<SignalLeg[]>(LEG_CACHE_MS, loadLegs);
+
+    const legByKeyCache = new FreshCache<Map<string, SignalLeg>>(
+        LEG_CACHE_MS,
+        async () =>
+            new Map((await legCache.get()).map((leg) => [legKey(leg), leg])),
+    );
+
+    const volumeCache = new FreshCache<VolumeSignals | undefined>(
+        VOLUME_CACHE_MS,
+        async () => decodeVolumeSignals(await redis.get(VolumeSignalsKey)),
+    );
 
     const quoteCache = new FreshCache<Map<string, OpportunityQuote>>(
         QUOTE_CACHE_MS,

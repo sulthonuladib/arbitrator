@@ -42,7 +42,8 @@ src/plugins/           database, events decorators
   `/exchange/:id/cryptocurrencies`, `/cryptocurrency/:id/routes`).
 - `/market/transferable-coins` (POST; sender's desired subscriptions),
   `/market/assign`, `/market/unassign`.
-- `/opportunity` GET, `/opportunity/sync` POST.
+- `/opportunity` GET (old search, at the minimum volume from the settings),
+  `/opportunity/volume` GET (the engine's results), `/opportunity/sync` POST.
 - `/settings` GET/PATCH.
 - `/analytics/transfer-gaps`.
 - `/last-price/:symbol`.
@@ -56,6 +57,10 @@ src/plugins/           database, events decorators
   hash `OpportunityQuotesKey` is written by receiver. `Opportunity.list` joins
   in memory, caches labels 30s (dropped on sync), reads quotes with a 100ms
   cache. See `packages/contracts/src/quote.ts`.
+- **`Opportunity.listByVolume` only reads the engine's results** (Redis
+  `volume-signals`): it adds names, picks one volume, filters and ranks
+  (`opportunity.volume.ts`, tested). No market math belongs here.
+  `computedAt: null` means the engine is not running.
 - **Publish after mutations:** any mutation affecting transferability calls
   `void events.publishMetadataChanged({ entity, action, ... })`. Best-effort;
   sender full-reconciles on every event. `utility/clear-database` intentionally
