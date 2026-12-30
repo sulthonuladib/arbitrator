@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json.schemastore.org/package.json",
+    "name": "@arbitrator/engine",
+    "scripts": {
+        "dev": "bun run --watch src/index.ts",
+        "start": "bun run src/index.ts",
+        "typecheck": "bun check",
+        "build": "bun run build.ts"
+    },
+    "dependencies": {
+        "@arbitrator/contracts": "workspace:*",
+        "@arbitrator/env-loader": "workspace:*",
+        "@arbitrator/logger": "workspace:*",
+        "@arbitrator/sdk": "workspace:*",
+        "typebox": "catalog:elysia"
+    }
+}

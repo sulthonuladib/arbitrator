@@ -14,6 +14,7 @@ Bun workspace monorepo (`apps/*`, `packages/*`). Each workspace has its own
 | `apps/lister`                    | Source-of-truth API (`:3001`) + Postgres catalog + opportunities in Redis |
 | `apps/sender`                    | Orchestrator (`:3002`) + worker threads streaming orderbooks to RabbitMQ  |
 | `apps/receiver`                  | Sharded consumers that quote orderbooks into Redis                        |
+| `apps/engine`                    | Best trade size and profit per route, from full books in Redis            |
 | `apps/ui`                        | Server-rendered htmx UI (`:3000`)                                         |
 | `apps/cmc-collector`             | CLI: CMC + Indodax/Pintu/Mobee/Pluang → lister catalog                    |
 | `apps/chain-metadata-collector`  | CLI: exchange chain/withdraw/deposit state → lister                       |
@@ -33,13 +34,17 @@ Bun workspace monorepo (`apps/*`, `packages/*`). Each workspace has its own
 3. `sender` reconciles desired subscriptions and spawns worker threads; each
    worker streams a venue orderbook and publishes `NormalizedOrderbookEvent` to
    RabbitMQ queue `arbitrator.orderbook.<exchange>`.
-4. `receiver` shards by exchange, consumes queues, converts prices to IDR, finds
-   price at a volume target (settings), and HSETs quotes to Redis hash
-   `opportunity-quotes` (field `<exchangeId>:<cmcId>`).
-5. `lister` `POST /opportunity/sync` computes transfer legs from Postgres into
-   Redis `opportunity-legs`; `GET /opportunity` joins legs + quotes.
-6. `ui /signals` loads signals and streams updates over its WebSocket.
-7. Every lister metadata mutation publishes `metadata.changed` to RabbitMQ;
+4. `receiver` shards by exchange, consumes queues and HSETs to Redis, by field
+   `<exchangeId>:<cmcId>`: the full book (`orderbooks`), its best prices
+   (`orderbook-best-prices`), and the IDR price at a volume target from settings
+   (`opportunity-quotes`).
+5. `engine` searches every route once a second on those books and writes best
+   size and the trade at every fixed size to Redis `volume-signals`.
+6. `lister` `POST /opportunity/sync` computes transfer legs from Postgres into
+   Redis `opportunity-legs`; `GET /opportunity/volume` adds names to
+   the engine's results; `GET /opportunity` is the old search on quotes.
+7. `ui /signals` loads signals and streams updates over its WebSocket.
+8. Every lister metadata mutation publishes `metadata.changed` to RabbitMQ;
    `sender` consumes it and reconciles.
 
 ## Commands (repo root)
