@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 
-import type { OpportunitySignal } from "@arbitrator/lister/types";
+import type { OpportunityVolumeSignal } from "@arbitrator/lister/types";
 import { Elysia } from "elysia";
 import { websocket } from "elysia/websocket";
 import { Value } from "typebox/value";
@@ -22,12 +22,12 @@ import { SignalController } from "./signal.controller";
 function signal(
     cmcId: number,
     sellExchangeId = 2,
-    route: OpportunitySignal["route"] = "usdt-usdt",
-): OpportunitySignal {
+    route: OpportunityVolumeSignal["route"] = "usdt-usdt",
+): OpportunityVolumeSignal {
     // SAFETY: every route is `<buy>-<sell>` of two base currencies.
     const [buyCurrency, sellCurrency] = route.split("-") as [
-        OpportunitySignal["buyExchange"]["baseCurrency"],
-        OpportunitySignal["sellExchange"]["baseCurrency"],
+        OpportunityVolumeSignal["buyExchange"]["baseCurrency"],
+        OpportunityVolumeSignal["sellExchange"]["baseCurrency"],
     ];
 
     return {
@@ -43,6 +43,8 @@ function signal(
         sellVolume: 100,
         profitPercentage: 10,
         profitVolume: 100,
+        profits: [50, 100, null, null, null, null],
+        openedAt: Date.now() - 125_000,
         buyExchange: {
             id: 1,
             name: "Buy exchange",
@@ -65,6 +67,15 @@ function signal(
             logo: "",
         },
     };
+}
+
+/** The old search knows less about a signal. */
+function toOldSignal(from: OpportunityVolumeSignal) {
+    const old: Partial<OpportunityVolumeSignal> = { ...from };
+    delete old.profits;
+    delete old.openedAt;
+
+    return old;
 }
 
 const exchange: SignalExchange = {
@@ -93,7 +104,7 @@ beforeAll(() => {
                 input instanceof Request ? input.url : String(input),
             );
 
-            if (url.pathname === "/opportunity") {
+            if (url.pathname.startsWith("/opportunity")) {
                 // Mirror the real lister: route filter first, then the global
                 // limit (60 by default).
                 const routes = url.searchParams.getAll("route");
@@ -106,7 +117,13 @@ beforeAll(() => {
                               routes.includes(signal.route),
                           );
 
-                return Response.json(filtered.slice(0, limit));
+                const found = filtered.slice(0, limit);
+
+                return Response.json(
+                    url.pathname === "/opportunity/volume"
+                        ? { computedAt: 1, sizes: [], signals: found }
+                        : found.map(toOldSignal),
+                );
             }
 
             if (url.pathname === "/exchange")
@@ -175,7 +192,7 @@ const ids = (list: Signal[]) => list.map(signalId);
 const list = (
     routes: string[] = [],
     orderBy: Subscribe["lists"][number]["orderBy"] = "profitPercentage",
-) => ({ orderBy, routes });
+) => ({ orderBy, routes, volume: "best", minimumProfit: 50_000 });
 
 /** Subscribe to these lists and buffer what the server pushes. */
 function connect(lists: Subscribe["lists"] = [list()]) {
@@ -239,7 +256,7 @@ test("live updates only carry what changed", async () => {
     try {
         const snapshot = full(await client.next());
 
-        expect(snapshot.channel).toBe("profitPercentage|*");
+        expect(snapshot.channel).toBe("profitPercentage|*|best|50000");
         expect(ids(snapshot.signals)).toEqual(["1-1-2"]);
 
         // A newly started exchange supplies a new profitable leg.
@@ -360,8 +377,8 @@ test("one socket carries every list of the page", async () => {
 
         expect(boards).toEqual(
             new Map([
-                ["profitPercentage|idr-usdt", ["10-1-2"]],
-                ["profitPercentage|usdt-usdt", ["11-1-2"]],
+                ["profitPercentage|idr-usdt|best|50000", ["10-1-2"]],
+                ["profitPercentage|usdt-usdt|best|50000", ["11-1-2"]],
             ]),
         );
 
@@ -369,14 +386,16 @@ test("one socket carries every list of the page", async () => {
         signals = [...signals, signal(12, 2, "usdt-usdt")];
         const push = diff(await client.next());
 
-        expect(push.channel).toBe("profitPercentage|usdt-usdt");
+        expect(push.channel).toBe("profitPercentage|usdt-usdt|best|50000");
         expect(ids(push.added)).toEqual(["12-1-2"]);
 
         // Changing one list resyncs that one and leaves the other running.
         client.subscribe([list(["idr-usdt"]), list(["usdt-usdt", "usdt-idr"])]);
         const switched = full(await client.next());
 
-        expect(switched.channel).toBe("profitPercentage|usdt-idr,usdt-usdt");
+        expect(switched.channel).toBe(
+            "profitPercentage|usdt-idr,usdt-usdt|best|50000",
+        );
         expect(ids(switched.signals)).toEqual(["11-1-2", "12-1-2"]);
         await Bun.sleep(TICK * 2);
         expect(client.pending).toEqual([]);
@@ -390,13 +409,64 @@ test("one socket carries every list of the page", async () => {
             ([input]) =>
                 new URL(input instanceof Request ? input.url : String(input)),
         )
-        .filter((url) => url.pathname === "/opportunity");
+        .filter((url) => url.pathname === "/opportunity/volume");
 
     expect(opportunityUrls.length).toBeGreaterThan(0);
 
     for (const url of opportunityUrls) {
         expect(url.searchParams.get("limit")).toBe("60");
     }
+});
+
+test("each list asks for its own search and minimum profit", async () => {
+    signals = [signal(80)];
+    const calls = fetchMock.mock.calls.length;
+
+    const client = connect([
+        { ...list(), minimumProfit: 20_000 },
+        { ...list(), volume: "old", minimumProfit: 0 },
+        // Not something the page offers: the defaults take its place.
+        { ...list(), volume: "2000000", minimumProfit: 7 },
+    ]);
+
+    try {
+        const frames = [
+            full(await client.next()),
+            full(await client.next()),
+            full(await client.next()),
+        ];
+
+        const byChannel = new Map(
+            frames.map((frame) => [frame.channel, frame.signals[0]]),
+        );
+
+        expect(byChannel.get("profitPercentage|*|best|20000")).toMatchObject({
+            openFor: 120,
+        });
+        expect(byChannel.get("profitPercentage|*|old|0")).toMatchObject({
+            openFor: null,
+        });
+        expect(byChannel.has("profitPercentage|*|best|50000")).toBe(true);
+    } finally {
+        await client.close();
+    }
+
+    const asked = fetchMock.mock.calls
+        .slice(calls)
+        .map(
+            ([input]) =>
+                new URL(input instanceof Request ? input.url : String(input)),
+        );
+
+    expect(
+        asked.some(
+            (url) =>
+                url.pathname === "/opportunity/volume" &&
+                url.searchParams.get("volume") === "best" &&
+                url.searchParams.get("minimumProfit") === "20000",
+        ),
+    ).toBe(true);
+    expect(asked.some((url) => url.pathname === "/opportunity")).toBe(true);
 });
 
 test("a second page joining a channel gets its current signals", async () => {
@@ -430,7 +500,7 @@ test("a socket leaves its old channels, and closing stops polling", async () => 
         signals = [...signals, signal(31)];
         await Bun.sleep(TICK * 3);
         expect(client.pending.map((raw) => diff(raw).channel)).toEqual([
-            "profitPercentage|usdt-idr,usdt-usdt",
+            "profitPercentage|usdt-idr,usdt-usdt|best|50000",
         ]);
     } finally {
         await client.close();
@@ -450,7 +520,9 @@ test("a malformed subscription changes nothing", async () => {
         await client.next();
         client.subscribe(Array.from({ length: 5 }, () => list(["idr-idr"])));
         signals = [...signals, signal(41)];
-        expect(diff(await client.next()).channel).toBe("profitPercentage|*");
+        expect(diff(await client.next()).channel).toBe(
+            "profitPercentage|*|best|50000",
+        );
     } finally {
         await client.close();
     }

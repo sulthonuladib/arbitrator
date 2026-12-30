@@ -18,8 +18,42 @@ export const SIGNAL_ROUTES = [
 
 export type SignalRoute = (typeof SIGNAL_ROUTES)[number]["key"];
 
+/**
+ * How a list finds its signals: the volume engine tries every volume and shows
+ * each route once, at the one that earns the most; the old search only tries
+ * the minimum volume from the settings.
+ */
+export const SIGNAL_VOLUMES = [
+    { key: "best", label: "Best volume", short: "Best" },
+    { key: "old", label: "Old search", short: "Old" },
+] as const;
+
+export type SignalVolume = (typeof SIGNAL_VOLUMES)[number]["key"];
+
+export const DEFAULT_VOLUME: SignalVolume = "best";
+
+/** The least a trade may earn, in Rupiah, to be listed. */
+export const MINIMUM_PROFITS = [
+    { value: 0, label: "Any profit", short: "any" },
+    { value: 1000, label: "Profit ≥ 1 rb", short: "≥ 1 rb" },
+    { value: 5000, label: "Profit ≥ 5 rb", short: "≥ 5 rb" },
+    { value: 10_000, label: "Profit ≥ 10 rb", short: "≥ 10 rb" },
+    { value: 20_000, label: "Profit ≥ 20 rb", short: "≥ 20 rb" },
+    { value: 50_000, label: "Profit ≥ 50 rb", short: "≥ 50 rb" },
+    { value: 100_000, label: "Profit ≥ 100 rb", short: "≥ 100 rb" },
+] as const;
+
+/**
+ * Tiny trades often have the best percentage; this keeps them off the top. It
+ * also leaves something over after the fees, which profits do not include.
+ */
+export const DEFAULT_MINIMUM_PROFIT = 50_000;
+
 export type SignalPane = {
     orderBy: SignalOrderBy;
+    volume: SignalVolume;
+    /** One of `MINIMUM_PROFITS`. */
+    minimumProfit: number;
     /** Exchange slugs whose signals are hidden (either leg). */
     hide: string[];
     /** Transfer routes to show; empty means all four. */
@@ -37,6 +71,8 @@ export const DEFAULT_SIZE = 50;
 export const DEFAULT_PANES: SignalPane[] = [
     {
         orderBy: DEFAULT_ORDER_BY,
+        volume: DEFAULT_VOLUME,
+        minimumProfit: DEFAULT_MINIMUM_PROFIT,
         hide: [],
         routes: ["idr-usdt", "usdt-idr", "idr-idr"],
         size: DEFAULT_SIZE,
@@ -44,6 +80,8 @@ export const DEFAULT_PANES: SignalPane[] = [
     },
     {
         orderBy: DEFAULT_ORDER_BY,
+        volume: DEFAULT_VOLUME,
+        minimumProfit: DEFAULT_MINIMUM_PROFIT,
         hide: [],
         routes: ["usdt-usdt"],
         size: DEFAULT_SIZE,
@@ -66,6 +104,21 @@ export function isSignalOrderBy(
     return value === "profitPercentage" || value === "profitVolume";
 }
 
+/** Lenient, like the rest of the URL: anything else is the default. */
+export function parseVolume(value: string | null | undefined): SignalVolume {
+    return (
+        SIGNAL_VOLUMES.find((volume) => volume.key === value)?.key ??
+        DEFAULT_VOLUME
+    );
+}
+
+export function parseMinimumProfit(value: string | null | undefined): number {
+    return (
+        MINIMUM_PROFITS.find((minimum) => String(minimum.value) === value)
+            ?.value ?? DEFAULT_MINIMUM_PROFIT
+    );
+}
+
 export function parseRoutes(values: string[]): SignalRoute[] {
     const selected = new Set(values.filter(isSignalRoute));
 
@@ -82,12 +135,29 @@ export function routeFilter(values: string[]): SignalRoute[] {
     return routes.length === SIGNAL_ROUTES.length ? [] : routes;
 }
 
+/** How a list's button names its volume and minimum profit. */
+export const volumeLabel = (volume: SignalVolume): string =>
+    SIGNAL_VOLUMES.find(({ key }) => key === volume)?.short ?? "";
+
+export const minimumProfitLabel = (minimumProfit: number): string =>
+    MINIMUM_PROFITS.find(({ value }) => value === minimumProfit)?.short ?? "";
+
+/** The filters that the server applies; the browser does the others. */
+export type SignalQuery = Pick<
+    SignalPane,
+    "orderBy" | "routes" | "volume" | "minimumProfit"
+>;
+
 /** Names the stream of signals a list shows; the same lists share one. */
-export function channelOf({
-    orderBy,
-    routes,
-}: Pick<SignalPane, "orderBy" | "routes">): string {
-    return `${orderBy}|${routes.length === 0 ? "*" : routes.join(",")}`;
+export function channelOf(query: SignalQuery): string {
+    const { orderBy, routes, volume, minimumProfit } = query;
+
+    return [
+        orderBy,
+        routes.length === 0 ? "*" : routes.join(","),
+        volume,
+        minimumProfit,
+    ].join("|");
 }
 
 /** The first pane keeps the plain param names, so older links still work. */
@@ -118,6 +188,10 @@ export function parsePanes(params: URLSearchParams): SignalPane[] {
 
         return {
             orderBy: isSignalOrderBy(orderBy) ? orderBy : DEFAULT_ORDER_BY,
+            volume: parseVolume(params.get(paramName("volume", index))),
+            minimumProfit: parseMinimumProfit(
+                params.get(paramName("min", index)),
+            ),
             hide: params.getAll(paramName("hide", index)),
             routes: routeFilter(params.getAll(paramName("route", index))),
             // A lone list has no divider and no alarm toggle of its own.
@@ -141,6 +215,12 @@ export function paneParams(panes: SignalPane[]): URLSearchParams {
         if (pane.orderBy !== DEFAULT_ORDER_BY)
             params.set(paramName("orderBy", index), pane.orderBy);
 
+        if (pane.volume !== DEFAULT_VOLUME)
+            params.set(paramName("volume", index), pane.volume);
+
+        if (pane.minimumProfit !== DEFAULT_MINIMUM_PROFIT)
+            params.set(paramName("min", index), String(pane.minimumProfit));
+
         for (const slug of [...pane.hide].sort())
             params.append(paramName("hide", index), slug);
 
@@ -162,8 +242,8 @@ const evenly = (panes: SignalPane[]): SignalPane[] =>
     panes.map((pane) => ({ ...pane, size: DEFAULT_SIZE }));
 
 /**
- * Split off one more pane. It copies the last one's sort and hidden exchanges,
- * and takes the routes that no pane shows yet: splitting an A/B/D list gives C.
+ * Split off one more pane. It copies the last one's filters, but takes the
+ * routes that no pane shows yet: splitting an A/B/D list gives C.
  */
 export function addPane(panes: SignalPane[]): SignalPane[] {
     const last = panes.at(-1);

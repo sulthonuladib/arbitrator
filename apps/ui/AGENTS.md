@@ -94,11 +94,18 @@ Pages: `/` → `/home`, `/coins` (+ `/:id/edit-modal`, `/:id/edit`, `/:id/routes
   coin or exchange shows after a reload.
 - Signal lists: `/signals?panes=1..4` shows them side by side; no query at all
   opens `DEFAULT_PANES` (A/B/D beside C), which is why the URL always names
-  `panes`. The first list uses `route`, `hide`, `orderBy`, `size`, `mute`;
-  further ones add their number (`route2`, …). Filters live in the navbar
+  `panes`. The first list uses `route`, `hide`, `orderBy`, `volume`,
+  `min`, `size`, `mute`; further ones add their number (`route2`, …). Filters live in the navbar
   (`SignalToolbar`): buttons for a lone list, one menu per split list. A pane
   names its form in `data-signal-pane`; lists can show the same signal, so look
   cards up by `data-signal-id` inside their pane, never by `id`.
+- Each list has a search (`volume`) and a minimum profit (`min`). `best` shows
+  each route once, at the volume that earns the most, from the volume engine
+  through lister's `/opportunity/volume`; `old` is the search from before it, and
+  its cards have no "Open for". The endpoint also takes fixed sizes, which the
+  page does not use.
+- On a card, buy volume is what the trade spends and sell volume what it gets
+  back.
 - The lists last open are also saved in `localStorage`, as that query string. A
   plain `/signals` goes there (`restorePanes` in `board-state.ts`), so it only
   shows `DEFAULT_PANES` the first time; a URL with a query always wins. New list

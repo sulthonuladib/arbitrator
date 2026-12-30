@@ -49,6 +49,8 @@ const metrics = {
     sellVolume: Type.Number(),
     profitPercentage: Type.Number(),
     profitVolume: Type.Number(),
+    /** Seconds the gap has been open (`roundAge`); null in the old search. */
+    openFor: Type.Union([Type.Number(), Type.Null()]),
 };
 
 // SAFETY: `metrics` is a plain literal, so its own keys are all it has.
@@ -124,6 +126,8 @@ export const SubscribeSchema = Type.Object({
                 Type.Literal("profitVolume"),
             ]),
             routes: Type.Array(Type.String()),
+            volume: Type.String(),
+            minimumProfit: Type.Integer({ minimum: 0 }),
         }),
         { maxItems: MAX_PANES },
     ),
@@ -144,7 +148,9 @@ export function signalId({
 export function isSameCard(before: Signal, after: Signal): boolean {
     return (
         before.buyExchangeSymbol === after.buyExchangeSymbol &&
-        before.sellExchangeSymbol === after.sellExchangeSymbol
+        before.sellExchangeSymbol === after.sellExchangeSymbol &&
+        // The old search has no such number, so its cards have a row less.
+        (before.openFor === null) === (after.openFor === null)
     );
 }
 
@@ -159,7 +165,11 @@ export function changedMetrics(
 
     const changed: Partial<SignalMetrics> = {};
 
-    for (const name of moved) changed[name] = after[name];
+    const copy = <Name extends keyof SignalMetrics>(name: Name) => {
+        changed[name] = after[name];
+    };
+
+    for (const name of moved) copy(name);
 
     return changed;
 }

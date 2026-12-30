@@ -1,6 +1,7 @@
 import type {
     ExchangeSelect,
     OpportunitySignal,
+    OpportunityVolumeSignal,
 } from "@arbitrator/lister/types";
 import { lister } from "@arbitrator/sdk";
 import { Elysia, t } from "elysia";
@@ -9,7 +10,7 @@ import { Value } from "typebox/value";
 import { BaseLayout } from "../helpers/BaseLayout";
 import { htmx } from "../plugins/htmx";
 import { apiErrorMessage } from "../utils";
-import { roundPrice, roundRatio } from "../utils/format";
+import { roundAge, roundPrice, roundRatio } from "../utils/format";
 import { PageHeading } from "../views/components/PageHeading";
 import { PageToolbar } from "../views/components/PageToolbar";
 import { SignalToolbar } from "../views/components/SignalToolbar";
@@ -27,10 +28,11 @@ import {
 } from "../views/pages/signal-frames";
 import {
     channelOf,
+    parseMinimumProfit,
     parsePanes,
+    parseVolume,
     routeFilter,
-    type SignalOrderBy,
-    type SignalRoute,
+    type SignalQuery,
 } from "../views/pages/signal-panes";
 import { SignalPage } from "../views/pages/SignalPage";
 
@@ -50,6 +52,9 @@ const signalQuerySchema = t.Object({
     hide: t.Optional(t.Union([t.String(), t.Array(t.String())])),
     /** Route keys are validated leniently in `parseRoutes`, not by TypeBox. */
     route: t.Optional(t.Union([t.String(), t.Array(t.String())])),
+    volume: t.Optional(t.String()),
+    /** The least a trade may earn, in Rupiah. */
+    min: t.Optional(t.String()),
     /** How many lists to show side by side, up to four. */
     panes: t.Optional(t.String()),
 });
@@ -62,7 +67,10 @@ type LoadedSignals =
     | { ok: false; message: string };
 
 /** Only what a card shows, to the digits it shows: the rest is just traffic. */
-const toSignal = (signal: OpportunitySignal): Signal => ({
+const toSignal = (
+    signal: OpportunitySignal | OpportunityVolumeSignal,
+    now: number,
+): Signal => ({
     cmcId: signal.cmcId,
     buyExchangeId: signal.buyExchangeId,
     sellExchangeId: signal.sellExchangeId,
@@ -75,6 +83,8 @@ const toSignal = (signal: OpportunitySignal): Signal => ({
     sellVolume: Math.round(signal.sellVolume),
     profitPercentage: roundRatio(signal.profitPercentage),
     profitVolume: Math.round(signal.profitVolume),
+    openFor:
+        "openedAt" in signal ? roundAge((now - signal.openedAt) / 1000) : null,
 });
 
 const toCoin = ({ id, cmcId, name, symbol }: SignalCoin): SignalCoin => ({
@@ -92,19 +102,44 @@ const toExchange = ({
     baseCurrency,
 }: ExchangeSelect): SignalExchange => ({ id, name, slug, logo, baseCurrency });
 
-async function loadSignals(
-    orderBy: SignalOrderBy,
-    routes: SignalRoute[],
-): Promise<LoadedSignals> {
-    const { data, error } = await lister.opportunity.get({
+/** The old search, at the minimum volume from the settings. */
+async function loadOldSignals({ orderBy, routes, minimumProfit }: SignalQuery) {
+    return await lister.opportunity.get({
         query: {
             orderBy,
             order: "desc",
             limit: SIGNAL_LIMIT,
+            minimumProfit,
             // Eden drops undefined query values; an empty array adds nothing.
             route: routes,
         },
     });
+}
+
+/** Each route at its best volume; nothing while the engine is not running. */
+async function loadBestSignals({
+    orderBy,
+    routes,
+    minimumProfit,
+}: SignalQuery) {
+    const { data, error } = await lister.opportunity.volume.get({
+        query: {
+            volume: "best",
+            orderBy,
+            limit: SIGNAL_LIMIT,
+            minimumProfit,
+            route: routes,
+        },
+    });
+
+    return { data: data?.signals ?? null, error };
+}
+
+async function loadSignals(query: SignalQuery): Promise<LoadedSignals> {
+    const { data, error } =
+        query.volume === "old"
+            ? await loadOldSignals(query)
+            : await loadBestSignals(query);
 
     if (error || !data) {
         return {
@@ -114,10 +149,11 @@ async function loadSignals(
     }
 
     const signals = data.slice(0, SIGNAL_LIMIT);
+    const now = Date.now();
 
     return {
         ok: true,
-        signals: signals.map(toSignal),
+        signals: signals.map((signal) => toSignal(signal, now)),
         coins: new Map(signals.map(({ coin }) => [coin.cmcId, toCoin(coin)])),
     };
 }
@@ -170,8 +206,7 @@ type Board = {
 /** One channel (`channelOf`), and the clients with a list on it. */
 type Room = {
     channel: string;
-    orderBy: SignalOrderBy;
-    routes: SignalRoute[];
+    query: SignalQuery;
     clients: Set<Client>;
     /** Null before the first load. */
     board: Board | null;
@@ -251,7 +286,7 @@ async function refreshRoom(room: Room) {
     room.busy = true;
 
     try {
-        const data = await loadSignals(room.orderBy, room.routes);
+        const data = await loadSignals(room.query);
 
         // Keep the last good board on a transient error rather than blanking it.
         if (!data.ok) return;
@@ -286,19 +321,14 @@ async function refreshRoom(room: Room) {
     }
 }
 
-function joinRoom(
-    client: Client,
-    orderBy: SignalOrderBy,
-    routes: SignalRoute[],
-) {
-    const channel = channelOf({ orderBy, routes });
+function joinRoom(client: Client, query: SignalQuery) {
+    const channel = channelOf(query);
     let room = rooms.get(channel);
 
     if (!room) {
         room = {
             channel,
-            orderBy,
-            routes,
+            query,
             clients: new Set(),
             board: null,
             busy: false,
@@ -338,10 +368,15 @@ function subscribe(client: Client, lists: Subscribe["lists"]) {
     const current = client.channels;
 
     const wanted = new Map(
-        lists.map(({ orderBy, routes }) => {
-            const list = { orderBy, routes: routeFilter(routes) };
+        lists.map(({ orderBy, routes, volume, minimumProfit }) => {
+            const query: SignalQuery = {
+                orderBy,
+                routes: routeFilter(routes),
+                volume: parseVolume(volume),
+                minimumProfit: parseMinimumProfit(String(minimumProfit)),
+            };
 
-            return [channelOf(list), list];
+            return [channelOf(query), query];
         }),
     );
 
@@ -351,8 +386,8 @@ function subscribe(client: Client, lists: Subscribe["lists"]) {
         if (!wanted.has(channel)) leaveRoom(client, channel);
     }
 
-    for (const [channel, { orderBy, routes }] of wanted) {
-        if (!current.has(channel)) joinRoom(client, orderBy, routes);
+    for (const [channel, query] of wanted) {
+        if (!current.has(channel)) joinRoom(client, query);
     }
 
     syncTimer();
@@ -384,9 +419,7 @@ export const SignalController = new Elysia({
         const panes = parsePanes(new URL(request.url).searchParams);
 
         const [boards, exchanges] = await Promise.all([
-            Promise.all(
-                panes.map((pane) => loadSignals(pane.orderBy, pane.routes)),
-            ),
+            Promise.all(panes.map(loadSignals)),
             loadExchanges(),
         ]);
 
