@@ -1,11 +1,17 @@
-import { OpportunityQuotesKey } from "@arbitrator/contracts";
+import {
+    BestPricesKey,
+    OpportunityQuotesKey,
+    OrderbooksKey,
+} from "@arbitrator/contracts";
 import { redis } from "bun";
 
 const workers = navigator.hardwareConcurrency;
 
-// Quotes are ephemeral per run: clearing the hash before the shards start makes
+// Books are ephemeral per run: clearing the hashes before the shards start makes
 // "no message yet" in analytics mean no book arrived since this receiver began.
-await redis.del(OpportunityQuotesKey).catch(() => {});
+await redis
+    .del(OpportunityQuotesKey, OrderbooksKey, BestPricesKey)
+    .catch(() => {});
 
 const compiled = import.meta.path.startsWith("/$bunfs/");
 
