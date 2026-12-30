@@ -24,6 +24,18 @@ export const workerEventSchema = t.Union([
         threadId: t.String(),
         exchange: t.String(),
         state: workerStateSchema,
+        /** Not fully connected, but some of the worker's sockets still are. */
+        partial: t.Optional(t.Boolean()),
+    }),
+    /** Coins whose book was published, and when (Unix ms); sent in batches. */
+    t.Object({
+        type: t.Literal("published"),
+        books: t.Array(t.Object({ cmcId: t.Number(), at: t.Number() })),
+    }),
+    /** Coins whose published book is no longer kept up to date. */
+    t.Object({
+        type: t.Literal("stalled"),
+        cmcIds: t.Array(t.Number()),
     }),
     t.Object({
         type: t.Literal("subscribed"),

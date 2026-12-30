@@ -8,7 +8,11 @@ export * from "./last-price";
 
 export * from "./orderbook";
 
+export * from "./book";
+
 export * from "./quote";
+
+export * from "./volume-signal";
 
 export * from "./messaging";
 

@@ -166,6 +166,10 @@ export async function ensureQueue(
     assertedQueues.add(queue);
 }
 
+/**
+ * Send without waiting. Returns whether it was handed to RabbitMQ: `false`
+ * means it was dropped, because there is no connection right now.
+ */
 export function sendToQueueNow(
     queue: string,
     payload: JsonValue,
@@ -179,11 +183,14 @@ export function sendToQueueNow(
         return false;
     }
 
-    return channel.sendToQueue(queue, Buffer.from(JSON.stringify(payload)), {
+    // Its own result only says whether the write buffer is full, not a drop.
+    channel.sendToQueue(queue, Buffer.from(JSON.stringify(payload)), {
         contentType: "application/json",
         persistent,
         timestamp: Date.now(),
     });
+
+    return true;
 }
 
 // ---------------------------------------------------------------- consume
@@ -191,6 +198,8 @@ export type Delivery = {
     readonly body: Buffer;
     readonly routingKey: string;
     readonly redelivered: boolean;
+    /** When it was published, in Unix ms; absent if the publisher did not say. */
+    readonly sentAt: number | undefined;
     /** The parsed body: check it against its schema before use. */
     json(): JsonValue;
     ack(): void;
@@ -212,6 +221,9 @@ export type SubscribeOptions = {
 export type Consumer = AsyncIterable<Delivery> & {
     close(): Promise<void>;
 };
+
+const isTimestamp = (value: unknown): value is number =>
+    typeof value === "number" && value > 0;
 
 type Buffered = { channel: Channel; message: ConsumeMessage };
 
@@ -353,10 +365,13 @@ class ConsumerImpl implements Consumer {
     }
 
     private makeDelivery(channel: Channel, message: ConsumeMessage): Delivery {
+        const timestamp: unknown = message.properties.timestamp;
+
         return {
             body: message.content,
             routingKey: message.fields.routingKey,
             redelivered: message.fields.redelivered,
+            sentAt: isTimestamp(timestamp) ? timestamp : undefined,
             json(): JsonValue {
                 return JSON.parse(message.content.toString("utf8"));
             },
