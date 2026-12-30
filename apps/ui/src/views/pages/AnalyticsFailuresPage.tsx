@@ -1,11 +1,20 @@
 import type { ExchangeError, SubscriptionFailure } from "@arbitrator/contracts";
-import type { CryptocurrencySelect } from "@arbitrator/lister/types";
+import type {
+    CryptocurrencySelect,
+    ExchangeSelect,
+} from "@arbitrator/lister/types";
 import { lister } from "@arbitrator/sdk";
 
 import { senderClient } from "../../sender.client";
-import { apiErrorMessage, type ApiError } from "../../utils";
-import { RefreshIcon } from "../components/icons";
-import { PageButton } from "../components/PageButton";
+import {
+    apiErrorMessage,
+    dateFormatter,
+    timeAgo,
+    type ApiError,
+} from "../../utils";
+import { ArrowRightIcon, RefreshIcon } from "../components/icons";
+import { LoadError } from "../components/LoadError";
+import { Pager } from "../components/Pager";
 import { ToolbarSearch } from "../components/PageToolbar";
 import { RowsSelect } from "../components/RowsSelect";
 
@@ -58,19 +67,25 @@ const FORM = "failure-filter";
 const RESULTS = "failure-results";
 const INDICATOR = "#failure-indicator";
 
+/** The sender reports slugs; the name and logo come from the catalog. */
+type FailureExchange = Pick<ExchangeSelect, "name" | "logo">;
+
 export type FailureRow = SubscriptionFailure & {
     coin?: CryptocurrencySelect;
+    exchange?: FailureExchange;
 };
+
+export type ExchangeErrorRow = ExchangeError & { exchange?: FailureExchange };
 
 export type FailureResult = {
     rows: FailureRow[];
-    exchangeErrors: ExchangeError[];
+    exchangeErrors: ExchangeErrorRow[];
     error: ApiError;
     /** True when the sender itself could not be reached. */
     unreachable: boolean;
 };
 
-/** One sender read + one lister coin lookup per render. */
+/** One sender read, then the coins and exchanges it names from the lister. */
 export async function loadFailures(): Promise<FailureResult> {
     const { data, error } = await senderClient.diagnostics.get();
 
@@ -88,12 +103,18 @@ export async function loadFailures(): Promise<FailureResult> {
 
     const cmcIds = [...new Set(data.failures.map((item) => item.cmcId))];
 
-    const coins =
+    const [coins, exchanges] = await Promise.all([
         cmcIds.length > 0
-            ? await lister.cryptocurrency["by-cmc-ids"].get({
-                  query: { cmcIds },
-              })
-            : { data: [], error: undefined };
+            ? lister.cryptocurrency["by-cmc-ids"].get({ query: { cmcIds } })
+            : { data: [], error: undefined },
+        lister.exchange.get({
+            query: { limit: -1, orderBy: "name", order: "asc" },
+        }),
+    ]);
+
+    const exchangeBySlug = new Map(
+        (exchanges.data?.data ?? []).map((row) => [row.slug, row]),
+    );
 
     const coinByCmcId = new Map(
         (coins.data ?? []).map((coin) => [coin.cmcId, coin]),
@@ -102,26 +123,18 @@ export async function loadFailures(): Promise<FailureResult> {
     const rows: FailureRow[] = data.failures.map((failure) => ({
         ...failure,
         coin: coinByCmcId.get(failure.cmcId),
+        exchange: exchangeBySlug.get(failure.exchangeSlug),
     }));
 
     return {
         rows,
-        exchangeErrors: data.exchangeErrors,
+        exchangeErrors: data.exchangeErrors.map((row) => ({
+            ...row,
+            exchange: exchangeBySlug.get(row.exchangeSlug),
+        })),
         error: null,
         unreachable: false,
     };
-}
-
-function timeAgo(date: Date) {
-    const seconds = Math.round((date.getTime() - Date.now()) / 1000);
-
-    if (Math.abs(seconds) < 60) return "just now";
-
-    const minutes = Math.round(seconds / 60);
-
-    if (Math.abs(minutes) < 60) return `${Math.abs(minutes)}m ago`;
-
-    return `${Math.abs(Math.round(minutes / 60))}h ago`;
 }
 
 const When = ({ at }: { at: string }) => {
@@ -129,9 +142,9 @@ const When = ({ at }: { at: string }) => {
 
     return (
         <time
-            class="whitespace-nowrap text-xs text-base-content/60"
+            class="whitespace-nowrap"
             datetime={at}
-            title={date.toLocaleString()}
+            title={dateFormatter.format(date)}
             safe
         >
             {timeAgo(date)}
@@ -139,12 +152,26 @@ const When = ({ at }: { at: string }) => {
     );
 };
 
+const ExchangeName = ({ row }: { row: FailureRow | ExchangeErrorRow }) => (
+    <div class="flex items-center gap-2">
+        {row.exchange ? (
+            <div class="avatar shrink-0">
+                <div class="mask mask-circle size-6">
+                    {/* decorative: the exchange name sits next to it */}
+                    <img src={row.exchange.logo} alt="" loading="lazy" />
+                </div>
+            </div>
+        ) : null}
+        <span safe>{row.exchange?.name ?? row.exchangeSlug}</span>
+    </div>
+);
+
 export const FailureFilterBar = ({
     filter,
     exchanges,
 }: {
     filter: FailureFilter;
-    exchanges: string[];
+    exchanges: Array<{ slug: string; name: string }>;
 }) => (
     <form
         id={FORM}
@@ -169,13 +196,13 @@ export const FailureFilterBar = ({
                 <option value="" selected={!filter.exchange}>
                     All exchanges
                 </option>
-                {exchanges.map((slug) => (
+                {exchanges.map(({ slug, name }) => (
                     <option
                         value={slug}
                         selected={filter.exchange === slug}
                         safe
                     >
-                        {slug}
+                        {name}
                     </option>
                 ))}
             </select>
@@ -198,7 +225,7 @@ export const FailureFilterBar = ({
 
 function filterRows(
     rows: FailureRow[],
-    exchangeErrors: ExchangeError[],
+    exchangeErrors: ExchangeErrorRow[],
     filter: FailureFilter,
 ) {
     const search = filter.search.toLowerCase();
@@ -213,6 +240,7 @@ function filterRows(
             row.coin?.name ?? "",
             row.coin?.symbol ?? "",
             row.symbol,
+            row.exchange?.name ?? "",
             row.exchangeSlug,
             row.message,
         ]
@@ -227,7 +255,7 @@ function filterRows(
 
         if (search === "") return true;
 
-        return [row.exchangeSlug, row.message]
+        return [row.exchange?.name ?? "", row.exchangeSlug, row.message]
             .join(" ")
             .toLowerCase()
             .includes(search);
@@ -248,10 +276,13 @@ export const FailureResults = ({
 
         return (
             <div id={RESULTS} class="flex flex-col gap-2">
-                <div class="alert alert-error" role="alert">
-                    <span>Unable to read diagnostics from the sender.</span>
-                    {message ? <span safe>{message}</span> : null}
-                </div>
+                <LoadError
+                    title="Unable to read diagnostics from the sender."
+                    message={message}
+                    url={failuresURL("/analytics/failures/list", filter)}
+                    target={`#${RESULTS}`}
+                    indicator={INDICATOR}
+                />
             </div>
         );
     }
@@ -294,7 +325,9 @@ export const FailureResults = ({
                             <th scope="col" class="hidden md:table-cell">
                                 Symbol
                             </th>
-                            <th scope="col">Error</th>
+                            <th scope="col" class="hidden sm:table-cell">
+                                Error
+                            </th>
                             <th
                                 scope="col"
                                 class="hidden text-right md:table-cell"
@@ -306,6 +339,9 @@ export const FailureResults = ({
                                 class="hidden text-right md:table-cell"
                             >
                                 Last seen
+                            </th>
+                            <th scope="col" class="w-12">
+                                <span class="sr-only">Actions</span>
                             </th>
                         </tr>
                     </thead>
@@ -330,7 +366,7 @@ export const FailureResults = ({
                                                 </div>
                                             ) : null}
                                             <div class="min-w-0">
-                                                <div class="truncate font-medium">
+                                                <div class="font-medium wrap-anywhere sm:wrap-break-word">
                                                     {row.coin ? (
                                                         <span safe>
                                                             {row.coin.name}
@@ -349,17 +385,25 @@ export const FailureResults = ({
                                                         </span>
                                                     ) : null}
                                                 </div>
-                                                <div
-                                                    class="truncate text-xs text-error sm:hidden"
+                                                <div class="text-xs text-base-content/60 sm:hidden">
+                                                    <span safe>
+                                                        {row.exchange?.name ??
+                                                            row.exchangeSlug}
+                                                    </span>
+                                                    {" · "}
+                                                    <When at={row.lastAt} />
+                                                </div>
+                                                <p
+                                                    class="mt-1 text-xs text-base-content/80 wrap-anywhere sm:hidden"
                                                     safe
                                                 >
-                                                    {row.exchangeSlug}
-                                                </div>
+                                                    {row.message}
+                                                </p>
                                             </div>
                                         </div>
                                     </td>
                                     <td class="hidden whitespace-nowrap sm:table-cell">
-                                        <span safe>{row.exchangeSlug}</span>
+                                        <ExchangeName row={row} />
                                     </td>
                                     <td class="hidden whitespace-nowrap md:table-cell">
                                         <span class="font-mono text-sm" safe>
@@ -367,8 +411,7 @@ export const FailureResults = ({
                                         </span>
                                     </td>
                                     <td
-                                        class="max-w-xs truncate text-sm text-error"
-                                        title={row.message}
+                                        class="hidden min-w-56 text-sm text-base-content/80 wrap-anywhere sm:table-cell"
                                         safe
                                     >
                                         {row.message}
@@ -376,14 +419,30 @@ export const FailureResults = ({
                                     <td class="hidden text-right tabular-nums md:table-cell">
                                         {row.count}
                                     </td>
-                                    <td class="hidden whitespace-nowrap text-right md:table-cell">
+                                    <td class="hidden whitespace-nowrap text-right text-sm text-base-content/70 md:table-cell">
                                         <When at={row.lastAt} />
+                                    </td>
+                                    <td class="text-right">
+                                        {row.coin ? (
+                                            <button
+                                                type="button"
+                                                class="btn btn-ghost btn-square btn-sm"
+                                                aria-label={`Manage assignments for ${row.coin.name}`}
+                                                title={`Manage ${row.coin.name}`}
+                                                data-open-dialog="coin_assignment_dialog"
+                                                hx-get={`/coins/${row.coin.id}/assignment-modal`}
+                                                hx-target="#coin_assignment_dialog_content"
+                                                hx-swap="innerHTML"
+                                            >
+                                                <ArrowRightIcon />
+                                            </button>
+                                        ) : null}
                                     </td>
                                 </tr>
                             ))
                         ) : (
                             <tr>
-                                <td colspan="6" class="py-16 text-center">
+                                <td colspan="7" class="py-16 text-center">
                                     {filtered ? (
                                         <>
                                             <p class="font-medium">
@@ -392,7 +451,7 @@ export const FailureResults = ({
                                             </p>
                                             <a
                                                 href="/analytics?tab=failures"
-                                                class="btn btn-sm mt-4"
+                                                class="btn btn-outline btn-sm mt-4 border-base-content/20"
                                             >
                                                 Clear filters
                                             </a>
@@ -402,7 +461,7 @@ export const FailureResults = ({
                                             <p class="font-medium">
                                                 No subscription failures
                                             </p>
-                                            <p class="mx-auto mt-1 max-w-prose text-sm opacity-60">
+                                            <p class="mx-auto mt-1 max-w-prose text-sm text-base-content/70">
                                                 Failures appear here while the
                                                 sender runs, and disappear when
                                                 a subscription succeeds or its
@@ -418,7 +477,7 @@ export const FailureResults = ({
             </div>
 
             {total > 0 ? (
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-2 pb-1 sm:px-3">
                     <div class="flex items-center gap-3 text-sm text-base-content/70">
                         <span>
                             <span class="tabular-nums">{offset + 1}</span>–
@@ -434,36 +493,14 @@ export const FailureResults = ({
                         />
                     </div>
                     {pages > 1 ? (
-                        <div class="join">
-                            <PageButton
-                                form={FORM}
-                                page={page - 1}
-                                disabled={page <= 1}
-                            >
-                                Previous
-                            </PageButton>
-                            <button
-                                type="button"
-                                disabled
-                                class="join-item btn btn-sm sm:btn-md"
-                            >
-                                {`${page} / ${pages}`}
-                            </button>
-                            <PageButton
-                                form={FORM}
-                                page={page + 1}
-                                disabled={page >= pages}
-                            >
-                                Next
-                            </PageButton>
-                        </div>
+                        <Pager form={FORM} page={page} pages={pages} />
                     ) : null}
                 </div>
             ) : null}
 
             {errors.length > 0 ? (
                 <div class="flex flex-col gap-2">
-                    <h2 class="text-sm font-semibold uppercase tracking-wide text-base-content/60">
+                    <h2 class="px-2 text-base font-semibold sm:px-3">
                         Exchange errors
                     </h2>
                     <div class="overflow-x-auto w-full">
@@ -483,12 +520,11 @@ export const FailureResults = ({
                             <tbody>
                                 {errors.map((row) => (
                                     <tr>
-                                        <td class="whitespace-nowrap" safe>
-                                            {row.exchangeSlug}
+                                        <td class="whitespace-nowrap">
+                                            <ExchangeName row={row} />
                                         </td>
                                         <td
-                                            class="max-w-md truncate text-sm text-error"
-                                            title={row.message}
+                                            class="min-w-40 text-sm text-base-content/80 wrap-anywhere"
                                             safe
                                         >
                                             {row.message}
@@ -496,7 +532,7 @@ export const FailureResults = ({
                                         <td class="text-right tabular-nums">
                                             {row.count}
                                         </td>
-                                        <td class="whitespace-nowrap text-right">
+                                        <td class="whitespace-nowrap text-right text-sm text-base-content/70">
                                             <When at={row.lastAt} />
                                         </td>
                                     </tr>
@@ -510,15 +546,18 @@ export const FailureResults = ({
     );
 };
 
-/** Exchange slugs that currently report a failure, for the filter options. */
+/** Exchanges that currently report a failure, for the filter options. */
 export const failingExchanges = (result: FailureResult) =>
     [
-        ...new Set(
-            [...result.rows, ...result.exchangeErrors].map(
-                (row) => row.exchangeSlug,
-            ),
+        ...new Map(
+            [...result.rows, ...result.exchangeErrors].map((row) => [
+                row.exchangeSlug,
+                row.exchange?.name ?? row.exchangeSlug,
+            ]),
         ),
-    ].sort();
+    ]
+        .map(([slug, name]) => ({ slug, name }))
+        .sort((left, right) => left.name.localeCompare(right.name));
 
 export const AnalyticsFailuresPanel = ({
     filter,

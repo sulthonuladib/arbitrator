@@ -2,6 +2,7 @@ import type { TransferGap, TransferGapIssue } from "@arbitrator/lister/types";
 
 import { dateFormatter, timeAgo } from "../../utils";
 import { ArrowRightIcon } from "./icons";
+import { StateLabel, type StateTone } from "./StateLabel";
 
 export const TRANSFER_GAP_ISSUE_LABELS: Record<TransferGapIssue, string> = {
     "chain-disabled": "Chain disabled",
@@ -10,15 +11,15 @@ export const TRANSFER_GAP_ISSUE_LABELS: Record<TransferGapIssue, string> = {
     "no-market": "No market",
 };
 
-const ISSUE_TEXT: Record<TransferGapIssue, string> = {
-    "chain-disabled": "text-error",
-    "trade-disabled": "text-warning",
-    "no-chain": "text-info",
-    "no-market": "text-base-content/60",
+const ISSUE_TONE: Record<TransferGapIssue, StateTone> = {
+    "chain-disabled": "error",
+    "trade-disabled": "warning",
+    "no-chain": "info",
+    "no-market": "muted",
 };
 
 const Muted = ({ label }: { label: string }) => (
-    <span class="text-base-content/40">
+    <span class="text-base-content/60">
         <span aria-hidden="true">—</span>
         <span class="sr-only">{label}</span>
     </span>
@@ -45,7 +46,7 @@ const FlagCell = ({
     enabled: boolean | null;
     disabledAt: Date | null;
 }) => (
-    <td class="hidden whitespace-nowrap lg:table-cell">
+    <td class="hidden whitespace-nowrap @6xl:table-cell">
         {enabled === null ? (
             <Muted label={`${label} not applicable`} />
         ) : enabled ? (
@@ -78,7 +79,7 @@ export const TransferGapRow = (props: TransferGap) => {
                         </div>
                     </div>
                     <div class="min-w-0">
-                        <div class="truncate font-medium">
+                        <div class="font-medium wrap-anywhere sm:wrap-break-word">
                             <span safe>{coin.name}</span>{" "}
                             <span
                                 class="text-sm font-normal text-base-content/60"
@@ -87,12 +88,11 @@ export const TransferGapRow = (props: TransferGap) => {
                                 {coin.symbol}
                             </span>
                         </div>
-                        <div
-                            class={`truncate text-xs ${ISSUE_TEXT[props.issue]}`}
-                        >
-                            <span safe>
-                                {TRANSFER_GAP_ISSUE_LABELS[props.issue]}
-                            </span>
+                        <div class="text-xs text-base-content/70 md:hidden">
+                            <StateLabel
+                                tone={ISSUE_TONE[props.issue]}
+                                label={TRANSFER_GAP_ISSUE_LABELS[props.issue]}
+                            />
                             <span class="text-base-content/60 sm:hidden" safe>
                                 {props.exchange
                                     ? ` · ${props.exchange.name}`
@@ -101,6 +101,12 @@ export const TransferGapRow = (props: TransferGap) => {
                         </div>
                     </div>
                 </div>
+            </td>
+            <td class="hidden text-sm md:table-cell">
+                <StateLabel
+                    tone={ISSUE_TONE[props.issue]}
+                    label={TRANSFER_GAP_ISSUE_LABELS[props.issue]}
+                />
             </td>
             <td class="hidden whitespace-nowrap sm:table-cell">
                 {props.exchange ? (
@@ -149,7 +155,7 @@ export const TransferGapRow = (props: TransferGap) => {
                 enabled={props.withdrawEnabled}
                 disabledAt={props.withdrawDisabledAt}
             />
-            <td class="hidden whitespace-nowrap text-sm text-base-content/70 md:table-cell">
+            <td class="hidden whitespace-nowrap text-sm text-base-content/70 @3xl:table-cell">
                 {props.disabledAt ? (
                     <When date={props.disabledAt} />
                 ) : (

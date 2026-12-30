@@ -15,7 +15,9 @@ import {
     FilterDropdown,
     FilterOption,
 } from "../components/FilterDropdown";
+import { LoadError } from "../components/LoadError";
 import { PageButton } from "../components/PageButton";
+import { Pager } from "../components/Pager";
 import { ToolbarSearch } from "../components/PageToolbar";
 import { RowsSelect } from "../components/RowsSelect";
 import { SortableHeader } from "../components/SortableHeader";
@@ -240,10 +242,13 @@ export const UnpricedResults = ({
 
         return (
             <div id={RESULTS} class="flex flex-col gap-2">
-                <div class="alert alert-error" role="alert">
-                    <span>Unable to load unpriced coins.</span>
-                    {message ? <span safe>{message}</span> : null}
-                </div>
+                <LoadError
+                    title="Unable to load unpriced coins."
+                    message={message}
+                    url={unpricedURL("/analytics/unpriced/list", filter)}
+                    target={`#${RESULTS}`}
+                    indicator={INDICATOR}
+                />
             </div>
         );
     }
@@ -344,6 +349,7 @@ export const UnpricedResults = ({
                                                     form={FORM}
                                                     page={1}
                                                     disabled={false}
+                                                    class="btn btn-outline btn-sm border-base-content/20"
                                                 >
                                                     Go to first page
                                                 </PageButton>
@@ -356,7 +362,7 @@ export const UnpricedResults = ({
                                             </p>
                                             <a
                                                 href="/analytics?tab=unpriced"
-                                                class="btn btn-sm mt-4"
+                                                class="btn btn-outline btn-sm mt-4 border-base-content/20"
                                             >
                                                 Clear filters
                                             </a>
@@ -375,7 +381,7 @@ export const UnpricedResults = ({
             </div>
 
             {hasRows ? (
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-2 pb-1 sm:px-3">
                     <div class="flex items-center gap-3 text-sm text-base-content/70">
                         <span>
                             <span class="tabular-nums" safe>
@@ -397,31 +403,11 @@ export const UnpricedResults = ({
                         />
                     </div>
                     {data.meta.pages > 1 ? (
-                        <div class="join">
-                            <PageButton
-                                form={FORM}
-                                page={data.meta.page - 1}
-                                disabled={!data.meta.hasPreviousPage}
-                            >
-                                Previous
-                            </PageButton>
-                            <button
-                                type="button"
-                                disabled
-                                class="join-item btn btn-sm sm:btn-md"
-                            >
-                                <span class="tabular-nums" safe>
-                                    {`${data.meta.page} / ${data.meta.pages}`}
-                                </span>
-                            </button>
-                            <PageButton
-                                form={FORM}
-                                page={data.meta.page + 1}
-                                disabled={!data.meta.hasNextPage}
-                            >
-                                Next
-                            </PageButton>
-                        </div>
+                        <Pager
+                            form={FORM}
+                            page={data.meta.page}
+                            pages={data.meta.pages}
+                        />
                     ) : null}
                 </div>
             ) : (
@@ -452,9 +438,12 @@ export const AnalyticsUnpricedPanel = ({
                 {streaming ? null : (
                     <div class="alert alert-info" role="status">
                         <span>
-                            Start at least two exchanges on the Workers page to
-                            stream orderbooks and detect unpriced coins.
+                            Start at least two exchanges to stream orderbooks
+                            and detect unpriced coins.
                         </span>
+                        <a href="/workers" class="btn btn-sm">
+                            Open workers
+                        </a>
                     </div>
                 )}
                 <UnpricedResults filter={filter} result={result} />

@@ -2,27 +2,22 @@ import type { UnpricedCoin, UnpricedState } from "@arbitrator/lister/types";
 
 import { formatPrice } from "../../utils/format";
 import { ArrowRightIcon } from "./icons";
+import { StateLabel, type StateTone } from "./StateLabel";
 
 export const UNPRICED_STATE_LABELS: Record<UnpricedState, string> = {
     "no-message": "No message",
     "no-liquidity": "No liquidity",
-    "one-sided": "One side",
+    "one-sided": "One side only",
 };
 
-const STATE_BADGE: Record<UnpricedState, string> = {
-    "no-message": "badge-neutral",
-    "no-liquidity": "badge-warning",
-    "one-sided": "badge-info",
-};
-
-const STATE_TEXT: Record<UnpricedState, string> = {
-    "no-message": "text-base-content/60",
-    "no-liquidity": "text-warning",
-    "one-sided": "text-info",
+const STATE_TONE: Record<UnpricedState, StateTone> = {
+    "no-message": "muted",
+    "no-liquidity": "warning",
+    "one-sided": "info",
 };
 
 const Muted = ({ label }: { label: string }) => (
-    <span class="text-base-content/40">
+    <span class="text-base-content/60">
         <span aria-hidden="true">—</span>
         <span class="sr-only">{label}</span>
     </span>
@@ -51,7 +46,7 @@ export const UnpricedCoinRow = (props: UnpricedCoin) => {
                         </div>
                     </div>
                     <div class="min-w-0">
-                        <div class="truncate font-medium">
+                        <div class="font-medium wrap-anywhere sm:wrap-break-word">
                             <span safe>{coin.name}</span>{" "}
                             <span
                                 class="text-sm font-normal text-base-content/60"
@@ -60,12 +55,11 @@ export const UnpricedCoinRow = (props: UnpricedCoin) => {
                                 {coin.symbol}
                             </span>
                         </div>
-                        <div
-                            class={`truncate text-xs ${STATE_TEXT[props.state]}`}
-                        >
-                            <span safe>
-                                {UNPRICED_STATE_LABELS[props.state]}
-                            </span>
+                        <div class="text-xs text-base-content/70 md:hidden">
+                            <StateLabel
+                                tone={STATE_TONE[props.state]}
+                                label={UNPRICED_STATE_LABELS[props.state]}
+                            />
                             <span class="text-base-content/60 sm:hidden" safe>
                                 {` · ${props.exchange.name}`}
                             </span>
@@ -93,10 +87,11 @@ export const UnpricedCoinRow = (props: UnpricedCoin) => {
                     {props.exchangeSymbol}
                 </span>
             </td>
-            <td class="hidden whitespace-nowrap md:table-cell">
-                <span class={`badge badge-sm ${STATE_BADGE[props.state]}`} safe>
-                    {UNPRICED_STATE_LABELS[props.state]}
-                </span>
+            <td class="hidden text-sm md:table-cell">
+                <StateLabel
+                    tone={STATE_TONE[props.state]}
+                    label={UNPRICED_STATE_LABELS[props.state]}
+                />
             </td>
             <td class="hidden whitespace-nowrap text-right lg:table-cell">
                 <PriceCell value={props.buyPrice} label="Buy price" />

@@ -2,7 +2,7 @@ import type { Settings } from "@arbitrator/contracts";
 
 import { formatRupiahAmount } from "../../utils";
 import { ariaInvalidHandler, FormErrorRegion } from "../components/FormErrors";
-import { ChevronDownIcon } from "../components/icons";
+import { ChevronDownIcon, ExchangeIcon } from "../components/icons";
 
 export type SettingsExchange = {
     id: number;
@@ -49,9 +49,11 @@ function pairDisplay(key: string, exchangeById: Map<number, SettingsExchange>) {
     };
 }
 
+type RoutePair = ReturnType<typeof pairDisplay>;
+
 const SettingsError = ({ message }: { message: string }) => (
-    <div class="card w-full bg-base-100 shadow-sm">
-        <div class="card-body gap-4 p-3">
+    <div class="card mx-auto w-full max-w-3xl bg-base-100 shadow-sm">
+        <div class="card-body gap-4 p-4 sm:p-6">
             <div class="alert alert-error" role="alert">
                 <div>
                     <p class="font-medium">Unable to load settings.</p>
@@ -103,14 +105,17 @@ const ExchangeAvatar = ({
 
 const ExchangePicker = ({
     name,
+    label,
     exchanges,
 }: {
     name: string;
+    label: string;
     exchanges: SettingsExchange[];
 }) => (
     <details class="dropdown w-full" data-exchange-picker>
-        <summary class="btn btn-outline w-full justify-between gap-2 font-normal">
+        <summary class="btn btn-outline w-full justify-between gap-2 border-base-content/20 font-normal">
             <span class="flex min-w-0 items-center gap-2">
+                <span class="sr-only" safe>{`${label}:`}</span>
                 <img
                     data-exchange-icon
                     alt=""
@@ -123,7 +128,7 @@ const ExchangePicker = ({
             </span>
             <ChevronDownIcon class="size-4 shrink-0 opacity-60" />
         </summary>
-        <ul class="dropdown-content menu z-50 mt-1 max-h-72 w-full flex-nowrap overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
+        <ul class="dropdown-content menu z-50 mt-1 max-h-72 w-full flex-nowrap overflow-y-auto overscroll-contain rounded-box border border-base-300 bg-base-100 p-2 shadow-2xl">
             {exchanges.map((exchange) => (
                 <li>
                     <button
@@ -135,7 +140,7 @@ const ExchangePicker = ({
                         class="disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         <ExchangeAvatar exchange={exchange} />
-                        <span class="min-w-0 flex-1 truncate text-start">
+                        <span class="min-w-0 flex-1 truncate text-start" safe>
                             {exchange.name}
                         </span>
                     </button>
@@ -146,19 +151,17 @@ const ExchangePicker = ({
     </details>
 );
 
-/** Shared by both forms so fields and buttons line up between the rows. */
-const FIELD_GRID =
-    "grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]";
-
 /** The spinner is out of flow, so the label stays centered while it is hidden. */
 const SubmitButton = ({
     label,
     indicatorId,
+    class: className,
 }: {
     label: string;
     indicatorId: string;
+    class: string;
 }) => (
-    <button type="submit" class="btn relative sm:w-36">
+    <button type="submit" class={`btn relative px-8 ${className}`}>
         <span
             id={indicatorId}
             class="htmx-indicator loading loading-spinner loading-xs absolute left-2"
@@ -168,37 +171,94 @@ const SubmitButton = ({
     </button>
 );
 
-/** One setting on the board: its name on the left, its controls on the right. */
-const SettingRow = ({
+const SettingCard = ({
     title,
     description,
     children,
 }: {
     title: string;
-    description: JSX.Element;
+    description: string;
     children: JSX.Element;
 }) => (
-    <div class="grid gap-3 py-4 first:pt-0 last:pb-0 @3xl:grid-cols-[14rem_minmax(0,1fr)] @3xl:gap-6">
-        <header class="flex flex-col">
-            <h2 class="text-base/5 font-semibold">{title}</h2>
-            <div class="text-sm/5 text-base-content/70">{description}</div>
-        </header>
-        {children}
+    <div class="card bg-base-100 shadow-sm">
+        <div class="card-body gap-4 p-4 sm:p-6">
+            <header>
+                <h2 class="text-base font-semibold">{title}</h2>
+                <p class="mt-1 text-sm text-base-content/70">{description}</p>
+            </header>
+            {children}
+        </div>
     </div>
+);
+
+const RouteExchange = ({
+    exchange,
+    name,
+}: {
+    exchange: SettingsExchange | undefined;
+    name: string;
+}) => (
+    <span class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <ExchangeAvatar exchange={exchange} class="size-5 sm:size-6" />
+        <span class="min-w-0 text-sm font-medium wrap-anywhere" safe>
+            {name}
+        </span>
+    </span>
+);
+
+/** One disabled pair, read as a route: both exchanges, then its way back on. */
+const DisabledRoute = ({ aId, bId, a, b, aName, bName, label }: RoutePair) => (
+    <li class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-2 sm:grid-cols-[9rem_auto_minmax(0,1fr)_auto] sm:gap-4 sm:px-4">
+        <RouteExchange exchange={a} name={aName} />
+        <span class="text-base-content/60">
+            <ExchangeIcon />
+        </span>
+        <RouteExchange exchange={b} name={bName} />
+        <form
+            hx-patch="/settings/routing"
+            hx-target="#routing-settings"
+            hx-swap="outerHTML"
+            data-hx-disable="find button[type=submit]"
+            {...{ "hx-status:5xx": "swap:none" }}
+        >
+            <input type="hidden" name="action" value="enable" />
+            <input type="hidden" name="exchangeAId" value={String(aId)} />
+            <input type="hidden" name="exchangeBId" value={String(bId)} />
+            <button
+                type="submit"
+                class="btn btn-outline btn-sm border-base-content/20 max-sm:px-2"
+                aria-label={`Enable route ${label}`}
+            >
+                Enable
+            </button>
+        </form>
+    </li>
 );
 
 export const RoutingSettings = ({
     settings,
     exchanges,
+    focus = false,
 }: {
     settings: Settings;
     exchanges: SettingsExchange[];
+    /** Set after a change: the swap removes the button that had the focus. */
+    focus?: boolean;
 }) => {
     const exchangeById = new Map(exchanges.map((row) => [row.id, row]));
-    const disabled = settings.disabledRoutingPairs;
+
+    const disabled = settings.disabledRoutingPairs
+        .map((key) => pairDisplay(key, exchangeById))
+        .sort((left, right) => left.label.localeCompare(right.label));
 
     return (
-        <section id="routing-settings" class="flex min-w-0 flex-col gap-3">
+        <section
+            id="routing-settings"
+            aria-label="Disabled routes"
+            tabindex="-1"
+            {...(focus ? { autofocus: true } : {})}
+            class="flex min-w-0 flex-col gap-4 outline-none"
+        >
             <FormErrorRegion id="routing-error" />
 
             {exchanges.length < 2 ? (
@@ -220,99 +280,46 @@ export const RoutingSettings = ({
                         "hx-status:422": "target:#routing-error swap:innerHTML",
                         "hx-status:5xx": "swap:none",
                     }}
-                    class={FIELD_GRID}
+                    class="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]"
                 >
                     <input type="hidden" name="action" value="disable" />
-                    <ExchangePicker name="exchangeAId" exchanges={exchanges} />
-                    <ExchangePicker name="exchangeBId" exchanges={exchanges} />
+                    <ExchangePicker
+                        name="exchangeAId"
+                        label="First exchange"
+                        exchanges={exchanges}
+                    />
+                    <span class="hidden text-base-content/60 sm:block">
+                        <ExchangeIcon />
+                    </span>
+                    <ExchangePicker
+                        name="exchangeBId"
+                        label="Second exchange"
+                        exchanges={exchanges}
+                    />
                     <SubmitButton
                         label="Disable route"
                         indicatorId="routing-save-indicator"
+                        class="btn-outline border-base-content/20"
                     />
                 </form>
             )}
 
             {disabled.length > 0 ? (
-                <div class="overflow-x-auto">
-                    <table class="table table-sm w-full table-fixed [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-4 sm:[&_th]:px-4">
-                        <thead>
-                            <tr>
-                                <th scope="col">Exchange A</th>
-                                <th scope="col">Exchange B</th>
-                                <th scope="col" class="w-20 sm:w-36">
-                                    <span class="sr-only">Action</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {disabled.map((key) => {
-                                const { aId, bId, a, b, aName, bName } =
-                                    pairDisplay(key, exchangeById);
-
-                                return (
-                                    <tr>
-                                        <td>
-                                            <div class="flex min-w-0 items-center gap-2">
-                                                <ExchangeAvatar
-                                                    exchange={a}
-                                                    class="size-6"
-                                                />
-                                                <span class="truncate text-sm font-medium">
-                                                    {aName}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="flex min-w-0 items-center gap-2">
-                                                <ExchangeAvatar
-                                                    exchange={b}
-                                                    class="size-6"
-                                                />
-                                                <span class="truncate text-sm font-medium">
-                                                    {bName}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td class="text-center">
-                                            <form
-                                                hx-patch="/settings/routing"
-                                                hx-target="#routing-settings"
-                                                hx-swap="outerHTML"
-                                                data-hx-disable="find button[type=submit]"
-                                                {...{
-                                                    "hx-status:5xx":
-                                                        "swap:none",
-                                                }}
-                                            >
-                                                <input
-                                                    type="hidden"
-                                                    name="action"
-                                                    value="enable"
-                                                />
-                                                <input
-                                                    type="hidden"
-                                                    name="exchangeAId"
-                                                    value={String(aId)}
-                                                />
-                                                <input
-                                                    type="hidden"
-                                                    name="exchangeBId"
-                                                    value={String(bId)}
-                                                />
-                                                <button
-                                                    type="submit"
-                                                    class="btn btn-ghost btn-xs text-error"
-                                                >
-                                                    Remove
-                                                </button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
+                <div class="flex flex-col gap-2">
+                    <h3 class="text-sm font-medium text-base-content/70">
+                        Disabled routes{" "}
+                        <span class="tabular-nums">({disabled.length})</span>
+                    </h3>
+                    <ul class="divide-y divide-base-content/10 rounded-box border border-base-content/10">
+                        {disabled.map((pair) => (
+                            <DisabledRoute {...pair} />
+                        ))}
+                    </ul>
                 </div>
+            ) : exchanges.length >= 2 ? (
+                <p class="text-sm text-base-content/70">
+                    No disabled routes. Every exchange pair can produce signals.
+                </p>
             ) : null}
         </section>
     );
@@ -325,76 +332,64 @@ const SettingsBody = ({
     settings: Settings;
     exchanges: SettingsExchange[];
 }) => (
-    <div class="card @container w-full bg-base-100 shadow-sm">
-        <div class="card-body gap-0 divide-y divide-base-300 p-3">
-            <SettingRow
-                title="Search"
-                description={
-                    <label for="settings-minimum-volume">
-                        Minimum search volume
-                    </label>
-                }
+    <div class="mx-auto flex w-full max-w-3xl flex-col gap-3 sm:gap-4 sm:py-3">
+        <SettingCard
+            title="Minimum search volume"
+            description="The smallest trade that signals look for."
+        >
+            <form
+                id="volume-form"
+                hx-patch="/settings"
+                hx-target="#settings-minimum-volume-error"
+                hx-swap="innerHTML"
+                hx-indicator="#volume-save-indicator"
+                data-hx-disable="find button[type=submit]"
+                {...{
+                    "hx-status:422":
+                        "target:#settings-minimum-volume-error swap:innerHTML",
+                    "hx-status:5xx": "swap:none",
+                    "hx-on:settings-validation-error": ariaInvalidHandler(),
+                }}
+                class="flex flex-col gap-3 sm:flex-row sm:items-start"
             >
-                <div class="flex min-w-0 flex-col gap-3">
-                    <FormErrorRegion id="settings-error" />
-
-                    <form
-                        id="volume-form"
-                        hx-patch="/settings"
-                        hx-swap="none"
-                        hx-indicator="#volume-save-indicator"
-                        data-hx-disable="find button[type=submit]"
-                        {...{
-                            "hx-status:422":
-                                "target:#settings-error swap:innerHTML",
-                            "hx-status:5xx": "swap:none",
-                            "hx-on:settings-validation-error":
-                                ariaInvalidHandler(),
-                        }}
-                        class={FIELD_GRID}
-                    >
-                        <div class="flex min-w-0 flex-col gap-1.5">
-                            <label class="input flex w-full items-center gap-2">
-                                <input
-                                    id="settings-minimum-volume"
-                                    name="minimumSearchVolume"
-                                    type="text"
-                                    inputmode="numeric"
-                                    autocomplete="off"
-                                    required
-                                    data-rupiah-input="true"
-                                    value={formatRupiahAmount(
-                                        settings.minimumSearchVolume,
-                                    )}
-                                    aria-describedby="settings-minimum-volume-error"
-                                    class="min-w-0 grow tabular-nums"
-                                />
-                                <span class="text-sm text-base-content/60">
-                                    Rupiah
-                                </span>
-                            </label>
-                            <span
-                                id="settings-minimum-volume-error"
-                                data-field-error="minimumSearchVolume"
-                                class="text-sm text-error"
-                                hidden
-                            ></span>
-                        </div>
-                        <SubmitButton
-                            label="Save"
-                            indicatorId="volume-save-indicator"
+                <div class="flex min-w-0 flex-col flex-1 gap-1.5">
+                    <label class="input flex w-full items-center gap-2 has-[[aria-invalid=true]]:input-error">
+                        <span class="sr-only">Minimum search volume</span>
+                        <input
+                            id="settings-minimum-volume"
+                            name="minimumSearchVolume"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            required
+                            data-rupiah-input="true"
+                            value={formatRupiahAmount(
+                                settings.minimumSearchVolume,
+                            )}
+                            aria-describedby="settings-minimum-volume-error"
+                            class="min-w-0 grow tabular-nums"
                         />
-                    </form>
+                        <span class="text-sm text-base-content/60">Rupiah</span>
+                    </label>
+                    <p
+                        id="settings-minimum-volume-error"
+                        class="text-sm text-error empty:hidden"
+                    ></p>
                 </div>
-            </SettingRow>
+                <SubmitButton
+                    label="Save"
+                    indicatorId="volume-save-indicator"
+                    class="btn-primary"
+                />
+            </form>
+        </SettingCard>
 
-            <SettingRow
-                title="Market routing"
-                description="Disabled exchange pairs"
-            >
-                <RoutingSettings settings={settings} exchanges={exchanges} />
-            </SettingRow>
-        </div>
+        <SettingCard
+            title="Market routing"
+            description="Disabled pairs produce no signals in either direction."
+        >
+            <RoutingSettings settings={settings} exchanges={exchanges} />
+        </SettingCard>
     </div>
 );
 

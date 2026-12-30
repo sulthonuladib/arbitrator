@@ -15,7 +15,9 @@ import {
     FilterDropdown,
     FilterOption,
 } from "../components/FilterDropdown";
+import { LoadError } from "../components/LoadError";
 import { PageButton } from "../components/PageButton";
+import { Pager } from "../components/Pager";
 import { ToolbarSearch } from "../components/PageToolbar";
 import { RowsSelect } from "../components/RowsSelect";
 import { SortableHeader } from "../components/SortableHeader";
@@ -290,10 +292,13 @@ export const TransferGapResults = ({
 
         return (
             <div id={RESULTS} class="flex flex-col gap-2">
-                <div class="alert alert-error" role="alert">
-                    <span>Unable to load transfer gaps.</span>
-                    {message ? <span safe>{message}</span> : null}
-                </div>
+                <LoadError
+                    title="Unable to load transfer gaps."
+                    message={message}
+                    url={transferGapURL("/analytics/list", filter)}
+                    target={`#${RESULTS}`}
+                    indicator={INDICATOR}
+                />
             </div>
         );
     }
@@ -330,7 +335,7 @@ export const TransferGapResults = ({
                 value={filter.order}
             />
 
-            <div class="overflow-x-auto w-full">
+            <div class="@container w-full overflow-x-auto">
                 <table class="table w-full table-pin-rows [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-3 sm:[&_th]:px-3">
                     <thead>
                         <tr>
@@ -341,6 +346,9 @@ export const TransferGapResults = ({
                             >
                                 Coin
                             </SortableHeader>
+                            <th scope="col" class="hidden md:table-cell">
+                                Issue
+                            </th>
                             <SortableHeader
                                 {...header}
                                 field="exchange"
@@ -361,7 +369,7 @@ export const TransferGapResults = ({
                                 {...header}
                                 field="tradeDisabledAt"
                                 name="Trade disabled at"
-                                class="hidden lg:table-cell"
+                                class="hidden @6xl:table-cell"
                             >
                                 Trade
                             </SortableHeader>
@@ -369,7 +377,7 @@ export const TransferGapResults = ({
                                 {...header}
                                 field="depositDisabledAt"
                                 name="Deposit disabled at"
-                                class="hidden lg:table-cell"
+                                class="hidden @6xl:table-cell"
                             >
                                 Deposit
                             </SortableHeader>
@@ -377,7 +385,7 @@ export const TransferGapResults = ({
                                 {...header}
                                 field="withdrawDisabledAt"
                                 name="Withdraw disabled at"
-                                class="hidden lg:table-cell"
+                                class="hidden @6xl:table-cell"
                             >
                                 Withdraw
                             </SortableHeader>
@@ -385,7 +393,7 @@ export const TransferGapResults = ({
                                 {...header}
                                 field="disabledAt"
                                 name="Last disabled"
-                                class="hidden md:table-cell"
+                                class="hidden @3xl:table-cell"
                             >
                                 Disabled
                             </SortableHeader>
@@ -399,7 +407,7 @@ export const TransferGapResults = ({
                             data.data.map((gap) => <TransferGapRow {...gap} />)
                         ) : (
                             <tr id="transfer-gap-table-empty">
-                                <td colspan="8" class="py-16 text-center">
+                                <td colspan="9" class="py-16 text-center">
                                     {data.meta.items > 0 ? (
                                         <>
                                             <p class="font-medium">
@@ -411,6 +419,7 @@ export const TransferGapResults = ({
                                                     form={FORM}
                                                     page={1}
                                                     disabled={false}
+                                                    class="btn btn-outline btn-sm border-base-content/20"
                                                 >
                                                     Go to first page
                                                 </PageButton>
@@ -423,7 +432,7 @@ export const TransferGapResults = ({
                                             </p>
                                             <a
                                                 href="/analytics"
-                                                class="btn btn-sm mt-4"
+                                                class="btn btn-outline btn-sm mt-4 border-base-content/20"
                                             >
                                                 Clear filters
                                             </a>
@@ -442,7 +451,7 @@ export const TransferGapResults = ({
             </div>
 
             {hasRows ? (
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-2 pb-1 sm:px-3">
                     <div class="flex items-center gap-3 text-sm text-base-content/70">
                         <span>
                             <span class="tabular-nums" safe>
@@ -464,31 +473,11 @@ export const TransferGapResults = ({
                         />
                     </div>
                     {data.meta.pages > 1 ? (
-                        <div class="join">
-                            <PageButton
-                                form={FORM}
-                                page={data.meta.page - 1}
-                                disabled={!data.meta.hasPreviousPage}
-                            >
-                                Previous
-                            </PageButton>
-                            <button
-                                type="button"
-                                disabled
-                                class="join-item btn btn-sm sm:btn-md"
-                            >
-                                <span class="tabular-nums" safe>
-                                    {`${data.meta.page} / ${data.meta.pages}`}
-                                </span>
-                            </button>
-                            <PageButton
-                                form={FORM}
-                                page={data.meta.page + 1}
-                                disabled={!data.meta.hasNextPage}
-                            >
-                                Next
-                            </PageButton>
-                        </div>
+                        <Pager
+                            form={FORM}
+                            page={data.meta.page}
+                            pages={data.meta.pages}
+                        />
                     ) : null}
                 </div>
             ) : (
